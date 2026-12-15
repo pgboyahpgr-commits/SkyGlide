@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>GlideCue</title><style>
+*{box-sizing:border-box}body{margin:0;background:#11141a;color:#f5f7fa;font:14px/1.4 'Segoe UI Variable','Segoe UI',Arial,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit;border:0;background:none}button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;font-weight:550;padding:8px 12px;transition:background .15s,transform .15s}button:hover{background:#ffffff14}button:active{transform:scale(.96)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #87b5ff;outline-offset:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#shell{border:1px solid #42454b;border-radius:20px;overflow:hidden;background:radial-gradient(95% 70% at 14% 0%,#1c2637,transparent),#12151b;padding:13px 15px 14px}
+header,.row,footer,#composer,.stack{display:flex;align-items:center;gap:6px}header{height:32px}#brand{display:flex;align-items:center;gap:8px;flex:1;cursor:move;font-size:16px;font-weight:620;letter-spacing:-.5px;user-select:none;height:100%}
+.logo{height:26px;width:26px;stroke:none;overflow:visible}.icon{width:31px;height:31px;color:#b6becb;padding:0}.icon.on,#audio.on{color:#93c2ff;background:#3462a340}
+#stage{position:relative;padding:19px 5px 14px}#status{font-size:11px;font-weight:650;letter-spacing:1.35px;text-transform:uppercase;color:#9cbeff;display:flex;align-items:center;gap:8px}
+#status:before{content:'';width:6px;height:6px;background:#88b6ff;border-radius:100%;box-shadow:0 0 10px #77adff8c}
+#message{margin:9px 0 3px;font-size:22px;font-weight:510;line-height:1.24;letter-spacing:-.65px;overflow-wrap:anywhere;max-height:140px;overflow:auto;white-space:pre-wrap}
+#message.long{font-size:16px;line-height:1.43;letter-spacing:-.12px}#hint,#heard,.small{color:#aab2bf;line-height:1.5;font-size:13px;overflow-wrap:anywhere}
+#heard{font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+#examples{display:flex;gap:7px;margin:0 0 15px 3px}
+#examples button,.chip{border:1px solid #363c46;background:#ffffff04;color:#cdd9eb;font-size:12px;padding:6px 10px;border-radius:22px}
+#examples button:hover,.chip:hover{background:#2a3341}
+#composer{border:1px solid #393f4b;border-radius:16px;background:#20242b;padding:7px;gap:8px}
+#composer:focus-within{border-color:#729bdd}#text{width:100%;min-width:0;outline:0}input::placeholder{color:#a3aab6}
+#mic,#send,#miniMic{width:37px;height:37px;border-radius:11px;flex:none;padding:0}#mic,#miniMic{color:#111c33;background:linear-gradient(145deg,#c9e3ff,#76a2ff)}
+#mic.live,#miniMic.live{color:#fff;background:#2864ea;box-shadow:0 0 0 3px #376cff33}
+#send{background:#353c48}#send:hover{background:#477beb}
+footer{margin:12px 2px 0;justify-content:space-between;gap:5px}#app{max-width:175px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;color:#a5adb9;font-size:12px}
+#mode{border:1px solid #323b48;border-radius:10px;padding:3px;display:flex}#mode button{font-size:12px;padding:5px 11px;border-radius:7px;color:#a3adba}#mode .on{color:#e6efff;background:#313d51}
+#review{margin:0 3px 14px;gap:8px}#review button{flex:1}.primary{color:#101927;background:#a6ccff}.primary:hover{background:#c4dfff}
+#settings,#archive{padding:10px 4px 1px;max-height:490px;overflow:auto}h2{font-size:21px;letter-spacing:-.6px;margin:5px 0 13px}label{font-size:13px;display:block;margin-bottom:10px}
+select,.field{background:#202630;border:1px solid #414957;width:100%;border-radius:9px;padding:10px;margin:5px 0}input[type=checkbox]{accent-color:#7fb3ff;vertical-align:middle}
+footer svg{width:15px;color:#90a6c7}.fill{flex:1}#archive article{border-bottom:1px solid #343947;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#mini{height:40px;gap:9px}#miniText{flex:1;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;cursor:move;font-weight:500}
+.wave{display:flex;height:17px;align-items:center;gap:3px;margin-left:auto}.wave i{width:2px;border-radius:3px;background:#82b4ff;height:4px}
+.active .wave i{animation:wave .7s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-115ms)}
+@keyframes wave{to{height:16px;opacity:.47}}[hidden]{display:none!important}
+</style></head>
+<body><div id="shell">
+<div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniText">GlideCue</div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
+<div id="full">
+<header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>GlideCue</div>
+<button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Preferences"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit GlideCue"></button></header>
+<div id="main">
+<div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
+<div id="heard"></div><div id="message">What should we do?</div>
+<div id="hint">Speak or type a request for the active window.</div></div>
+<div id="examples"><button>Open Notepad</button><button>Scroll down</button><button>Find Save</button></div>
+<div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
+<form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask GlideCue…" aria-label="Request"><button id="send" title="Run"></button></form>
+<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="app">Active window</span></div></footer>
+</div>
+<div id="settings" hidden><h2>Preferences</h2>
+<label>Screen understanding<select id="provider"><option value="basic">Windows controls · offline</option><option value="local">Ollama · local vision</option><option value="cloud">OpenAI · cloud vision</option></select></label>
+<div id="modelFields" hidden><label>Vision model<input class="field" id="model" maxlength="90"></label><label id="keyLabel">API key · this session only<input class="field" type="password" id="key" autocomplete="off"></label></div>
+<p id="disclosure" class="small"></p>
+<label><input type="checkbox" id="wake"> Require “Hey Glide” before requests</label>
+<label><input type="checkbox" id="challenge"> Allow spoken codes for extra actions<br><small>Anyone nearby could read the code aloud.</small></label>
+<label><input type="checkbox" id="speak"> Read replies aloud</label>
+<label id="voiceLabel" hidden><input type="checkbox" id="neural"> Use Marin · AI voice via OpenAI<br><small>Reply text also goes to OpenAI for paid audio. Falls back to Windows speech.</small></label>
+<p class="small">Ctrl + Shift + Space opens the bar. Press Esc twice to stop. Drag the logo to reposition.</p>
+<div class="row"><button class="primary fill" id="save">Done</button></div></div>
+<div id="archive" hidden><div class="row"><h2 class="fill">This session</h2><button id="clear" class="chip">Clear</button></div><div id="log"></div><button id="back" class="primary">Back</button></div>
+</div></div><script>/*ENGINE*/</script><script>/*APP*/</script></body></html>
