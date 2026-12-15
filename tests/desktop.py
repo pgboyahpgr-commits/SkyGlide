@@ -134,12 +134,20 @@ user.EnumWindows(clear_test_desktop,0)
 time.sleep(1)
 chrome=next(Path(os.environ[d])/'Google/Chrome/Application/chrome.exe' for d in ['ProgramFiles','ProgramFiles(x86)'] if (Path(os.environ[d])/'Google/Chrome/Application/chrome.exe').exists())
 browser=subprocess.Popen([chrome,'--no-first-run','--no-default-browser-check','--disable-search-engine-choice-screen','--user-data-dir='+str(work/'profile'),'--force-renderer-accessibility','--window-position=60,95',f'--window-size={w-120},{h-160}','--app='+page.as_uri()])
-time.sleep(4)
+# Both Chrome and WebView2 may take longer on a cold runner.
+for _ in range(600):
+    title=c.create_unicode_buffer(200)
+    user.GetWindowTextW(user.GetForegroundWindow(),title,len(title))
+    if title.value.startswith("Atlas"):break
+    time.sleep(.1)
+else:
+    raise RuntimeError("The gallery did not reach the foreground")
+time.sleep(2)
 user.SetCursorPos(20,h-90)
 out=work/'dist/Windows'
 timeline=evidence/'timeline.log'
 app=subprocess.Popen([out/'GlideCue.exe'],cwd=evidence)
-for _ in range(100):
+for _ in range(600):
     if timeline.exists() or app.poll() is not None:break
     time.sleep(.1)
 print('App status',app.poll())
