@@ -31,20 +31,69 @@ footer svg{width:15px;color:#90a6c7}.fill{flex:1}#archive article{border-bottom:
 .wave{display:flex;height:17px;align-items:center;gap:3px;margin-left:auto}.wave i{width:2px;border-radius:3px;background:#82b4ff;height:4px}
 .active .wave i{animation:wave .7s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-115ms)}
 @keyframes wave{to{height:16px;opacity:.47}}[hidden]{display:none!important}
+/* Desktop overlay */
+:root{--mint:#8af4db;--ice:#dbebff;--muted:#939ead}
+body{background:#0e1117}
+#shell{border-color:#3b424d;background:radial-gradient(100% 115% at 0 -35%,#253750 0,transparent 77%),linear-gradient(125deg,#151a22,#101216 88%);padding:14px 16px 15px}
+#shell.compact{padding:7px 10px 7px 9px;background:radial-gradient(64% 190% at 0 0,#1c3540,transparent),#101319}
+#shell.compact.listening{border-color:#446861}
+#shell.reviewing{border-color:#b09565}
+#shell.running{border-color:#7a9fff}
+#brand{font-size:15px;font-weight:600;gap:7px}
+.logo{height:24px;width:24px}
+#mini{height:50px;gap:9px}
+#miniMic,#mic{background:var(--ice);color:#142232;border-radius:50%;height:40px;width:40px}
+#miniMic.live,#mic.live{background:var(--mint);box-shadow:0 0 0 4px #66f7d20b;color:#083c38}
+#miniMic.live{animation:halo 2.6s ease-in-out infinite}
+#miniText{display:block;font-size:14px;letter-spacing:-.2px;line-height:21px}
+#miniStatus{display:block;color:#a0b1c4;font-size:10px;letter-spacing:.55px;font-weight:600;text-transform:uppercase;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.listening #miniStatus,.listening #status{color:var(--mint)}
+#miniCopy{min-width:0;flex:1}
+#miniStop{width:28px;height:28px;color:#d9e3ea;background:#ffffff0d;border-radius:100%}
+#miniStop svg{fill:currentColor;width:15px;height:15px}
+#miniWave{gap:2px}
+#miniWave i{width:2.5px}
+.wave i,.active .wave i{animation:none;transition:height .11s ease;background:#7592b6;height:3px}
+.listening .wave i{background:var(--mint)}
+#mini.working .wave i,.running #wave i{animation:wave .48s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-105ms);background:#9fbaff}
+#hands{background:#b5f8e8;color:#103932;padding:7px 11px;border-radius:20px;font-size:12px;letter-spacing:-.15px;white-space:nowrap}
+#hands.on{background:#253b38;color:var(--mint)}
+#hands:hover{filter:brightness(.94)}
+#handsBox{display:flex;align-items:center;gap:12px;padding:10px 0 0;margin-top:12px;border-top:1px solid #ffffff13}
+#handsBox span{font-size:11.5px;color:#acb7c7;line-height:1.35}
+#stage{padding-top:17px;padding-bottom:15px}
+#status{font-size:10px;letter-spacing:1.1px}
+#status:before{background:currentColor;box-shadow:0 0 9px currentColor}
+#message{font-size:23px;font-weight:500;margin:8px 0 4px}
+#hint{font-size:12.5px}
+#examples{gap:6px;margin:0 0 15px;flex-wrap:wrap}
+#examples button{padding:6px 11px;font-weight:450;color:#e1e8f1}
+#composer{border-radius:26px;padding:5px;background:#222730;border-color:#434954}
+#send{border-radius:50%;background:#383f4b}
+#app{max-width:162px}
+#review button{border-radius:16px;padding:10px}
+#review #allow{background:#b5f8e8;color:#143b34}
+#settings{max-height:min(534px,80vh);scrollbar-width:thin}
+#settings,#archive{max-height:505px}
+#settings label{color:#d5deea}
+#settings small{color:#9aaaba}
+@keyframes halo{50%{box-shadow:0 0 0 5px #61ffd817,0 0 23px #5ad5cc2b}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body><div id="shell">
-<div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniText">GlideCue</div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
+<div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">GlideCue</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
 <header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>GlideCue</div>
 <button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Preferences"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit GlideCue"></button></header>
 <div id="main">
 <div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
-<div id="heard"></div><div id="message">What should we do?</div>
-<div id="hint">Speak or type a request for the active window.</div></div>
-<div id="examples"><button>Open Notepad</button><button>Scroll down</button><button>Find Save</button></div>
+<div id="heard"></div><div id="message">What can I do for you?</div>
+<div id="hint">Try “Open Pictures, then snap left” in hands-free mode.</div></div>
+<div id="examples"><button>List windows</button><button>Snap left</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask GlideCue…" aria-label="Request"><button id="send" title="Run"></button></form>
 <footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="app">Active window</span></div></footer>
+<div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
 </div>
 <div id="settings" hidden><h2>Preferences</h2>
 <label>Screen understanding<select id="provider"><option value="basic">Windows controls · offline</option><option value="local">Ollama · local vision</option><option value="cloud">OpenAI · cloud vision</option></select></label>
@@ -54,7 +103,7 @@ footer svg{width:15px;color:#90a6c7}.fill{flex:1}#archive article{border-bottom:
 <label><input type="checkbox" id="challenge"> Allow spoken codes for extra actions<br><small>Anyone nearby could read the code aloud.</small></label>
 <label><input type="checkbox" id="speak"> Read replies aloud</label>
 <label id="voiceLabel" hidden><input type="checkbox" id="neural"> Use Marin · AI voice via OpenAI<br><small>Reply text also goes to OpenAI for paid audio. Falls back to Windows speech.</small></label>
-<p class="small">Ctrl + Shift + Space opens the bar. Press Esc twice to stop. Drag the logo to reposition.</p>
+<p class="small">Ctrl + Shift + Space opens the bar. Ctrl + Shift + D toggles listening. Press Esc twice to stop. Drag the logo to reposition.</p>
 <div class="row"><button class="primary fill" id="save">Done</button></div></div>
 <div id="archive" hidden><div class="row"><h2 class="fill">This session</h2><button id="clear" class="chip">Clear</button></div><div id="log"></div><button id="back" class="primary">Back</button></div>
 </div></div><script>/*ENGINE*/</script><script>/*APP*/</script></body></html>

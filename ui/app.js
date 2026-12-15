@@ -15,8 +15,9 @@ const paths={
 function icon(id,name=id){$(id).innerHTML='<svg viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>'}
 for(const id of ['historyBtn','prefs','collapse','quit','expand','monitor'])icon(id)
 icon('miniStop','stop')
-for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e)}
+for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
+let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 function layout(){requestAnimationFrame(()=>call('size',Math.ceil($('shell').getBoundingClientRect().height)))}
 new ResizeObserver(layout).observe($('shell'))
@@ -27,7 +28,17 @@ function draw(){
  $('review').hidden=!pending
  icon('send',busy&&!$('text').value?'stop':'send')
  $('send').title=busy&&!$('text').value?'Stop':'Send'
- $('miniText').textContent=$('message').textContent
+ $('miniText').textContent=partial||$('message').textContent
+ $('miniStatus').textContent=hands?'Hands-free · '+$('state').textContent:$('state').textContent
+ $('hands').classList.toggle('on',hands)
+ $('hands').setAttribute('aria-pressed',String(hands))
+ $('hands').textContent=hands?'Hands-free on':'Hands-free'
+ $('mini').classList.toggle('working',busy)
+ $('shell').classList.toggle('compact',compact)
+ $('shell').classList.toggle('listening',listening)
+ $('shell').classList.toggle('reviewing',!!pending)
+ $('shell').classList.toggle('running',busy&&!pending)
+ $('heard').hidden=$('heard').textContent===$('message').textContent
  $('app').textContent=current||'Active window'
  $('app').title=current
  for(const m of ['guide','assist'])$(m).classList.toggle('on',m===mode)
@@ -46,9 +57,10 @@ function say(note){
  }else call('say',note)
 }
 function show(state,msg,hint=''){
- $('state').textContent=state;$('message').textContent=msg
+ partial='';$('state').textContent=state;$('message').textContent=msg
  $('message').classList.toggle('long',msg.length>54)
  $('hint').textContent=hint;draw()
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
  for(const name of ['main','settings','archive'])$(name).hidden=name!==id
@@ -56,7 +68,7 @@ function view(id){
  draw()
 }
 function stop(silent=false){
- clearTimeout(timer);pending=null;drive=false;++gen;busy=false;quietUntil=0;call('stop')
+ clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;++gen;busy=false;quietUntil=0;call('stop')
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -64,10 +76,11 @@ function finish(state,note,hint=''){
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
-function reject(e){finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
+function reject(e){queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ if(!on){hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
- if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What should we do?',on?'':'Type a request or tap the microphone.')
+ if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -75,17 +88,29 @@ async function next(task,steps,g){
  if(gen!==g)return
  if(steps.length>=6)return finish('Paused','Six steps reached.','Check the result before continuing.')
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
- const d=steps.length?null:Engine.direct(task)
+ let d=steps.length?null:Engine.direct(task)
+ const repeat=/^(?:click|tap|press) (?:it|that|there)(?: please)?$/.test(Engine.norm(task))
+ if(repeat&&lastPoint&&Date.now()-lastPoint.time<16000&&lastPoint.title===current){
+ d=lastPoint.label?{kind:'click',label:lastPoint.label}:{kind:'click',x:lastPoint.x,y:lastPoint.y,value:'the last pointer'}
+ }
+ if(d?.kind==='list'){
+ const names=await call('windows')
+ if(g!==gen)return
+ compact=false;view('main')
+ return finish('Open windows',names.slice(0,10).join(' · ')||'No visible apps yet.','Say “switch to” and part of a title.')
+ }
  const viaModel=config.provider!=='basic'&&(!d||d.label)
  let a,frame={id:0}
- if(d&&!d.label&&['answer','open'].includes(d.kind))a=Engine.check(d)
+ if(d&&!d.label&&(['answer','open','search','switch','media'].includes(d.kind)||(d.kind==='window'&&['show desktop','restore windows','task view'].includes(d.value))))a=Engine.check(d)
  else{
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
- frame=await call('look',viaModel?'image':d.label?'labels':'basic')
+ frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic')
  if(g!==gen)return
  current=frame.title
  if(viaModel){
  show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
+ frame.windows=await call('windows')
+ if(gen!==g)return
  let req=Engine.plan(task,frame,history.slice(-4,-1),steps,mode,config.provider,config.model)
  let raw=await call('ask',config.provider,config.key,JSON.stringify(req))
  if(g!==gen)return
@@ -95,66 +120,116 @@ async function next(task,steps,g){
  if(d?.kind==='point'&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
  }else a=d.label?Engine.locate(d,frame.labels):Engine.check(d)
  }
+ if(a.kind==='grid'&&d?.kind==='grid'){
+ await call('mark',frame.id,'grid')
+ if(g===gen)finish('Grid','Say “click number 24”','Choose a cell from 1 to 60. The grid fades in 16 seconds.')
+ return
+ }
+ if(['list','grid'].includes(a.kind))throw Error('Say “list windows” or “show grid” directly.')
  a=Engine.review(a,mode)
  if(a.kind==='answer')return finish('Reply',a.note||'No further action suggested.')
  const args=[frame.id,a.kind,a.value,a.x,a.y]
- if(a.kind!=='open')await call('mark',...args)
+ if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
+ if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'The blue ring marks the spot. No input sent.')
  const desc=Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.length&&steps.at(-1)===desc&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
- const voiceOK=!viaModel&&['scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
+ const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
  const manual=/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
- const code=config.challenge&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
- pending={a,args,task,steps,g,viaModel,desc,voiceOK,code}
+ const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
+ const automatic=voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
+ pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
+ if(automatic)return approve()
  if(compact){compact=false;view('main')}
- show('Review · '+(steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
+ show('Review · '+(steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','That request timed out.','Ask again to refresh the target.')}},30000)
 }
 async function approve(){
  const p=pending;if(!p||p.g!==gen||mode!=='assist')return
- pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.');await call('arm');await wait(380)
+ pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
+ try{await call('arm')}catch(e){if(p.g===gen)reject(e);return}
+ await wait(p.automatic?330:380)
  if(gen!==p.g)return
  drive=false
  try{
  await call('act',...p.args)
  if(gen!==p.g)return
- if(!p.viaModel)return finish('Input sent',p.desc,'Check the result in your app.')
+ if(!p.viaModel){
+ if(queue.length){
+ const prior=current
+ waitingForLaunch=true
+ show('Next step',p.desc,'Waiting for the new window…')
+ if(p.a.kind==='open'){
+ for(let i=0;i<32&&gen===p.g&&current===prior;i++)await wait(100)
+ if(gen!==p.g)return
+ if(current===prior)throw Error('No new window was detected. I stopped the sequence.')
+ }
+ await wait(560)
+ if(gen!==p.g)return
+ waitingForLaunch=false
+ return await next(queue.shift(),[],gen)
+ }
+ return finish(listening?'Listening':'Input sent',p.desc, hands?'Ready for the next command.':'Check the result in your app.')
+ }
  show('Checking',p.desc,'Waiting for the screen to settle…')
  await wait(900);await next(p.task,[...p.steps,p.desc],p.g)
  }catch(e){if(gen===p.g)reject(e)}
 }
-async function submit(text){
+async function submit(text,spoken=false){
  text=text.trim();if(!text)return
- stop(true);const g=gen;busy=true
+ stop(true);voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:text});history=history.slice(-24);view('main')
+ if(spoken&&hands&&mode==='assist'){
+ queue=Engine.sequence(text)
+ text=queue.shift()
+ }
  try{await next(text,[],g)}catch(e){if(g===gen)reject(e)}
 }
 window.signal=(name,data)=>{
  switch(name){
- case 'target':current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
- case 'move':if(drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
+ case 'toggleMic':setMic(!listening);break
+ case 'level':{
+ const level=Math.max(0,Math.min(1,Number(data)/78))
+ for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
+ clearTimeout(levelTimer);levelTimer=setTimeout(()=>{for(const e of document.querySelectorAll('.wave i'))e.style.height='3px'},250)
+ break}
+ case 'partial':if(listening&&Date.now()>=quietUntil&&!busy){
+ partial=data;$('heard').textContent=data;draw()
+ clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
+ }break
+ case 'target':lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'move':if(waitingForLaunch||drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
  case 'layout':layout();break
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');$('text').focus();break
- case 'stop':stop();if(listening){listening=false;call('mic','off');show('Stopped','Microphone off.')}break
- case 'micError':listening=false;reject(data);break
- case 'micReady':if(listening&&!busy)show('Listening','Go ahead.',config.wake?'Start with “Hey Glide”.':'Try “open Notepad” or “scroll down”.');break
+ case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
+ case 'micError':listening=false;hands=false;stop(true);reject(data);break
+ case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “Hey Glide”.':'Try “open Notepad” or “scroll down”.');break
  case 'heard':{
  if(!listening)return
  let q=Engine.norm(data)
  if(/^(hey glide |glide )?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
+ if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
  if(Date.now()<quietUntil)return
+ if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
+ if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
  if(pending?.code&&q===pending.code){approve();return}
  if(q==='glide approve'){if(pending?.voiceOK)approve();return}
  if(config.wake&&!/^hey glide[ ,]/.test(q))return
- submit(data.replace(/^hey glide[, ]+/i,''));break
+ submit(data.replace(/^hey glide[, ]+/i,''),true);break
  }
  }
 }
+$('hands').onclick=()=>{
+ if(hands){setMic(false);return}
+ stop(true);mode='assist';hands=true;compact=true;view('main')
+ if(!listening)setMic(true);else show('Listening','Say “open Pictures”')
+}
+$('miniText').ondblclick=()=>{compact=false;view('main')}
 $('composer').onsubmit=e=>{e.preventDefault();const t=$('text').value;if(t.trim())submit(t);else if(busy)stop()}
 $('text').oninput=draw
 $('allow').onclick=approve;$('cancel').onclick=()=>stop()
@@ -164,13 +239,13 @@ $('miniStop').onclick=()=>stop()
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
 $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main')}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
-for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What should we do?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
-for(const b of $('examples').children)b.onclick=()=>submit(b.textContent)
+for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
+for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
 function settings(){
  let p=$('provider').value
  $('modelFields').hidden=p==='basic';$('keyLabel').hidden=$('voiceLabel').hidden=p!=='cloud'
  $('model').value=p===config.provider?config.model:p==='local'?'qwen2.5vl:7b':'gpt-5-mini'
- $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the current window image, labels, request and recent turns for vision tasks and follow-up steps. Hide private content first.'
+ $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the current window image, open window titles, labels, request and recent turns for vision tasks and follow-up steps. Hide private content first.'
 }
 $('provider').onchange=settings
 $('prefs').onclick=()=>{
@@ -186,7 +261,7 @@ $('save').onclick=()=>{
  if(config.provider!=='cloud')config.key=''
  $('key').value=''
  for(const k of ['speak','wake','neural','challenge'])config[k]=$(k).checked
- view('main');show('Ready','What should we do?',config.provider==='basic'?'Using Windows controls.':'Vision is on · '+config.model)
+ view('main');show('Ready','What can I do for you?',config.provider==='basic'?'Using Windows controls.':'Vision is on · '+config.model)
 }
 $('historyBtn').onclick=()=>{
  if(!$('archive').hidden)return view('main')
@@ -198,7 +273,7 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What should we do?')}
+$('clear').onclick=()=>{history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('init').then(title=>{current=title;draw()})
