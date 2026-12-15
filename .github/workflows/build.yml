@@ -1,0 +1,32 @@
+name: Build and check
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install ziglang==0.13.0 playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: node --test tests/engine.test.js
+      - run: python tests/panel.py
+      - run: python windows/build.py
+      - run: python android/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlideCue
+          path: |
+            dist/GlideCue-Windows-x64.zip
+            dist/GlideCue-Android.apk
