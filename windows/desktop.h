@@ -38,7 +38,10 @@ bool activateWindow(string query){
  }
  if(candidates.size()!=1)return false;
  HWND w=candidates[0];if(IsIconic(w))ShowWindow(w,SW_RESTORE);
+ // Activation across input queues is asynchronous. A successful request
+ // may return before the destination thread has processed it.
  SetForegroundWindow(w);
+ for(int i=0;i<35&&GetForegroundWindow()!=w;i++)Sleep(16);
  return GetForegroundWindow()==w;
 }
 bool shortcut(initializer_list<WORD> keys){
