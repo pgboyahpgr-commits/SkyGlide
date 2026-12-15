@@ -143,15 +143,20 @@ for _ in range(100):
     if timeline.exists() or app.poll() is not None:break
     time.sleep(.1)
 print('App status',app.poll())
-ImageGrab.grab().save(evidence/'start.jpg',quality=90)
+ImageGrab.grab(include_layered_windows=True).save(evidence/'start.jpg',quality=90)
 assert timeline.exists(),'Missing WebView startup event'
 ff=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{w}x{h}','-framerate','20','-i','-','-an','-c:v','libx264','-preset','ultrafast','-crf','17','-pix_fmt','yuv420p',str(evidence/'capture.mp4')],stdin=subprocess.PIPE)
 start=clock()
 (evidence/'epoch.txt').write_text(str(start))
 frame=0
+ring_visible=False
 try:
     while clock()-start<67000:
-        data=ImageGrab.grab().convert('RGB').tobytes()
+        image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
+        if not ring_visible and 'Guide | Point to cell 33' in timeline.read_text(encoding='utf-8'):
+            x,y=w//4,int((h-48)*.583)
+            ring_visible=sum(1 for r,g,b in image.crop((x-48,y-70,x+48,y+70)).getdata() if r<45 and 106<g<140 and b>240)>90
+        data=image.tobytes()
         now=clock()
         while frame*50<=now-start:
             ff.stdin.write(data)
@@ -168,3 +173,4 @@ log=timeline.read_text(encoding='utf-8')
 print(log)
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
+assert ring_visible, 'Could not verify the guide ring in the desktop recording'
