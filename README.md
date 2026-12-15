@@ -5,13 +5,28 @@ A small, floating voice controller for Windows, plus a separate Android accessib
 ## Start on Windows
 
 1. Extract the entire Windows ZIP to a writable folder. Keep webview.dll beside GlideCue.exe. Run GlideCue.exe as a standard user. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Open Notepad with a blank document. Return to the floating panel. Try **Type Hello from GlideCue** and choose **Allow once**. Type only into an ordinary text field. A successful input report means Windows accepted the input.
-3. Select **Guide** and ask **Where is File?** A blue ring marks the matching control. In **Assist**, try **Click File**. Inspect the location before approving.
-4. Tap the microphone once for continuous listening. Use **Open calculator** and say **Glide approve**. Say **Stop listening** to mute. If recognition fails, check desktop microphone permission, your default input device and the installed English speech recognition pack. Typed requests remain available.
-5. Drag the logo to move the panel. The down chevron switches to a compact bar. The speaker toggles replies. Use headphones to reduce feedback.
+2. Start Chrome or another app. Select **Hands-free** once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
+3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
+4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. In Assist, **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
+5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or compact text to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
+
+For hands-free mode, allow desktop microphone access and install the English speech recognition pack. If the microphone is unavailable, type a single request in the panel. A tap on the ordinary microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
+
+### What can run by voice?
+
+| Scope | Examples | Behavior |
+| --- | --- | --- |
+| Arrange windows | Snap left, center, maximize, minimize, restore, switch to Paint, show desktop, restore windows, task view | Direct in hands-free mode. Restore windows applies to the last group minimized by GlideCue. |
+| Open apps and folders | Open Calculator, Paint, Notepad, Explorer, Downloads, Pictures, Documents, Music, Videos, display settings or sound settings | Predefined destinations only. Installed handlers vary by PC. |
+| Navigate | Next tab, previous tab, page down, scroll up, zoom in, reset zoom, next desktop, large icons | Uses the active app. Shortcuts can behave differently outside the intended app. |
+| Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
+| Interact | Click File, double click number 24, type Hello, press Enter, search for sunset photos | Requires review. Approved web searches send the query to Google in your browser. |
+
+Chain up to four supported navigation commands with **then**. After an app launch, the sequence pauses until a new foreground target appears. Keep other apps from stealing focus. Check the target if the result looks unexpected. Say **Cancel** to interrupt. Commands from people nearby or from speakers can be misheard. Turn off listening when you step away.
 
 | Shortcut | Result |
 | --- | --- |
+| Ctrl + Shift + D | Toggle the microphone |
 | Ctrl + Shift + Space | Expand and focus the composer |
 | Esc twice within 800 ms | Cancel the session and mute |
 | Ctrl + Shift + period | Emergency stop and mute |
@@ -28,11 +43,11 @@ Use the sliders icon for Preferences. Changes and credentials last for the curre
 | Ollama | Ask about an error, locate a control on a canvas, or request a short sequence of actions. | Sends images and text to the local Ollama server at 127.0.0.1 port 11434. Install a vision-capable model first, e.g. run `ollama pull qwen2.5vl:7b`. Use local weights for offline processing. |
 | OpenAI | Ask **What is wrong with this formula?** or **Open the formatting menu and show me the font options.** | A paid API key and image-capable Chat Completions model are needed. Requests go to api.openai.com. Optional Marin speech also sends reply text and may incur charges. The voice is AI-generated. |
 
-Vision tasks include the visible rectangle of the active window, its title, visible labels, the current task, recent turns and previous steps. Overlapping windows inside that rectangle can be captured. A new image can be taken after each approved model step, including when an action opens a different app. Hide private windows first. A protected focus check cannot detect every secret in an image. Direct local commands bypass vision. Closing the app clears in-memory history. No screen or voice recording files are created by GlideCue.
+Vision tasks include the visible rectangle of the active window, its title, other open window titles, visible labels, the current task, recent turns and previous steps. Overlapping windows inside that rectangle can be captured. A new image can be taken after each approved model step, including when an action opens a different app. Hide private windows first. A protected focus check cannot detect every secret in an image. Direct local commands bypass vision. Closing the app clears in-memory history. No screen or voice recording files are created by GlideCue.
 
-Guide converts proposed actions into explanations or pointers. Assist proposes one input at a time. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
+Guide converts proposed actions into explanations or pointers. Standard Assist proposes one input at a time. Hands-free runs eligible spoken navigation directly. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
 
-The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. The optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Some requests still require a button press.
+The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Some requests still require a button press.
 
 ## Android
 
@@ -55,6 +70,6 @@ python android/build.py
 
 Build output goes into dist. Android uses native resources and Smali assembled through Apktool. The script verifies downloaded package hashes, signs with a local development key, and checks alignment and signatures. Keep dist/development.jks private. A different build key requires uninstalling the previous app. The Windows bridge uses Win32, UI Automation, SAPI, WinHTTP, GDI+ and a WebView2 panel. See NOTICE.txt. Run `python tests/preview.py` with FFmpeg to render the simulated UI walkthrough.
 
-The browser test substitutes the native and provider boundaries. Native behavior still requires device testing. In a blank document, check dictation, consent, cursor takeover, double Escape and focus changes. Test multiple monitors and display scaling. On Android, test recognition cancellation, identical labels, app switches during review and service shutdown. Screens without accessible labels, elevated windows, protected content, custom canvases and changing pages can prevent successful actions. This preview does not provide unrestricted background control or streaming video understanding.
+The Windows desktop walkthrough workflow uses a disposable GitHub-hosted Windows session and a synthetic photo collection. It injects scripted transcript and level events in a test-only build, drives the native controller and captures the actual display. It does not validate microphone accuracy. The release build contains no test harness. The browser test substitutes the native and provider boundaries. Native behavior still requires device testing. In a blank document, check dictation, consent, cursor takeover, double Escape and focus changes. Test multiple monitors and display scaling. On Android, test recognition cancellation, identical labels, app switches during review and service shutdown. Screens without accessible labels, elevated windows, protected content, custom canvases and changing pages can prevent successful actions. This preview does not provide unrestricted background control or streaming video understanding.
 
 MIT license.
