@@ -8,6 +8,9 @@
 #include <initguid.h>
 #include <uiautomation.h>
 #include <sapi.h>
+#include <shlobj.h>
+#include <knownfolders.h>
+#include <cmath>
 #include <gdiplus.h>
 #include <winhttp.h>
 #include <wincrypt.h>
@@ -42,6 +45,7 @@ ISpVoice* voice;
 IUIAutomation* ua;
 IUIAutomationElement* proposedField;
 DWORD lastEsc,armedAt;
+bool armed=false;
 POINT lastPoint;
 RECT area;
 HWND bound;
@@ -100,7 +104,7 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest(SPFEI(SPEI_RECOGNITION),SPFEI(SPEI_RECOGNITION)))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
@@ -110,9 +114,10 @@ void mic(int id){
  if(ctx->WaitForNotifyEvent(125)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
- post("heard",utf(words),id);CoTaskMemFree(words);}
+ post(e.eEventId==SPEI_HYPOTHESIS?"partial":"heard",utf(words),id);CoTaskMemFree(words);}
  if(r)r->Release();
  }}
  }CoUninitialize();
@@ -182,11 +187,12 @@ string controls(HWND h){
 POINT xy(int x,int y){
  return {area.left+(area.right-area.left)*x/1000,area.top+(area.bottom-area.top)*y/1000};
 }
+#include "desktop.h"
 void mark(POINT p){
- SetWindowPos(marker,HWND_TOPMOST,p.x-27,p.y-27,54,54,SWP_SHOWWINDOW|SWP_NOACTIVATE);
+ ping=GetTickCount();markPoint=p;animateMarker();SetTimer(bar,3,32,nullptr);
  SetTimer(bar,2,4500,nullptr);
 }
-void unmark(){ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
+void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 vector<COLORREF> pixels;
 vector<COLORREF> sample(POINT p){
@@ -199,6 +205,21 @@ bool same(){
 }
 bool hit(POINT p){return GetAncestor(WindowFromPoint(p),GA_ROOT)==bound;}
 bool keyInput(string arg){
+ if(arg=="next tab")return shortcut({VK_CONTROL,VK_TAB});
+ if(arg=="previous tab")return shortcut({VK_CONTROL,VK_SHIFT,VK_TAB});
+ if(arg=="go back")return shortcut({VK_MENU,VK_LEFT});
+ if(arg=="go forward")return shortcut({VK_MENU,VK_RIGHT});
+ if(arg=="next desktop")return shortcut({VK_LWIN,VK_CONTROL,VK_RIGHT});
+ if(arg=="previous desktop")return shortcut({VK_LWIN,VK_CONTROL,VK_LEFT});
+ if(arg=="large icons")return shortcut({VK_CONTROL,VK_SHIFT,'2'});
+ if(arg=="details view")return shortcut({VK_CONTROL,VK_SHIFT,'6'});
+ if(arg=="zoom in")return shortcut({VK_CONTROL,VK_OEM_PLUS});
+ if(arg=="zoom out")return shortcut({VK_CONTROL,VK_OEM_MINUS});
+ if(arg=="reset zoom")return shortcut({VK_CONTROL,'0'});
+ if(arg=="full screen")return shortcut({VK_F11});
+ if(arg=="refresh")return shortcut({VK_F5});
+ if(arg=="home")return shortcut({VK_HOME});
+ if(arg=="end")return shortcut({VK_END});
  static const vector<pair<string,WORD>> keys={{"enter",VK_RETURN},{"tab",VK_TAB},{"up",VK_UP},{"down",VK_DOWN},{"left",VK_LEFT},{"right",VK_RIGHT},{"escape",VK_ESCAPE},{"space",VK_SPACE},{"backspace",VK_BACK},{"page up",VK_PRIOR},{"page down",VK_NEXT},{"find",'F'},{"new tab",'T'},{"address bar",'L'},{"select all",'A'},{"undo",'Z'},{"copy",'C'},{"paste",'V'}};
  for(auto [name,k]:keys)if(arg==name){
  vector<INPUT> a;auto push=[&](WORD vk,DWORD f){INPUT v{};v.type=INPUT_KEYBOARD;v.ki.wVk=vk;v.ki.dwFlags=f;a.push_back(v);};
@@ -215,16 +236,21 @@ bool sendText(wstring t){
 bool launch(string name){
  wstring path;wchar_t sys[MAX_PATH];GetSystemDirectory(sys,MAX_PATH);
  if(name=="notepad"||name=="calculator"||name=="paint")path=wstring(sys)+L"\\"+(name=="notepad"?L"notepad.exe":name=="paint"?L"mspaint.exe":L"calc.exe");
+ else if(name=="sound settings")path=L"ms-settings:sound";
+ else if(name=="display settings")path=L"ms-settings:display";
+ else if(name=="clock")path=L"ms-clock:";
+ else if(name=="calendar")path=L"outlookcal:";
+ else if(name=="snipping tool")path=L"ms-screenclip:";
  else if(name=="settings")path=L"ms-settings:";
  else if(name=="browser")path=L"https://www.google.com/";
  else if(name=="explorer") {GetWindowsDirectory(sys,MAX_PATH);path=wstring(sys)+L"\\explorer.exe";}
- else return false;
+ else return openFolder(name);
  return (INT_PTR)ShellExecuteW(bar,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"GlideCue/0.1",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"GlideCue/0.2",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -247,9 +273,9 @@ void resizeBar(int height){
  MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi);desk=mi.rcWork;
  double k=GetDpiForWindow(bar)/96.;
  int w=min(int(410*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
- int x=height==0?desk.right-w-22:r.left,y=height==0?desk.bottom-24:r.bottom;
+ int x=height==0?(desk.left+desk.right-w)/2:r.left,y=height==0?desk.top+12:r.top;
  if(!height)h=int(352*k+0.9);
- x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y-h,int(desk.bottom)-h));
+ x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
  SetWindowPos(bar,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  SetWindowRgn(bar,CreateRoundRectRgn(0,0,w+1,h+1,38*k,38*k),TRUE);
 }
@@ -285,14 +311,15 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(listening)thread(mic,id).detach();}
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
- if(op=="arm"){LASTINPUTINFO info{sizeof info};if(GetLastInputInfo(&info))armedAt=info.dwTime;}
- if(op=="stop"){armedAt=0;halt();}
+ if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
+ if(op=="stop"){armed=false;halt();}
+ if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  bound=target;boundTitle=title(bound);
- if(protectedFocus()){bad("Focus a non-password control in the target app.");return;}
- string names=arg=="basic"?"[]":controls(bound);
+ if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
+ string names=arg=="basic"||arg=="layout"?"[]":controls(bound);
  string image;
  if(arg=="image"){
  ShowWindow(bar,SW_HIDE);DwmFlush();image=capture(area);ShowWindow(bar,SW_SHOWNOACTIVATE);
@@ -305,13 +332,19 @@ void bridge(const char* id,const char* raw,void*){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
  LASTINPUTINFO info{sizeof info};
- if(!armedAt||!GetLastInputInfo(&info)||info.dwTime!=armedAt){bad("User input detected. Action cancelled.");return;}
- armedAt=0;
+ if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){bad("User input detected. Action cancelled.");return;}
+ armed=false;
+ }
+ if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
+ bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value):globalMove(value);
+ if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
- if(atoi(arg.c_str())!=ticket||!same()||!focus()||protectedFocus()){
+ if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
+ if(kind=="window"){if(op=="mark"||arrange(bound,value))done("true");else bad("This window cannot be arranged.");return;}
+ if(kind=="grid"&&op=="mark"){showGrid();done("true");return;}
  POINT p=xy(x,y);unmark();DwmFlush();
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
@@ -346,14 +379,16 @@ void bridge(const char* id,const char* raw,void*){
  done("true");
 }
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
- if(msg==WM_HOTKEY){if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_HOTKEY){if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
+ if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
- if(valid(current)&&current!=target){target=current;event("target",title(target));}
+ if(valid(current)&&current!=target){unmark();target=current;event("target",title(target));}
  POINT p;GetCursorPos(&p);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}
@@ -381,11 +416,15 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  WNDCLASS wc{};wc.lpfnWndProc=DefWindowProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueMarker";wc.hbrBackground=CreateSolidBrush(RGB(35,116,255));RegisterClass(&wc);
  marker=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,wc.lpszClassName,L"",WS_POPUP,0,0,54,54,0,0,inst,nullptr);
  SetLayeredWindowAttributes(marker,0,235,LWA_ALPHA);
+ wc.lpfnWndProc=gridProc;wc.lpszClassName=L"GlideGrid";wc.hbrBackground=nullptr;RegisterClass(&wc);
+ grid=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,wc.lpszClassName,L"",WS_POPUP,0,0,1,1,0,0,inst,nullptr);
+ SetLayeredWindowAttributes(grid,RGB(0,0,0),230,LWA_COLORKEY|LWA_ALPHA);
  HRGN out=CreateEllipticRgn(0,0,54,54),inner=CreateEllipticRgn(5,5,49,49);CombineRgn(out,out,inner,RGN_DIFF);DeleteObject(inner);SetWindowRgn(marker,out,TRUE);
  CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&ua);
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
  RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
+ RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
  RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
  string doc=page;doc.replace(doc.find("@@TOKEN@@"),9,token);
  bindView(web,"hostBridge",bridge,nullptr);html(web,doc.c_str());run(web);
