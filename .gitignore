@@ -1,0 +1,6 @@
+dist/
+windows/document.h
+*.keystore
+*.jks
+.env
+__pycache__/
