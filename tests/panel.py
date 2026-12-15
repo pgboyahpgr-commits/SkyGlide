@@ -37,7 +37,28 @@ with sync_playwright() as pw:
  cmd('open the format menu for me');p.click('#allow');p.wait_for_timeout(1450)
  assert count('ask')==2 and count('act')==2 and p.inner_text('#message')=='The menu is open.'
  p.click('#collapse');snap('mini');p.click('#expand')
- p.click('#historyBtn');snap('history')
+ p.click('#historyBtn');snap('history');p.click('#back')
+ p.click('#prefs');p.select_option('#provider','basic');p.click('#save')
+ p.click('#hands');fire('micReady')
+ fire('heard','Open Pictures, then snap left')
+ p.wait_for_timeout(450);assert count('act')==3
+ fire('target','Pictures');p.wait_for_timeout(1100)
+ assert p.evaluate("calls.filter(x=>x[0]==='act').slice(-2).map(x=>x[3])")==['pictures','snap left']
+ fire('heard','Show grid')
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[2]==='grid'")
+ fire('heard','click number 24')
+ assert p.is_visible('#review')
+ fire('heard','Glide approve');p.wait_for_timeout(470)
+ assert count('act')==4
+ fire('heard','cancel');assert p.is_hidden('#review')
+ fire('heard','Show desktop');fire('move');p.wait_for_timeout(440)
+ assert count('act')==4
+ fire('heard','Switch to Atlas');p.wait_for_timeout(480)
+ assert count('act')==5
+ fire('heard','Show controls');cmd('open pictures')
+ assert p.is_visible('#review')
+ fire('heard','stop listening');p.wait_for_timeout(450)
+ assert count('act')==5 and p.get_attribute('#hands','aria-pressed')=='false'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

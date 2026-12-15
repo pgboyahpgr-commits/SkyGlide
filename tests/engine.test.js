@@ -46,3 +46,9 @@ test('grid cell centers map to ten columns and six rows',()=>{
  const a=E.check(E.direct('point to number '+i));assert.equal(a.x,50+(i-1)%10*100);assert.ok(a.y>0&&a.y<1000)
  }
 })
+test('spoken cell numbers support English dictation and numeric output',()=>{
+ for(const [word,n] of [['twenty-four',24],['thirty five',35],['eight',8],['fifteen',15],['sixty',60]])
+ assert.deepEqual(E.direct('click number '+word),E.direct('click number '+n))
+ assert.equal(E.direct('click number sixty one').x,undefined)
+ assert.equal(E.direct('click File').label,'file')
+})

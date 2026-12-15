@@ -39,9 +39,10 @@ async function walkthrough(){
  ['Large icons',1200,1900],
  ['Switch to Atlas',1450,1700],
  ['Maximize',1050,1800],
- ['Scroll down',1000,2000],
+ ['Scroll down',1000,3250],
  ['Show grid',980,2100],
- ['Point to number 35',1520,1800],
+ ['Point to number 33',1520,2450],
+ ['Click that',950,2400],
  ['Show desktop',1050,2100],
  ['Restore windows',1350,2000],
  ['Center this window',1400,1900],
@@ -56,6 +57,15 @@ async function walkthrough(){
  }
  signal('heard',phrase)
  await wait(hold)
+ if(phrase==='Click that' && pending?.code && pending.a.kind==='click' && pending.a.x===250 && current.startsWith('Atlas')){
+   const confirm=pending.code
+   await call('trace','CMD 1550 '+confirm)
+   await wait(1550)
+   signal('heard',confirm)
+   await wait(1950)
+   if(!pending){compact=true;view('main')}
+   await wait(1400)
+ }
  }
  await call('trace','finished')
 }
@@ -103,7 +113,25 @@ page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style
 body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
 h1{font:normal clamp(36px,6vw,76px) Georgia;margin:22px 0}
 section{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}img{width:100%;border-radius:12px}small{font:12px Consolas;letter-spacing:1px;color:#646464}p{margin:8px 0 16px}
-</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small></header><h1>Landscapes</h1><section>'''+tiles+'</section>',encoding='utf-8')
+</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
+for(const photo of document.images)photo.onclick=()=>{
+  const name=photo.parentNode.querySelector("p").firstChild.textContent;
+  document.title="Atlas - "+name;
+  document.body.innerHTML='<div style="position:fixed;inset:0;background:linear-gradient(0deg,#080719ad,transparent 60%),url('+photo.src+') center/cover;color:white;display:flex;align-items:flex-end"><div style="padding:8%"><b style="letter-spacing:4px">ATLAS &nbsp; / &nbsp; FIELD COLLECTION</b><h1 style="font-size:92px;margin-bottom:0">'+name+'</h1></div></div>';
+}
+</script>''',encoding='utf-8')
+# Clear pre-existing windows from the hosted test desktop before capture.
+@c.WINFUNCTYPE(c.c_int,c.c_void_p,c.c_void_p)
+def clear_test_desktop(hwnd,_):
+    handle=c.c_void_p(hwnd)
+    cls=c.create_unicode_buffer(140)
+    user.GetClassNameW(handle,cls,len(cls))
+    if (user.IsWindowVisible(handle) and user.GetWindowTextLengthW(handle)>0 and
+        cls.value not in ('Progman','WorkerW','Shell_TrayWnd','Shell_SecondaryTrayWnd')):
+        user.ShowWindowAsync(handle,6)
+    return 1
+user.EnumWindows(clear_test_desktop,0)
+time.sleep(1)
 chrome=next(Path(os.environ[d])/'Google/Chrome/Application/chrome.exe' for d in ['ProgramFiles','ProgramFiles(x86)'] if (Path(os.environ[d])/'Google/Chrome/Application/chrome.exe').exists())
 browser=subprocess.Popen([chrome,'--no-first-run','--no-default-browser-check','--disable-search-engine-choice-screen','--user-data-dir='+str(work/'profile'),'--force-renderer-accessibility','--window-position=60,95',f'--window-size={w-120},{h-160}','--app='+page.as_uri()])
 time.sleep(4)
@@ -122,7 +150,7 @@ start=clock()
 (evidence/'epoch.txt').write_text(str(start))
 frame=0
 try:
-    while clock()-start<53000:
+    while clock()-start<67000:
         data=ImageGrab.grab().convert('RGB').tobytes()
         now=clock()
         while frame*50<=now-start:
@@ -133,8 +161,10 @@ try:
 finally:
     ff.stdin.close()
     assert ff.wait()==0
+    opened=user.FindWindowW(None,"Atlas - Luna") or user.FindWindowW(None,"Atlas - Luna - Google Chrome")
     app.terminate()
     browser.terminate()
 log=timeline.read_text(encoding='utf-8')
 print(log)
+assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
