@@ -1,0 +1,27 @@
+import os, subprocess, sys, pathlib, hashlib, zipfile, tempfile, shutil
+root=pathlib.Path(__file__).resolve().parents[1]
+os.chdir(root)
+def read(name): return (root/'ui'/name).read_text(encoding='utf-8')
+doc=read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js'))
+assert doc.count('@@TOKEN@@')==1
+pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
+out=root/'dist'/'Windows'
+out.mkdir(exist_ok=True,parents=True)
+(out/'panel.html').write_text(doc,encoding='utf-8')
+if '--ui' in sys.argv: sys.exit()
+with tempfile.TemporaryDirectory() as td:
+    if 'WHEEL' in os.environ: wheel=pathlib.Path(os.environ['WHEEL'])
+    else:
+        subprocess.run([sys.executable,'-m','pip','download','webviewpy==1.5.1','--only-binary=:all:','--no-deps','-d',td],check=True)
+        wheel=next(pathlib.Path(td).glob('*.whl'))
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest()=='7b3d6e7e089771529faea6aaf12d31883eb95800304bdb4962e194a8671ce296'
+    with zipfile.ZipFile(wheel) as f:
+        (out/'webview.dll').write_bytes(f.read('webviewpy/platform/win32/x64/webview.dll'))
+        (out/'WebviewPy-License.txt').write_bytes(f.read('webviewpy-1.5.1.dist-info/LICENSE'))
+zig=[os.environ['ZIG']] if 'ZIG' in os.environ else [sys.executable,'-m','ziglang']
+subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o dist/Windows/GlideCue.exe windows/host.cpp -lgdiplus -lole32 -loleaut32 -luuid -lwinhttp -lcrypt32 -luser32 -lgdi32 -lshell32 -ldwmapi -lwinmm'.split(),check=True)
+(out/'panel.html').unlink()
+(out/'host.lib').unlink(missing_ok=True)
+for name in ['README.md','LICENSE','NOTICE.txt']:
+    if (root/name).exists(): shutil.copy(root/name,out)
+shutil.make_archive('dist/GlideCue-Windows-x64','zip',root/'dist','Windows')
