@@ -18,15 +18,27 @@ function check(a){
  throw Error('The proposed location is outside this window.')
  return {kind,value,note,x,y}
 }
+const small='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+const tens=['','','twenty','thirty','forty','fifty','sixty']
+function cellNumber(text){
+ if(/^\d{1,2}$/.test(text))return Number(text)
+ const parts=text.split(/[ -]/)
+ if(parts.length===1&&small.includes(text))return small.indexOf(text)
+ const base=tens.indexOf(parts[0])*10
+ if(parts.length===1)return base
+ const unit=small.indexOf(parts[1])
+ return parts.length===2&&base>=20&&unit>0&&unit<10?base+unit:0
+}
 function direct(text){
  const q=norm(text).replace(/^(please |can you )/,'')
  const k=q.replace(/^(?:could you |please )/,'').replace(/\b(?:this|the|current|my) (?:app|window)\b/g,'').replace(/ +/g,' ').trim()
  if(/^(?:list|show|what are) (?:my |the )?(?:open |running )?(?:windows|apps)(?: are open)?$/.test(k)||k==='what is open')return {kind:'list'}
  if(/^(?:show |display |open )?(?:the )?(?:number |numbered )?grid$/.test(k))return {kind:'grid'}
- let number=k.match(/^(click|double click|point to|tap) (?:number |cell )?(\d{1,2})$/)
- if(number&&+number[2]>0&&+number[2]<=60){
- const i=+number[2]-1
- return {kind:number[1]==='point to'?'point':number[1]==='double click'?'double':'click',x:i%10*100+50,y:Math.floor((Math.floor(i/10)+0.5)*1000/6),value:'cell '+number[2]}
+ let number=k.match(/^(click|double click|point to|tap) (?:number |cell )?([a-z0-9 -]+)$/)
+ const cell=number&&cellNumber(number[2])
+ if(cell>0&&cell<=60){
+ const i=cell-1
+ return {kind:number[1]==='point to'?'point':number[1]==='double click'?'double':'click',x:i%10*100+50,y:Math.floor((Math.floor(i/10)+0.5)*1000/6),value:'cell '+cell}
  }
  const nav=k.replace(/^(?:move|put|dock|tile|snap) (?:it )?(?:to )?(?:the )?(left|right)(?: half| side)?$/,'snap $1').replace(/^(maximize|minimize|restore|center) it$/,'$1').replace(/^(show|restore) (my |the )?desktop$/,'$1 desktop').replace('restore desktop','restore windows').replace('show task view','task view').replace('maximise','maximize').replace('minimise','minimize')
  if(arrangements.includes(nav))return {kind:'window',value:nav}
