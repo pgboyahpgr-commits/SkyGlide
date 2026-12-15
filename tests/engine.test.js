@@ -29,3 +29,20 @@ test('provider schemas separate the image from instructions',()=>{
  assert.ok(JSON.stringify(plan.messages[1]).includes('xyz'))
  }
 })
+test('spoken navigation can chain up to four bounded steps',()=>{
+ const seq=E.sequence('Open my Pictures folder, then snap it to the left and switch to Paint and maximize it.')
+ assert.deepEqual(seq.map(s=>E.check(E.direct(s)).value),['pictures','snap left','paint','maximize'])
+ for(const text of ['type go and stop','Open Pictures then click Delete','open downloads then press enter','scroll down then search for a cat','go home and delete everything'])assert.deepEqual(E.sequence(text),[text])
+})
+test('desktop controls validate every mode',()=>{
+ for(const c of ['Show desktop','restore windows','switch to Explorer','pause music','volume up','list windows','snap right','next desktop','Show grid','open downloads']){
+ let act=E.check(E.direct(c));assert.ok(E.quick(act),c);assert.ok(['point','answer'].includes(E.review(act,'guide').kind))
+ }
+ for(const req of [{kind:'media',value:'custom'},{kind:'window',value:'delete'},{kind:'switch',value:''}])assert.throws(()=>E.check(req))
+ for(const c of ['Type OK','click number 5','press enter','paste','open browser','double click File'])assert.equal(E.quick(E.direct(c)),false)
+})
+test('grid cell centers map to ten columns and six rows',()=>{
+ for(let i=1;i<=60;i++){
+ const a=E.check(E.direct('point to number '+i));assert.equal(a.x,50+(i-1)%10*100);assert.ok(a.y>0&&a.y<1000)
+ }
+})

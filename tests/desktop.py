@@ -1,0 +1,140 @@
+"""Scripted speech input, real Win32 actions. Only for an ephemeral GitHub-hosted desktop."""
+import ctypes as c
+import math, os, shutil, subprocess, sys, time
+from pathlib import Path
+
+if (os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted'
+    or os.getenv('GITHUB_WORKFLOW')!='Windows desktop walkthrough'):
+    raise SystemExit('Only run this on a disposable Windows Actions runner.')
+import imageio_ffmpeg
+from PIL import Image, ImageDraw, ImageGrab
+
+work=Path('dist/test').absolute()
+evidence=Path('evidence').absolute()
+evidence.mkdir(exist_ok=True)
+for folder in ['windows','ui']:
+    shutil.copytree(folder,work/folder)
+# Instrument a throwaway copy. Nothing from this build enters the distribution.
+native=work/'windows/host.cpp'
+source=native.read_text(encoding='utf-8')
+native.write_text(source.replace('if(op=="init")',r'''
+ if(op=="trace"){
+   FILE* f=fopen("timeline.log","a");
+   if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
+   done("true");return;
+ }
+ if(op=="mic"){event("micReady");done("true");return;}
+ if(op=="init")''',1),encoding='utf-8')
+panel=work/'ui/app.js'
+script=panel.read_text(encoding='utf-8').replace("partial='';$('state')","call('trace',state+' | '+msg);partial='';$('state')")
+demo="""
+async function walkthrough(){
+ await call('trace','ready')
+ await wait(1800)
+ $('hands').click()
+ await wait(1250)
+ for(let [phrase,ms,hold] of [
+ ['Snap right',1050,2000],
+ ['Open Pictures, then snap left',2250,4350],
+ ['Large icons',1200,1900],
+ ['Switch to Atlas',1450,1700],
+ ['Maximize',1050,1800],
+ ['Scroll down',1000,2000],
+ ['Show grid',980,2100],
+ ['Point to number 35',1520,1800],
+ ['Show desktop',1050,2100],
+ ['Restore windows',1350,2000],
+ ['Center this window',1400,1900],
+ ['Stop listening',1100,1400]]){
+ if(!compact){compact=true;view('main')}
+ await call('trace','CMD '+ms+' '+phrase)
+ const words=phrase.split(' '),start=performance.now()
+ while(performance.now()-start<ms){
+ signal('partial',words.slice(0,1+Math.floor((performance.now()-start)*words.length/ms)).join(' '))
+ signal('level',30+45*Math.abs(Math.sin(performance.now()/130)))
+ await wait(70)
+ }
+ signal('heard',phrase)
+ await wait(hold)
+ }
+ await call('trace','finished')
+}
+walkthrough()
+"""
+panel.write_text(script.replace("call('init').then",demo+"\ncall('init').then"),encoding='utf-8')
+subprocess.run([sys.executable,'windows/build.py'],cwd=work,check=True)
+user=c.windll.user32
+user.SetProcessDPIAware()
+clock=c.windll.kernel32.GetTickCount64
+clock.restype=c.c_ulonglong
+w,h=user.GetSystemMetrics(0),user.GetSystemMetrics(1)
+print('Display',w,h)
+assert w>=800 and h>=600
+# Synthetic local photo collection, generated for this test.
+pics=Path.home()/'Pictures'
+pics.mkdir(exist_ok=True)
+colors=[('#4d6b9a','#ffb688','#fff5cc','#a75c54','#592f4a','#231e39'),
+ ('#013f58','#93e3d8','#fffece','#398985','#155068','#091d31'),
+ ('#483378','#fc9ead','#ffe3ac','#bd6287','#743d7a','#332953'),
+ ('#334777','#fac688','#fff7ce','#ba745c','#8a4953','#342839')]
+tiles=''
+for i,name in enumerate(['Vesper','Tide','Luna','Rust','Dawn','Sound','Lilac','Mesa']):
+    a,b,s,*mountains=colors[i%4]
+    im=Image.new('RGB',(1440,900))
+    draw=ImageDraw.Draw(im)
+    for y in range(900):
+        t=min(y/640,1)
+        draw.line((0,y,1440,y),fill=tuple(round(int(a[j:j+2],16)*(1-t)+int(b[j:j+2],16)*t) for j in (1,3,5)))
+    draw.ellipse((820-67*i,230,1080-67*i,490),fill=s)
+    for n,color in enumerate(mountains):
+        points=[]
+        for x in range(1441):
+            y=490+n*116+82*math.sin(x/224+n+i)+34*math.cos(x/71+n)+7*math.sin(x/19+i)+3*math.sin(x/4)
+            points.append((x,y))
+        draw.polygon([(0,900),*points,(1440,900)],fill=color)
+    im.save(pics/(name+'.jpg'),quality=95)
+    if i==1:
+        wallpaper=str(work/'wall.bmp')
+        im.save(wallpaper)
+        user.SystemParametersInfoW(20,0,wallpaper,3)
+    tiles+=f'<article><img src="{(pics/(name+".jpg")).as_uri()}"><p>{name}<small>0{i+1}</small></p></article>'
+page=work/'Atlas.html'
+page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style>
+body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
+h1{font:normal clamp(36px,6vw,76px) Georgia;margin:22px 0}
+section{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}img{width:100%;border-radius:12px}small{font:12px Consolas;letter-spacing:1px;color:#646464}p{margin:8px 0 16px}
+</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small></header><h1>Landscapes</h1><section>'''+tiles+'</section>',encoding='utf-8')
+chrome=next(Path(os.environ[d])/'Google/Chrome/Application/chrome.exe' for d in ['ProgramFiles','ProgramFiles(x86)'] if (Path(os.environ[d])/'Google/Chrome/Application/chrome.exe').exists())
+browser=subprocess.Popen([chrome,'--no-first-run','--no-default-browser-check','--disable-search-engine-choice-screen','--user-data-dir='+str(work/'profile'),'--force-renderer-accessibility','--window-position=60,95',f'--window-size={w-120},{h-160}','--app='+page.as_uri()])
+time.sleep(4)
+user.SetCursorPos(20,h-90)
+out=work/'dist/Windows'
+timeline=evidence/'timeline.log'
+app=subprocess.Popen([out/'GlideCue.exe'],cwd=evidence)
+for _ in range(100):
+    if timeline.exists() or app.poll() is not None:break
+    time.sleep(.1)
+print('App status',app.poll())
+ImageGrab.grab().save(evidence/'start.jpg',quality=90)
+assert timeline.exists(),'Missing WebView startup event'
+ff=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{w}x{h}','-framerate','20','-i','-','-an','-c:v','libx264','-preset','ultrafast','-crf','17','-pix_fmt','yuv420p',str(evidence/'capture.mp4')],stdin=subprocess.PIPE)
+start=clock()
+(evidence/'epoch.txt').write_text(str(start))
+frame=0
+try:
+    while clock()-start<53000:
+        data=ImageGrab.grab().convert('RGB').tobytes()
+        now=clock()
+        while frame*50<=now-start:
+            ff.stdin.write(data)
+            frame+=1
+        if frame%20==0 and 'finished' in timeline.read_text(encoding='utf-8'):break
+        time.sleep(max(0,(frame*50-(clock()-start))/1000))
+finally:
+    ff.stdin.close()
+    assert ff.wait()==0
+    app.terminate()
+    browser.terminate()
+log=timeline.read_text(encoding='utf-8')
+print(log)
+assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
