@@ -137,12 +137,32 @@ void showGrid(){
  SetWindowPos(grid,HWND_TOPMOST,area.left,area.top,area.right-area.left,area.bottom-area.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  InvalidateRect(grid,nullptr,TRUE);SetTimer(bar,4,16000,nullptr);
 }
+// Paint into a fixed, color-keyed pane. A changing window region can be
+// lost when the desktop compositor coalesces multiple animation frames.
+LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_NCHITTEST)return HTTRANSPARENT;
+ if(m!=WM_PAINT)return DefWindowProc(h,m,w,l);
+ PAINTSTRUCT ps;HDC dest=BeginPaint(h,&ps);
+ HDC dc=CreateCompatibleDC(dest);
+ HBITMAP bitmap=CreateCompatibleBitmap(dest,88,88);
+ auto oldBitmap=SelectObject(dc,bitmap);
+ RECT bounds{0,0,88,88};FillRect(dc,&bounds,(HBRUSH)GetStockObject(BLACK_BRUSH));
+ auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
+ double age=GetTickCount()-ping;
+ auto ring=[&](int r,int size,COLORREF color){
+   HPEN p=CreatePen(PS_SOLID,size,color);
+   auto old=SelectObject(dc,p);Ellipse(dc,44-r,44-r,45+r,45+r);
+   SelectObject(dc,old);DeleteObject(p);
+ };
+ int r=20+int(10*exp(-age/190.)+2*cos(age/160.));
+ ring(r,9,RGB(22,47,115));
+ ring(r,6,RGB(248,255,255));
+ ring(r,4,RGB(30,125,255));
+ ring(3,3,RGB(255,255,255));ring(2,2,RGB(30,125,255));
+ BitBlt(dest,0,0,88,88,dc,0,0,SRCCOPY);
+ SelectObject(dc,oldBrush);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);
+ EndPaint(h,&ps);return 0;
+}
 void animateMarker(){
- DWORD age=GetTickCount()-ping;
- int radius=19+int(13*exp(-age/220.)+2*cos(age/190.));
- int size=radius*2;
- HRGN outline=CreateEllipticRgn(0,0,size,size),inside=CreateEllipticRgn(4,4,size-4,size-4);
- CombineRgn(outline,outline,inside,RGN_DIFF);DeleteObject(inside);
- SetWindowRgn(marker,outline,TRUE);
- SetWindowPos(marker,HWND_TOPMOST,markPoint.x-radius,markPoint.y-radius,size,size,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+ InvalidateRect(marker,nullptr,FALSE);UpdateWindow(marker);
 }

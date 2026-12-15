@@ -189,16 +189,25 @@ POINT xy(int x,int y){
 }
 #include "desktop.h"
 void mark(POINT p){
- ping=GetTickCount();markPoint=p;animateMarker();SetTimer(bar,3,32,nullptr);
+ ping=GetTickCount();markPoint=p;
+ SetWindowPos(marker,HWND_TOPMOST,p.x-44,p.y-44,88,88,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+ animateMarker();SetTimer(bar,3,32,nullptr);
  SetTimer(bar,2,4500,nullptr);
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 vector<COLORREF> pixels;
 vector<COLORREF> sample(POINT p){
- vector<COLORREF> values;HDC dc=GetDC(nullptr);
- for(int i=-15;i<=15;i+=5)for(int j=-10;j<=10;j+=5)values.push_back(GetPixel(dc,p.x+i,p.y+j));
- ReleaseDC(nullptr,dc);return values;
+ // Read from the compositor only once per check.
+ vector<COLORREF> values;HDC screen=GetDC(nullptr);
+ HDC mem=CreateCompatibleDC(screen);
+ HBITMAP bmp=CreateCompatibleBitmap(screen,31,21);
+ auto old=SelectObject(mem,bmp);
+ if(old&&BitBlt(mem,0,0,31,21,screen,p.x-15,p.y-10,SRCCOPY)){
+ for(int i=0;i<31;i+=5)for(int j=0;j<21;j+=5)values.push_back(GetPixel(mem,i,j));
+ }
+ if(old)SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);ReleaseDC(nullptr,screen);
+ return values;
 }
 bool same(){
  RECT r;return bound==target&&region(bound,r)&&EqualRect(&r,&area)&&title(bound)==boundTitle;
@@ -361,7 +370,7 @@ void bridge(const char* id,const char* raw,void*){
  releaseField();bad("The focused control changed. Ask again.");return;}
  releaseField();
  }
- if(at&&sample(p)!=pixels){bad("The target changed. Please ask again.");return;}
+ if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
  if(GetForegroundWindow()!=bound){bad("Another window took focus.");return;}
  bool ok=false;
@@ -413,13 +422,12 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  SetWindowLongPtr(bar,GWL_STYLE,WS_POPUP|WS_VISIBLE|WS_CLIPCHILDREN);
  SetWindowPos(bar,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_FRAMECHANGED|SWP_NOACTIVATE);
  oldproc=(WNDPROC)SetWindowLongPtr(bar,GWLP_WNDPROC,(LONG_PTR)windowProc);
- WNDCLASS wc{};wc.lpfnWndProc=DefWindowProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueMarker";wc.hbrBackground=CreateSolidBrush(RGB(35,116,255));RegisterClass(&wc);
+ WNDCLASS wc{};wc.lpfnWndProc=pointerProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueMarker";wc.hbrBackground=nullptr;RegisterClass(&wc);
  marker=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,wc.lpszClassName,L"",WS_POPUP,0,0,54,54,0,0,inst,nullptr);
- SetLayeredWindowAttributes(marker,0,235,LWA_ALPHA);
+ SetLayeredWindowAttributes(marker,RGB(0,0,0),255,LWA_COLORKEY|LWA_ALPHA);
  wc.lpfnWndProc=gridProc;wc.lpszClassName=L"GlideGrid";wc.hbrBackground=nullptr;RegisterClass(&wc);
  grid=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,wc.lpszClassName,L"",WS_POPUP,0,0,1,1,0,0,inst,nullptr);
  SetLayeredWindowAttributes(grid,RGB(0,0,0),230,LWA_COLORKEY|LWA_ALPHA);
- HRGN out=CreateEllipticRgn(0,0,54,54),inner=CreateEllipticRgn(5,5,49,49);CombineRgn(out,out,inner,RGN_DIFF);DeleteObject(inner);SetWindowRgn(marker,out,TRUE);
  CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&ua);
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
