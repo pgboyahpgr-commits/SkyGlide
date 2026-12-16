@@ -112,6 +112,8 @@ body{background:#0e1117}
 #removeRoutine[aria-pressed=true]{border-color:#eeb972}
 #session :disabled{opacity:.55;cursor:default}
 #session textarea{font:14px/1.5 "Segoe UI",sans-serif;color:inherit;resize:vertical}
+#liveOffer{margin-top:12px;border:1px solid #8db1ee65;border-radius:14px;padding:12px}
+#liveNotice{margin:0 0 10px}
 #watchApp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 #watchStrip{background:#16453e;color:#b8fae6;border-radius:12px;font-size:12px;padding:4px 8px;margin-top:8px}
 #watchStrip button{padding:6px}
@@ -160,6 +162,8 @@ body{background:#0e1117}
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
 <p class="small">Watch visible control changes for five minutes. Local only. Switching apps ends this session.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
+<div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
+<button class="chip" id="liveStart">Start Live Guide</button></div>
 <label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>

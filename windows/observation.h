@@ -6,9 +6,11 @@ struct Observation {
  wstring path;
  ULONGLONG expires=0;
  unsigned version=0;
+ string provider;
 };
 Observation watch;
 bool reading=false;
+unsigned liveTicket=0;
 void endWatch(){
  KillTimer(bar,7);
  watch={nullptr,0,{},0,watch.version+1};
@@ -24,6 +26,8 @@ bool approved(const Observation& w){
 struct Summary {
  unsigned version;
  bool ok=false,error=false;
+ RECT area{};
+ POINT hint{};
  unsigned count=0;
  size_t cells[9]{};
 };
@@ -51,6 +55,7 @@ void observe(){
     VARIANT v{};v.vt=VT_BOOL;v.boolVal=VARIANT_FALSE;
     if(FAILED(api->CreatePropertyCondition(UIA_IsOffscreenPropertyId,v,&visible.p))||
        FAILED(root->FindAllBuildCache(TreeScope_Descendants,visible.p,cache.p,&list.p))||!list.p)return;
+    sample->area=box;
     int n=0;if(FAILED(list->get_Length(&n))||n>1500)return;
     for(int i=0;i<n;i++){
      Com<IUIAutomationElement> el;
@@ -62,8 +67,11 @@ void observe(){
      wstring name(label,min(256u,SysStringLen(label)));SysFreeString(label);
      if(name.empty())continue;
      CharLowerBuffW(name.data(),name.size());
-     sample->error|=name.find(L"error")!=wstring::npos||name.find(L"failed")!=wstring::npos||
-                   name.find(L"exception")!=wstring::npos;
+     if(!sample->error&&(name.find(L"error")!=wstring::npos||name.find(L"failed")!=wstring::npos||
+                   name.find(L"exception")!=wstring::npos)){
+      sample->error=true;
+      sample->hint={(clip.left+clip.right)/2,(clip.top+clip.bottom)/2};
+     }
      int x=((clip.left+clip.right)/2-box.left)*3/(box.right-box.left);
      int y=((clip.top+clip.bottom)/2-box.top)*3/(box.bottom-box.top);
      auto& cell=sample->cells[3*y+x];
@@ -85,6 +93,13 @@ void observe(){
    bool first=previous.version!=result->version;
    if(first||changed||result->error!=previous.error){
     event("observation",to_string(result->count)+"|"+to_string(first?0:changed)+"|"+(result->error?"1":"0"));
+    // Only a local visual hint. Never turn accessibility text into a command.
+    RECT current{};
+    if(!watch.provider.empty()&&result->error&&(first||!previous.error)&&
+       GetForegroundWindow()==watch.hwnd&&region(watch.hwnd,current)&&EqualRect(&current,&result->area)&&
+       GetAncestor(WindowFromPoint(result->hint),GA_ROOT)==watch.hwnd&&!IsWindowVisible(marker)){
+     mark(result->hint,"arrow","Possible error",220,false);
+    }
     previous=*result;
    }
   },sample);

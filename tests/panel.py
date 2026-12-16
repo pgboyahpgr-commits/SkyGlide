@@ -28,6 +28,7 @@ with sync_playwright() as pw:
  if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='ask'&&window.liveFixture)return {message:{content:JSON.stringify({kind:'click',x:200,y:120,value:'Home'})}}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
  return true
  }""")
@@ -279,6 +280,32 @@ with sync_playwright() as pw:
  cmd('Follow up about range')
  assert 'about engines' in p.inner_text('#outgoing') and 'about fuel' in p.inner_text('#outgoing')
  p.click('#discardChat')
+ # Live Guide authorizes one provider and one window. A model click
+ # must become a pointer and cannot grant the model desktop control.
+ fire('configured','{"provider":"gemini","model":"gemini-test","flags":"000000","hasKey":true}')
+ fire('focus')
+ p.evaluate("window.liveFixture=true")
+ p.click('#sessionBtn')
+ assert 'Gemini' in p.inner_text('#liveNotice') and 'Notepad' in p.inner_text('#liveNotice')
+ p.click('#liveStart')
+ assert p.is_visible('#watchStrip')
+ assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).slice(1)")==['live','Untitled — Notepad','100','gemini']
+ asks=count('ask')
+ cmd('Explain this chart')
+ assert p.is_hidden('#share') and count('ask')==asks+1 and count('act')==10
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[2]")=='point'
+ assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1).slice(1)")==['live','left','gemini']
+ fire('target','Other app')
+ assert p.is_hidden('#watchStrip')
+ cmd('Explain this chart')
+ assert p.is_visible('#share') and count('ask')==asks+1
+ p.click('#denyShare')
+ p.click('#sessionBtn');p.click('#liveStart')
+ fire('watchEnd')
+ assert p.is_hidden('#watchStrip')
+ cmd('Explain this chart')
+ assert p.is_visible('#share') and count('ask')==asks+1
+ p.click('#denyShare')
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -38,19 +38,25 @@ function record(metric,start){
 function watchOff(native=true){
  watchVersion++
  if(native&&watching)call('watch','off')
- watching=false;$('watchStrip').hidden=true
+ watching=live=false;$('watchStrip').hidden=true
  $('watchStart').textContent='Watch window'
 }
-$('watchStop').onclick=()=>{watchOff();draw()}
-$('watchStart').onclick=async()=>{
+$('watchStop').onclick=()=>{if(live)stop();else{watchOff();draw()}}
+$('watchStart').onclick=()=>beginWatch(false)
+$('liveStart').onclick=()=>beginWatch(true)
+async function beginWatch(guide){
  if(watching){watchOff();draw();return}
  if(!candidate)return
  const version=++watchVersion
- watching=true;$('watchStrip').hidden=false;$('changes').textContent='Watching · Local only'
+ const selected=candidate
+ watching=true;live=guide
+ $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch','on',candidate.title,candidate.id)
- if(version===watchVersion)view('main')
+ await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'')
+ if(version!==watchVersion)return
+ if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
+ view('main')
  }catch(e){
  if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);draw()}
  }
@@ -60,7 +66,7 @@ function observation(data){
  const [count,bits,error]=data.split('|').map(Number)
  const cells=['top left','top','top right','left','center','right','bottom left','bottom','bottom right']
  const zones=cells.filter((_,i)=>bits&(1<<i))
- $('changes').textContent='Watching · '+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
+ $('changes').textContent=(live?'Live · '+providerName()+' · ':'Watching · ')+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
  draw()
 }
 function validatePersonal(v){
@@ -111,10 +117,13 @@ $('sessionBtn').onclick=async()=>{
  $('timings').append(metric)
  }
  if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
- candidate=null;$('watchStart').disabled=true
+ candidate=null;$('watchStart').disabled=true;$('liveOffer').hidden=true
  try{
  const c=await call('candidate')
  if(!c?.id||!c.title)throw Error()
+ $('liveOffer').hidden=watching||config.provider==='basic'
+ $('liveNotice').textContent='For five minutes, allow '+providerName()+' to receive masked views of “'+c.title+'” and your request when you ask for screen help. No further image previews. All tabs in this window are in scope.'+(hosted()?' Cloud charges may apply.':'')
+ $('liveStart').textContent='Allow Live Guide · '+providerName()
  candidate=c;$('watchApp').textContent=c.title;$('watchApp').title=c.title
  $('watchStart').disabled=false
  }catch{$('watchApp').textContent='Select an application first.'}
@@ -226,7 +235,7 @@ function draw(){
  $('miniStatus').textContent=hands?'Hands-free · '+$('state').textContent:$('state').textContent
  $('hands').classList.toggle('on',hands)
  $('hands').setAttribute('aria-pressed',String(hands))
- $('hands').textContent=hands?'Hands-free on':'Hands-free'
+ $('hands').textContent=live?(listening?'Mute':'Listen'):hands?'Hands-free on':'Hands-free'
  $('mini').classList.toggle('working',busy)
  $('shell').classList.toggle('compact',compact)
  $('shell').classList.toggle('listening',listening)
@@ -528,7 +537,9 @@ async function next(task,steps,g){
  else{
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
  const captureStart=performance.now()
- frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic',mask)
+ const session=live?watchVersion:0
+ const imageMode=live?'live':'image'
+ frame=await call('look',viaModel?imageMode:d.label?'labels':d.kind==='window'?'layout':'basic',mask,...(live?[config.provider]:[]))
  if(viaModel&&g===gen)record('Snapshot with privacy scan',captureStart)
  if(g!==gen)return
  current=frame.title
@@ -538,14 +549,15 @@ async function next(task,steps,g){
  a=Engine.locate(d,frame.labels)
  }else{
  const localFrame=frame
- frame=await call('look','image',mask)
+ frame=await call('look',imageMode,mask,...(live?[config.provider]:[]))
  if(g!==gen)return
  if(frame.windowId!==localFrame.windowId||frame.title!==localFrame.title)throw Error('Window changed. Ask again.')
  viaModel=true
  }
  }
  if(viaModel){
- const consent=await previewImage(frame,steps)
+ if(session&&(!live||session!==watchVersion||frame.windowId!==candidate?.id))throw Error('Live window changed. Choose it again in Tools.')
+ const consent=session||await previewImage(frame,steps)
  if(g!==gen)return
  if(!consent){stop(true);show('Private','Image discarded.');return}
  show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using '+providerName()+' vision…')
@@ -572,7 +584,7 @@ async function next(task,steps,g){
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
- if(a.kind==='point'&&!frame.redacted)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
+ if(a.kind==='point'&&!frame.redacted&&!live)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.includes(desc)&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
@@ -690,7 +702,7 @@ window.signal=(name,data)=>{
  switch(name){
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
- case 'watchEnd':watchOff(false);draw();break
+ case 'watchEnd':if(live){stop();show('Live Guide ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  $('tour').hidden=true
@@ -726,7 +738,7 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':watchOff();candidate=null;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
@@ -807,6 +819,7 @@ $('commandsBtn').onclick=openCommands
 $('filter').oninput=renderCommands
 $('closeCommands').onclick=()=>view('main')
 $('hands').onclick=()=>{
+ if(live){setMic(!listening);return}
  if(hands){setMic(false);return}
  stop(true);mode='assist';hands=true;compact=true;view('main')
  if(!listening)setMic(true);else show('Listening','Say “open Pictures”')
@@ -821,7 +834,7 @@ $('miniStop').onclick=()=>stop()
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
 $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main');showTour()}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
-for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
+for(const m of ['guide','assist'])$(m).onclick=()=>{if(live)watchOff();stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
 for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return

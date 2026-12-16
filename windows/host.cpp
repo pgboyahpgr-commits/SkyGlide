@@ -256,6 +256,7 @@ POINT xy(int x,int y){
 }
 bool reduced=false;
 #include "desktop.h"
+void mark(POINT,string,string,int,bool);
 #include "observation.h"
 void mark(POINT p,string style,string label,int duration,bool click=false){
  ping=GetTickCount();markPoint=p;ripple=click;
@@ -416,7 +417,7 @@ void resizeBar(int height){
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
- armed=false;visionTicket=-1;releaseField();
+ armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
 void bridge(const char* id,const char* raw,void*){
@@ -488,6 +489,10 @@ void bridge(const char* id,const char* raw,void*){
  if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
  }
  if(arg!="local"&&!hosted(arg)){bad("Choose a provider.");return;}
+ if(op=="ask"&&liveTicket&&(watch.version!=liveTicket||watch.provider!=arg||
+    !approved(watch)||watch.hwnd!=bound||GetForegroundWindow()!=bound||protectedFocus())){
+  bad("Live Guide ended. Select the window again.");return;
+ }
  if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
  visionTicket=-1;
@@ -503,13 +508,18 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="watch"){
  endWatch();
- if(arg=="off"){done("true");return;}
+ if(arg=="off"){unmark();done("true");return;}
  if(!focus()||!appWindow(target)||title(target)!=a[3]||a[4]!=to_string((uintptr_t)target)||
     protectedFocus()||title(target).find("SkyGlide settings")!=string::npos){
  bad("Target changed or protected. Select a window again.");return;}
  auto path=executable(target);
  if(path.empty()){bad("Cannot identify this application.");return;}
- watch={target,processId(target),path,GetTickCount64()+300000,watch.version};
+ if(arg!="live"&&arg!="on"){bad("Choose a watch mode.");return;}
+ if(arg=="live"){
+  lock_guard<mutex> lock(prefsMutex);
+  if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local")){bad("Choose a model first.");return;}
+ }
+ watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
  done("true");observe();return;
  }
@@ -538,7 +548,13 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
- unmark();ticket++;
+ unmark();ticket++;liveTicket=0;
+ if(arg=="live"){
+  if(watch.provider.empty()||!approved(watch)||watch.provider!=a[4]){
+   bad("Live Guide expired. Select a window in Tools.");return;
+  }
+  liveTicket=watch.version;arg="image";
+ }
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  bound=target;boundTitle=title(bound);
  if(boundTitle.find("SkyGlide settings")!=string::npos||boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from SkyGlide settings first.");return;}
@@ -568,6 +584,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
+ if(!watch.provider.empty()||liveTicket){bad("Live Guide is read-only.");return;}
  LASTINPUTINFO info{sizeof info};
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
@@ -655,7 +672,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER||msg==WM_APP+44||msg==WM_APP+45))return 0;
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
- if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
+ if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
