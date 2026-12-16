@@ -175,6 +175,9 @@ with sync_playwright() as pw:
  # A partial can cancel an armed action, never run a replacement on its own.
  fire('focus')
  p.click('#mic');fire('micReady')
+ assert p.is_visible('#mini')
+ fire('uncertain','snap left')
+ assert p.input_value('#text')=='snap left' and count('act')==10 and not p.is_visible('#review')
  cmd('type private text');p.click('#allow')
  fire('partial','wait');p.wait_for_timeout(440)
  assert count('act')==10 and p.text_content('#state')=='Stopped'

@@ -19,7 +19,7 @@ for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
-let sharing=null,buttonMap=null
+let sharing=null,buttonMap=null,live=false
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
@@ -235,7 +235,7 @@ function draw(){
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
- const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0]
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'']
  const key=JSON.stringify(payload)
  if(key!==lastDock){lastDock=key;call('dock',...payload)}
  }
@@ -451,12 +451,13 @@ function stop(silent=false){
 }
 function finish(state,note,hint=''){
  clearTimeout(timer);pending=null;busy=false;drive=false
+ if(compact&&dockEnabled&&['Reply','Open windows','Routine'].includes(state)){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
- if(on)$('tour').hidden=true
+ if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
@@ -652,7 +653,7 @@ async function approve(){
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
  }
- if(hands&&listening&&!compact){compact=true;view('main')}
+ if(listening&&(hands||dockEnabled)&&!compact){compact=true;view('main')}
  return finish(listening?'Listening':'Input sent',p.a.kind==='type'?'Text inserted.':p.desc, hands?'Ready for the next command.':'Check the result in your app.')
  }
  show('Checking',p.desc,'Waiting for the screen to settle…')
@@ -697,7 +698,8 @@ window.signal=(name,data)=>{
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
- case 'dockMic':if(listening)setMic(false);else $('hands').click();break
+ case 'dockMic':if(listening)setMic(false);else if(mode==='guide')setMic(true);else $('hands').click();break
+ case 'endSession':stop();break
  case 'preferences':$('prefs').click();break
  case 'configured':applyConfig(JSON.parse(data),false);break
  case 'level':{
@@ -730,6 +732,19 @@ window.signal=(name,data)=>{
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
  case 'micError':listening=false;hands=false;stop(true);reject(data);break
  case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
+ case 'unclear':
+ if(listening&&!busy&&Date.now()>=quietUntil&&!config.wake){
+ compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
+ }
+ break
+ case 'uncertain':{
+ if(!listening)return
+ const turn=Engine.speech(data,wakePhrase,config.wake)
+ if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening'))setMic(false);return}
+ if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
+ compact=false;view('main');$('text').value=turn.body.slice(0,800)
+ show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
+ break}
  case 'heard':{
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)

@@ -99,10 +99,25 @@ void post(string name,string payload,int id){
   unique_ptr<Msg> m((Msg*)x);if(m->generation==micEpoch)event(m->a,m->b);
  },new Msg{name,payload,id});
 }
+// Keep free dictation active for open questions. A separate grammar gives
+// the recognizer the exact vocabulary of short, frequently confused commands.
+void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
+ SPSTATEHANDLE root{};
+ if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
+    FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
+ for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
+     L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
+     L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
+     L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
+     L"zoom in",L"zoom out",L"start coding mode",L"what am I pointing at"}){
+  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return;
+ }
+ if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
+}
 void mic(int id){
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
- Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar;
+ Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
  Com<ISpObjectTokenCategory> cat;Com<ISpObjectToken> input;
  LPWSTR dev=nullptr;
  bool ok=SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
@@ -111,13 +126,17 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
- if(ok){rec->SetPropertyNum(L"ResponseSpeed",350);rec->SetPropertyNum(L"ComplexResponseSpeed",600);}
+ if(ok){
+  commandGrammar(ctx.p,commands);
+  rec->SetPropertyNum(L"ResponseSpeed",450);
+  rec->SetPropertyNum(L"ComplexResponseSpeed",800);
+ }
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
  while(ok&&id==micEpoch){
@@ -127,8 +146,14 @@ void mic(int id){
  if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
+ if(e.eEventId==SPEI_FALSE_RECOGNITION){post("unclear","",id);if(r)r->Release();continue;}
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
- post(e.eEventId==SPEI_HYPOTHESIS?"partial":"heard",utf(words),id);CoTaskMemFree(words);}
+ bool low=false;
+ if(e.eEventId==SPEI_RECOGNITION){
+  SPPHRASE* phrase=nullptr;
+  if(SUCCEEDED(r->GetPhrase(&phrase))&&phrase){low=phrase->Rule.Confidence<0;CoTaskMemFree(phrase);}
+ }
+ post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id);CoTaskMemFree(words);}
  if(r)r->Release();
  }}
  }CoUninitialize();
@@ -369,13 +394,14 @@ void revealFrame(){
 }
 bool opening=false;
 void resizeBar(int height){
- if(compactNative)height=66;
+ if(compactNative)height=dockHeight;
  RECT r{},desk;GetWindowRect(bar,&r);
  MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi);desk=mi.rcWork;
  double k=GetDpiForWindow(bar)/96.;
- int w=min(int(410*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
+ int w=min(int((compactNative?dockWidth:410)*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
  int x=height==0?(desk.left+desk.right-w)/2:r.left,y=height==0?desk.top+12:r.top;
  if(!height)h=int(352*k+0.9);
+ else if(w!=r.right-r.left)x=(r.left+r.right-w)/2;
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
  int radius=compactNative?h:int(38*k);
  bool expand=opening&&!compactNative&&height>66;
@@ -439,7 +465,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
- dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
