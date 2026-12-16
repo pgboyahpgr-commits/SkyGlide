@@ -9,10 +9,12 @@ h1,h2,h3,p{margin:0}h1{font-size:35px;line-height:1.18;letter-spacing:-1.35px;fo
 aside{margin-top:6px}.card{border-radius:21px;overflow:hidden;border:1px solid #dfe3e8;background:#fff}.sky{height:204px;position:relative;isolation:isolate;display:grid;place-items:center;background:linear-gradient(155deg,#183d54,#64abaf 60%,#acdbcc);overflow:hidden}.sky svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.pill{background:linear-gradient(120deg,#192631,#0d1017);color:white;display:flex;align-items:center;gap:12px;width:89%;padding:11px 13px;border-radius:48px;font-weight:600;font-size:14px;box-shadow:0 8px 25px #0c203a44}.pill .mic{background:#87f7d8;display:grid;place-items:center;width:38px;height:38px;border-radius:50%}.mic svg{position:static;z-index:1;width:20px;height:20px}.pill small{color:#9df0d9;font-size:10px;letter-spacing:1px}.bars{margin-left:auto;display:flex;align-items:center;gap:3px;margin-right:7px}.bars i{background:#9df0d9;border-radius:5px;width:3px;height:22px;animation:breathe .75s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.19s)}@keyframes breathe{to{transform:scaleY(.17)}}.inside{padding:23px}.inside p{margin-top:6px;font-size:14px}.keys{margin-top:22px}.keys div{display:flex;justify-content:space-between;padding:12px 0;gap:5px;font-size:14px;align-items:center;border-bottom:1px solid #eee}.keys div:last-child{border:0;padding-bottom:0}kbd{font:12px Consolas,monospace;border:1px solid #dfe3e8;background:#f6f7f9;border-radius:6px;padding:3px 6px}aside>small{padding:17px 8px}
 [hidden]{display:none!important}.reduced *{animation:none!important;transition:none!important}.pane:not([hidden]){animation:enter .26s cubic-bezier(.2,0,0,1)}@keyframes enter{from{opacity:0;transform:translateY(7px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:850px){main{display:block;max-width:640px;padding:26px 0}aside{margin-top:20px}.logo span{display:none}.box{padding:17px}nav{gap:16px}nav button{font-size:14px}.opt{gap:10px}.sky{height:170px}.pill{max-width:340px}h1{font-size:30px}}
+nav{flex-wrap:wrap;row-gap:0}.check{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #edf0f3}.check b{font-size:13px;color:#04725d;white-space:nowrap}.check b.missing{color:#945110}#checks{margin-bottom:16px}
+@media(max-width:520px){nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav button{padding:9px 0}}
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 32 32"><path fill="#80aafa" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#366cd1" d="M2 15 30 3 14 18Z"/><path fill="#0c459f" d="m14 18 4 12-8-7Z"/></svg>GlideCue<span>Settings</span></div><span id="link">Connecting…</span></div></header>
 <main><section><h1>Desktop settings</h1><p>Choose how GlideCue sees your screen and responds to you.</p>
-<nav><button aria-selected="true">Connections</button><button>Voice &amp; control</button><button>Appearance</button></nav>
+<nav><button aria-selected="true">Connections</button><button>Voice &amp; control</button><button>Appearance</button><button>PC check</button></nav>
 <div class="box pane"><h2>Screen understanding</h2>
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Run built-in commands locally. No API key required.</small></span><input name="provider" type="radio" value="basic" checked></label>
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m4 4v3m6-3v3m4-13h3m-3 6h3"/></svg><span><b>Ollama</b><small>Use a vision model running on this PC.</small></span><input name="provider" type="radio" value="local"></label>
@@ -28,6 +30,10 @@ aside{margin-top:6px}.card{border-radius:21px;overflow:hidden;border:1px solid #
 <label class="switch"><span>Spoken replies<small>Read responses using the Windows voice.</small></span><input id="speak" type="checkbox"></label>
 <label class="switch" id="neuralRow" hidden><span>Marin voice<small>Send reply text to OpenAI for AI-generated audio. Charges may apply.</small></span><input id="neural" type="checkbox"></label></div>
 <div class="box pane" hidden><h2>Appearance</h2><label class="switch"><span>Reduce motion<small>Keep the microphone meter still and turn off transitions. Windows accessibility settings take priority.</small></span><input id="motion" type="checkbox"></label></div>
+<div class="box pane" hidden><h2>Check this PC</h2>
+<p>Checks device availability without opening the microphone or capturing the screen.</p>
+<div id="checks" aria-live="polite"></div><button id="scan">Run checks</button>
+<small>For voice commands, install Windows English speech recognition and allow desktop microphone access. If a shortcut is busy, use the bar or tray menu.</small></div>
 <div class="action"><button id="test">Test connection</button><button id="save">Save changes</button></div><div id="result" role="status"></div></section>
 <aside><div class="card"><div class="sky"><svg viewBox="0 0 400 210" preserveAspectRatio="xMidYMid slice"><circle cx="286" cy="115" r="53" fill="#fcf2c3"/><path fill="#44888d" d="M0 86Q53 89 121 131T252 148T400 110V210H0"/><path fill="#235760" d="M0 178Q94 102 186 153T400 124V210H0"/><path fill="#173745" d="M0 138Q76 141 169 181T400 159V210H0"/></svg>
 <div class="pill"><span class="mic"><svg viewBox="0 0 24 24" stroke="#162637" fill="none" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></span><div><small>HANDS-FREE</small>Open Pictures</div><div class="bars"></div></div></div><div class="inside"><h2>Desktop bar preview</h2><p>The bar floats over your Windows apps. Right-click it for settings or click the arrow to type a request.</p></div></div>
@@ -47,7 +53,30 @@ all('nav button').forEach((b,i)=>b.onclick=()=>{
  all('nav button').forEach((n,j)=>n.setAttribute('aria-selected',i===j))
  all('.pane').forEach((n,j)=>n.hidden=i!==j)
  $('test').hidden=i!==0
+ $('save').hidden=i===3
+ if(i===3)diagnose()
 })
+async function diagnose(){
+ if(!auth){$('checks').textContent='Open Settings from the desktop bar first.';return}
+ if($('scan').disabled)return
+ $('scan').disabled=true
+ const box=$('checks');box.textContent='Checking this PC…'
+ try{
+ const res=await fetch('/settings',{method:'POST',headers:{'X-Glide':auth},body:'health',credentials:'omit',cache:'no-store'})
+ const h=await res.json()
+ const rows=[['Native desktop bar',h.dock],['Windows UI Automation',h.automation],['Audio input device',h.audio],['Windows speech output',h.voice],
+ ...['Expand','Stop and mute','Microphone','Settings'].map((label,i)=>[label+' shortcut',h.keys[i]])]
+ box.replaceChildren()
+ for(const [label,ok] of rows){
+ const row=document.createElement('div'),status=document.createElement('b')
+ row.className='check';row.textContent=label;status.textContent=ok?'Available':'Unavailable'
+ if(!ok)status.className='missing'
+ row.append(status);box.append(row)
+ }
+ }catch{box.textContent='Reopen Settings from the desktop bar.'}
+ finally{$('scan').disabled=false}
+}
+$('scan').onclick=diagnose
 function choose(){
  const p=provider(),cloud=p==='cloud'
  $('model').value=saved?.provider===p?saved.model:p==='local'?'qwen2.5vl:7b':cloud?'gpt-5-mini':''

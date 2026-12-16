@@ -18,6 +18,7 @@ icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
+let buttonMap=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 function layout(){requestAnimationFrame(()=>call('size',Math.ceil($('shell').getBoundingClientRect().height)))}
@@ -83,6 +84,7 @@ function view(id){
 }
 function stop(silent=false){
  clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
+ if(!silent){buttonMap=null;lastPoint=null}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -104,23 +106,50 @@ async function next(task,steps,g){
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
  let d=steps.length?null:Engine.direct(task)
  const repeat=/^(?:click|tap|press) (?:it|that|there)(?: please)?$/.test(Engine.norm(task))
- if(repeat&&lastPoint&&Date.now()-lastPoint.time<16000&&lastPoint.title===current){
- d=lastPoint.label?{kind:'click',label:lastPoint.label}:{kind:'click',x:lastPoint.x,y:lastPoint.y,value:'the last pointer'}
+ if(repeat){
+ if(!lastPoint||Date.now()-lastPoint.time>=16000||lastPoint.title!==current)throw Error('Point to a target first.')
+ d=lastPoint.button?{kind:'click',button:lastPoint.button}:lastPoint.label?{kind:'click',label:lastPoint.label}:{kind:'click',x:lastPoint.x,y:lastPoint.y,value:'the last pointer'}
  }
+ if(!repeat&&d?.kind!=='point')lastPoint=null
  if(d?.kind==='list'){
  const names=await call('windows')
  if(g!==gen)return
  compact=false;view('main')
  return finish('Open windows',names.slice(0,10).join(' · ')||'No visible apps yet.','Say “switch to” and part of a title.')
  }
- const viaModel=config.provider!=='basic'&&(!d||d.label)
+ let viaModel=config.provider!=='basic'&&!d
  let a,frame={id:0}
- if(d&&!d.label&&(['answer','open','search','switch','media'].includes(d.kind)||(d.kind==='window'&&['show desktop','restore windows','task view'].includes(d.value))))a=Engine.check(d)
+ if(d?.kind==='buttons'||d?.button!==undefined){
+ frame=await call('look','buttons')
+ if(g!==gen)return
+ current=frame.title
+ if(d.kind==='buttons'){
+ buttonMap=null;lastPoint=null
+ if(!frame.labels.length)throw Error('No accessible buttons here. Try “Show grid”.')
+ await call('mark',frame.id,'buttons')
+ if(g!==gen)return
+ buttonMap={...frame,expires:Date.now()+16000}
+ return finish('Buttons · '+frame.labels.length,'Say “click button one”','Mint numbers mark Windows controls for 16 seconds. Each click needs approval.')
+ }
+ a=Engine.resolveButton(d,buttonMap,frame,Date.now())
+ }else if(d&&!d.label&&(['answer','open','search','switch','media'].includes(d.kind)||(d.kind==='window'&&['show desktop','restore windows','task view'].includes(d.value))))a=Engine.check(d)
  else{
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
  frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic')
  if(g!==gen)return
  current=frame.title
+ if(d?.label){
+ // Resolve visible, unique controls on the PC even with a model connected.
+ if(frame.labels.some(([name])=>Engine.norm(name).includes(d.label))||config.provider==='basic'){
+ a=Engine.locate(d,frame.labels)
+ }else{
+ const localFrame=frame
+ frame=await call('look','image')
+ if(g!==gen)return
+ if(frame.windowId!==localFrame.windowId||frame.title!==localFrame.title)throw Error('Window changed. Ask again.')
+ viaModel=true
+ }
+ }
  if(viaModel){
  show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
  frame.windows=await call('windows')
@@ -132,7 +161,7 @@ async function next(task,steps,g){
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  a=Engine.check(JSON.parse(msg))
  if(d?.kind==='point'&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
- }else a=d.label?Engine.locate(d,frame.labels):Engine.check(d)
+ }else if(!a)a=Engine.check(d)
  }
  if(a.kind==='grid'&&d?.kind==='grid'){
  await call('mark',frame.id,'grid')
@@ -145,7 +174,7 @@ async function next(task,steps,g){
  const args=[frame.id,a.kind,a.value,a.x,a.y]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
- if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,time:Date.now()}
+ if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'The blue ring marks the spot. No input sent.')
  const desc=Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.length&&steps.at(-1)===desc&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
@@ -165,7 +194,8 @@ async function approve(){
  const p=pending;if(!p||p.g!==gen||mode!=='assist')return
  pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
  try{await call('arm')}catch(e){if(p.g===gen)reject(e);return}
- await wait(p.automatic?330:380)
+ // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
+ await wait(p.automatic?100:380)
  if(gen!==p.g)return
  drive=false
  try{
@@ -182,7 +212,7 @@ async function approve(){
  if(gen!==p.g)return
  if(current===prior)throw Error('No new window was detected. I stopped the sequence.')
  }
- await wait(560)
+ await wait(180)
  if(gen!==p.g)return
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
@@ -222,7 +252,7 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'target':buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
  case 'layout':layout();break
  case 'quiet':quietUntil=Date.now()+350;break
