@@ -302,7 +302,7 @@ async function next(task,steps,g){
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  a=Engine.check(JSON.parse(msg))
- if(d?.kind==='point'&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
+ if((d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
  }else if(!a)a=Engine.check(d)
  }
  if(a.kind==='grid'&&d?.kind==='grid'){
@@ -313,11 +313,11 @@ async function next(task,steps,g){
  if(['list','grid'].includes(a.kind))throw Error('Say “list windows” or “show grid” directly.')
  a=Engine.review(a,mode)
  if(a.kind==='answer')return finish('Reply',a.note||'No further action suggested.')
- const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'']
+ const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'',d?.shape||a.shape,speed]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
  if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,time:Date.now()}
- if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'The blue ring marks the spot. No input sent.')
+ if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.length&&steps.at(-1)===desc&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
@@ -503,6 +503,7 @@ function renderCommands(){
  list.replaceChildren()
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
+ 'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
  'Routines':['Start coding mode','Study mode','Undo what you just did'],
  'Apps & folders':['Open VS Code','Open Chrome','Open Terminal','Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],

@@ -232,11 +232,15 @@ POINT xy(int x,int y){
 bool reduced=false;
 #include "desktop.h"
 #include "observation.h"
-void mark(POINT p){
- ping=GetTickCount();markPoint=p;
- SetWindowPos(marker,HWND_TOPMOST,p.x-44,p.y-44,88,88,SWP_NOACTIVATE|SWP_SHOWWINDOW);
- animateMarker();if(!reduced)SetTimer(bar,3,24,nullptr);
- SetTimer(bar,2,4500,nullptr);
+void mark(POINT p,string style,string label,int duration,bool click=false){
+ ping=GetTickCount();markPoint=p;ripple=click;
+ flightMs=reduced||click?0:clamp(duration,100,400);
+ shape=style;caption=wide(label).substr(0,60);
+ departure=p;
+ if(flightMs)GetCursorPos(&departure);
+ animateMarker();
+ if(!reduced)SetTimer(bar,3,16,nullptr);
+ SetTimer(bar,2,click?330:4500,nullptr);
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
@@ -499,10 +503,21 @@ void bridge(const char* id,const char* raw,void*){
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
  POINT p=xy(x,y);unmark();DwmFlush();
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
+ if(at&&op=="mark"&&x>=0&&x<1000&&y>=0&&y<1000){
+ RECT panel{};GetWindowRect(bar,&panel);
+ if(PtInRect(&panel,p)){
+ MONITORINFO mi{sizeof mi};
+ if(GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi)){
+ int dest=p.y>(mi.rcWork.top+mi.rcWork.bottom)/2?mi.rcWork.top+8:mi.rcWork.bottom-(panel.bottom-panel.top)-8;
+ SetWindowPos(bar,HWND_TOPMOST,panel.left,dest,0,0,SWP_NOSIZE|SWP_NOACTIVATE);
+ DwmFlush();
+ }
+ }
+ }
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  if(op=="mark"){
  releaseField();
- if(at){pixels=sample(p);mark(p);}
+ if(at){pixels=sample(p);mark(p,a[8],value,atoi(a[9].c_str()));}
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
  done("true");return;
  }
@@ -512,6 +527,11 @@ void bridge(const char* id,const char* raw,void*){
  FAILED(ua->CompareElements(proposedField,now.p,&equal))||!equal){
  releaseField();bad("The focused control changed. Ask again.");return;}
  releaseField();
+ }
+ if(at&&kind!="scroll"){
+ Com<IUIAutomationElement> el;BOOL pw=TRUE;
+ if(!ua||FAILED(ua->ElementFromPoint(p,&el.p))||!el.p||FAILED(el->get_CurrentIsPassword(&pw))||pw){
+ bad("This target is protected or could not be verified.");return;}
  }
  if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
@@ -527,6 +547,7 @@ void bridge(const char* id,const char* raw,void*){
  if(kind=="scroll"){in[0].mi.dwFlags=MOUSEEVENTF_WHEEL;in[0].mi.mouseData=value=="up"?360:-360;count=1;}
  else for(int i=0;i<count;i++)in[i].mi.dwFlags=i%2?MOUSEEVENTF_LEFTUP:MOUSEEVENTF_LEFTDOWN;
  ok=SendInput(count,in,sizeof(INPUT))==count;lastPoint=p;
+ if(ok&&!reduced&&kind!="scroll")mark(p,"","",0,true);
  }
  ticket++;if(!ok){bad("Windows could not deliver that input.");return;}
  }
@@ -550,7 +571,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
  if(msg==WM_TIMER&&w==6){if(reveal.start)revealFrame();return 0;}
- if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
+ if(msg==WM_TIMER&&w==3){if(IsWindowVisible(marker))animateMarker();return 0;}
  if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
