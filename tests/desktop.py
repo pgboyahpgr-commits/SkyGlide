@@ -39,6 +39,23 @@ demo="""
 async function walkthrough(){
  await call('trace','ready')
  await wait(1800)
+ const sample=JSON.stringify({name:'fixture',steps:['Open Notepad']})
+ if(!await call('savePersonal',sample)||await call('personal')!==sample)throw Error('Personal store round trip')
+ await call('trace','Personal store ready')
+ if(!await call('savePersonal','')||await call('personal'))throw Error('Personal store removal')
+ // Use only the synthetic test gallery. Decode the returned JPEG inside
+ // the disposable WebView so no raw screenshot enters a trace message.
+ const frame=await call('look','image','top')
+ const img=new Image()
+ img.src='data:image/jpeg;base64,'+frame.image
+ await img.decode()
+ const canvas=document.createElement('canvas')
+ const ctx=canvas.getContext('2d')
+ ctx.drawImage(img,0,0,100,100)
+ const [r,g,b]=ctx.getImageData(50,10,1,1).data
+ if(Math.abs(r-21)>6||Math.abs(g-29)>6||Math.abs(b-41)>6)throw Error('Mask absent')
+ await call('trace','Top mask verified')
+ await call('stop')
  $('hands').click()
  await wait(1250)
  for(let [phrase,ms,hold] of [
@@ -88,7 +105,7 @@ async function walkthrough(){
  await call('preferences')
  await call('trace','finished')
 }
-walkthrough()
+walkthrough().catch(async err=>{await call('trace','FAILED '+String(err));await call('trace','finished')})
 """
 panel.write_text(script.replace("call('init').then",demo+"\ncall('init').then"),encoding='utf-8')
 subprocess.run([sys.executable,'windows/build.py'],cwd=work,check=True)
@@ -213,7 +230,7 @@ ring_visible=False
 native_visible=False
 snapped=False
 try:
-    while clock()-start<67000:
+    while clock()-start<75000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
         if not ring_visible and 'Guide | Point to cell 33' in timeline.read_text(encoding='utf-8'):
             x,y=w//4,int((h-48)*.583)
@@ -241,6 +258,8 @@ finally:
     assert ff.wait()==0
     opened=user.FindWindowW(None,"Atlas - Luna") or user.FindWindowW(None,"Atlas - Luna - Google Chrome")
     try:
+        if 'FAILED ' in timeline.read_text(encoding='utf-8'):
+            raise AssertionError(timeline.read_text(encoding='utf-8'))
         check_companion()
         # Simulate the Windows lock notification in this throwaway process only.
         overlay=user.FindWindowW(None,'SkyGlide')
@@ -255,6 +274,7 @@ finally:
     browser.terminate()
 log=timeline.read_text(encoding='utf-8')
 print(log)
+assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
