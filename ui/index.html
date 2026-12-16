@@ -139,6 +139,8 @@ body{background:#0e1117}
 #faces button[aria-pressed=true]{border-color:#58c9b5;background:#68d7cd21}
 #faces svg{width:32px;height:32px;stroke:none;filter:drop-shadow(0 3px 3px #10213740)}
 @media(prefers-reduced-motion:no-preference){#faces svg{transition:transform .24s ease-out}#faces button:hover svg{transform:translateY(-3px) rotate(-6deg)}}
+#pad{display:block;width:100%;height:auto;background:radial-gradient(#526988 1px,transparent 1px) 0 0/18px 18px,#101b2c;border-radius:14px;touch-action:none;cursor:crosshair;margin:12px 0}
+#endLesson{margin:2px 0 10px;border-color:#d7a96d}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -161,14 +163,22 @@ body{background:#0e1117}
 <div id="maskOptions" class="row"><span class="small" role="status" id="maskInfo"></span><button id="undoMask" class="chip" disabled>Undo mask</button></div>
 <div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
-<div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
+<button id="endLesson" class="chip" hidden>Review teaching</button><div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="phoneReview" class="chip" hidden>Review on phone</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
 <footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><button id="sessionBtn" title="Watch, routines and timings">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
 <div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
 </div>
+<div id="whiteboard" hidden>
+<div class="row"><h2 class="fill">Whiteboard</h2><button id="exitBoard" class="chip">Back</button></div>
+<canvas id="pad" width="680" height="480" aria-label="Draw with a mouse, touch or pen"></canvas>
+<div class="row"><select class="fill" id="tone" aria-label="Ink colour"><option value="#90f5db">Mint</option><option value="#f3c17b">Amber</option><option value="#c0bcff">Lilac</option><option value="#ffffff">White</option></select><button id="rewind" class="chip">Undo</button><button id="erase" class="chip">Clear</button></div>
+<div class="row"><input id="math" class="field fill" placeholder="x² + 2x + 1 = (x + 1)²" aria-label="Equation or note" maxlength="64"><button id="writeStep" class="primary">Add step</button></div>
+<p class="small">Draw or reveal a line at a time. Locking Windows or clearing history erases this board.</p>
+</div>
 <div id="session" hidden>
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
+<div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
 <p class="small">Watch visible control changes for five minutes. Local only. Switching apps ends this session.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
 <div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
@@ -198,6 +208,10 @@ body{background:#0e1117}
 <input class="field" id="shortcut" maxlength="36" placeholder="Daily setup" aria-label="Routine name">
 <textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Up to eight navigation steps, one per line"></textarea>
 <button id="useRecent" class="chip">Use recent navigation</button>
+<details class="extras"><summary>Share a routine</summary>
+<p class="small">Exchange navigation steps as JSON. Check the steps and save locally before using a shared routine.</p>
+<textarea class="field" rows="3" id="skill" aria-label="Routine JSON" maxlength="1600"></textarea>
+<div class="row"><button id="importSkill" class="chip">Review import</button><button class="chip" id="exportSkill">Export draft</button></div></details>
 <p id="sessionNote" role="status" class="small">Only saved choices persist, encrypted for this Windows account.</p>
 <div class="row"><button id="forgetPersonal" class="chip">Forget choices</button><button class="primary fill" id="savePersonal">Save locally</button></div>
 <h3>Android companion</h3>

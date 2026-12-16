@@ -8,7 +8,7 @@ const norm=s=>s.toLowerCase().replace(/[.?!]+$/,'').trim()
 function check(a){
  if(!a||!kinds.includes(a.kind)) throw Error('I could not identify a supported action.')
  const {kind,x,y}=a,value=a.value??'',note=a.note??''
- if(typeof value!=='string'||typeof note!=='string'||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value)||value.length>500||note.length>1400||
+ if(typeof value!=='string'||typeof note!=='string'||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value)||value.length>500||note.length>1400||/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(note)||
  (kind==='window'&&!arrangements.includes(value))||(kind==='media'&&!sound.includes(value))||
  (['switch','search'].includes(kind)&&(!value.trim()||value.length>160||/[\x00-\x1f]/.test(value)))||
  (kind==='key'&&!keys.includes(value))||(kind==='open'&&!apps.includes(value))||
@@ -98,6 +98,14 @@ function routineLibrary(value){
  used.add(name)
  return {name,steps:routine(entry.steps)}
  })
+}
+function readSkill(text){
+ if(typeof text!=='string'||text.length>1600)throw Error('Choose a short routine.')
+ let item
+ try{item=JSON.parse(text)}catch{throw Error('Paste a JSON routine first.')}
+ if(item?.format!=='skyglide/1'||Object.keys(item).sort().join(',')!=='format,name,steps'||
+    !Array.isArray(item.steps)||item.steps.some(s=>typeof s!=='string'||/[\p{Cc}\p{Cf}]/u.test(s)))throw Error('Unsupported skill format.')
+ return routineLibrary({routines:[item]})[0]
 }
 function downloadCategory(name){
  const ext=name.toLowerCase().split('.').pop()
@@ -314,6 +322,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

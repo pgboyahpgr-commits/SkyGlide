@@ -109,6 +109,117 @@ function fillPersonal(index=0){
  list.value=saved.routines?.[index]?String(index):'-1'
  editRoutine()
 }
+// Teach from successful SkyGlide navigation only. Do not hook the keyboard
+// or pointer, and don't copy requests from the model or another routine.
+let lesson=null
+function teachingStatus(){
+ $('endLesson').hidden=!lesson
+ $('endLesson').textContent='Review teaching · '+(lesson?.length||0)+'/8'
+}
+$('teach').onclick=()=>{
+ if(watching)watchOff()
+ lesson=[];teachingStatus();mode='assist'
+ view('main');show('Teaching','Run a few navigation commands.','Only completed navigation steps are included. Stop discards the lesson.')
+}
+$('endLesson').onclick=()=>{
+ const steps=lesson
+ lesson=null;teachingStatus()
+ $('sessionBtn').click()
+ $('routineList').value='-1';editRoutine()
+ $('steps').value=steps.join('\n')
+ $('sessionNote').textContent='Check each step. Add a name and choose Save locally.'
+ $('shortcut').focus()
+}
+function rememberStep(task){
+ try{
+ const [step]=Engine.routine([task])
+ recent=[...recent,step].slice(-8)
+ if(lesson&&lesson.length<8){lesson.push(step);teachingStatus()}
+ }catch{}
+}
+$('importSkill').onclick=()=>{
+ try{
+ const skill=Engine.readSkill($('skill').value)
+ $('routineList').value='-1';editRoutine()
+ $('steps').value=skill.steps.join('\n');$('shortcut').value=skill.name
+ $('sessionNote').textContent='Draft loaded. Review each step before saving.'
+ $('shortcut').focus()
+ }catch(e){$('sessionNote').textContent=e.message}
+}
+$('exportSkill').onclick=()=>{
+ try{
+ const text=JSON.stringify({format:'skyglide/1',name:$('shortcut').value.trim(),steps:$('steps').value.split('\n').map(t=>t.trim()).filter(Boolean)})
+ Engine.readSkill(text)
+ $('skill').value=text;$('skill').select()
+ $('sessionNote').textContent='Copy the selected text to share only this routine.'
+ }catch(e){$('sessionNote').textContent=e.message}
+}
+// The whiteboard stays in this panel and never becomes model input.
+const pad=$('pad'),pen=pad.getContext('2d')
+let strokes=[],line=null,animation=0
+function paintBoard(){
+ cancelAnimationFrame(animation)
+ pen.clearRect(0,0,pad.width,pad.height)
+ pen.lineWidth=5;pen.lineCap=pen.lineJoin='round'
+ for(const path of strokes){
+ if(path.text){
+ pen.font='italic 40px Cambria, serif';pen.fillStyle=path.color
+ pen.fillText(path.text,30,path.y,pad.width-60)
+ }else{
+ pen.strokeStyle=path.color;pen.beginPath()
+ for(const [x,y] of path.points)pen.lineTo(x,y)
+ pen.stroke()
+ }
+ }
+ $('rewind').disabled=!strokes.length
+}
+function addStroke(path){
+ strokes.push(path)
+ if(strokes.length>80)strokes.shift()
+}
+function plot(e){
+ const rect=pad.getBoundingClientRect()
+ return [(e.clientX-rect.left)*pad.width/rect.width,(e.clientY-rect.top)*pad.height/rect.height]
+}
+pad.onpointerdown=e=>{
+ if(line||e.button!==0||!e.isPrimary)return
+ pad.setPointerCapture(e.pointerId)
+ const [x,y]=plot(e)
+ line={id:e.pointerId,color:$('tone').value,points:[[x,y],[x+.2,y]]}
+ addStroke(line);paintBoard()
+}
+pad.onpointermove=e=>{
+ if(line?.id!==e.pointerId||line.points.length>=2000)return
+ const [x,y]=plot(e),[u,v]=line.points.at(-1)
+ line.points.push([x,y])
+ pen.beginPath();pen.moveTo(u,v);pen.lineTo(x,y);pen.stroke()
+}
+pad.onlostpointercapture=()=>{line=null}
+$('writeStep').onclick=()=>{
+ const text=$('math').value.trim()
+ if(!text||line)return
+ const y=(strokes.filter(s=>s.text).length%7)*64+62
+ const path={text,color:$('tone').value,y}
+ addStroke(path);$('math').value=''
+ if(quietMotion||matchMedia('(prefers-reduced-motion: reduce)').matches)return paintBoard()
+ const start=performance.now()
+ function reveal(time){
+ const fraction=Math.min(1,Math.max(0,(time-start)/640))
+ pen.save();pen.beginPath();pen.rect(0,0,pad.width*fraction,pad.height);pen.clip()
+ paintBoard();pen.restore()
+ if(fraction<1)animation=requestAnimationFrame(reveal)
+ }
+ animation=requestAnimationFrame(reveal)
+}
+$('rewind').onclick=()=>{line=null;strokes.pop();paintBoard()}
+function eraseBoard(){line=null;strokes=[];$('math').value='';paintBoard()}
+$('erase').onclick=eraseBoard
+$('board').onclick=()=>{if(watching)watchOff();view('whiteboard');paintBoard()}
+$('exitBoard').onclick=()=>view('session')
+function discardWorkspace(){
+ eraseBoard();lesson=null;teachingStatus();$('skill').value=''
+}
+
 function markRemoval(remove){
  for(const id of ['shortcut','steps','useRecent'])$(id).disabled=remove
  $('removeRoutine').setAttribute('aria-pressed',String(remove))
@@ -192,7 +303,7 @@ async function savePersonal(forget){
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
  applyPersonal(value);fillPersonal(remove?0:index)
- if(forget)recent=[]
+ if(forget){discardWorkspace();recent=[]}
  const item=value.routines[index]
  $('sessionNote').textContent=forget?'Saved choices removed.':remove?'Routine removed.':'Saved on this PC.'+(item?' Say “Start '+item.name+'”.':'')
  }catch(e){$('sessionNote').textContent=e.message||String(e)}
@@ -268,7 +379,7 @@ function draw(){
  $('app').textContent=current||'Active window'
  $('app').title=current
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
- $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
+ $('miniStatus').textContent=(lesson?'Teach '+lesson.length+'/8 · ':'')+(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
  const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'',saved.companion===false?'off':'on',saved.avatar||'plane']
  const key=JSON.stringify(payload)
@@ -307,7 +418,7 @@ function show(state,msg,hint=''){
  if(!(compact&&dockEnabled)&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
- for(const name of ['main','settings','archive','commands','session'])$(name).hidden=name!==id
+ for(const name of ['main','settings','archive','commands','session','whiteboard'])$(name).hidden=name!==id
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
@@ -481,7 +592,7 @@ function stop(silent=false){
  scanning=false;stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
- if(!silent){$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
+ if(!silent){lesson=null;teachingStatus();$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -744,7 +855,7 @@ async function approve(fromPhone=false){
  if(gen!==p.g)return
  if(!p.viaModel){
  if(!workflow&&!p.steps.length){
- try{Engine.routine([p.task]);recent=[...recent,p.task].slice(-8)}catch{}
+ rememberStep(p.task)
  }
  if(p.automatic&&stepsDone===0){
  record('Transcript to input',commandStart)
@@ -796,6 +907,7 @@ window.signal=(name,data)=>{
  case 'watchEnd':if(live){stop();show('Live Guide ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
+ discardWorkspace()
  $('tour').hidden=true
  watchOff(false);$('allowPhone').checked=false;$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
@@ -990,7 +1102,7 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{lastChat=[];searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{discardWorkspace();lastChat=[];searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})

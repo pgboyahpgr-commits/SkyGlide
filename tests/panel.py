@@ -366,16 +366,27 @@ with sync_playwright() as pw:
  assert count('ink')==2 and count('act')==13 and p.is_hidden('#watchStrip')
  fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
  fire('focus');p.click('#sessionBtn')
+ p.click('#board');p.fill('#math','2x = 12');p.click('#writeStep')
+ assert p.input_value('#math')==''
+ p.wait_for_timeout(700);p.click('#rewind');assert p.is_disabled('#rewind')
+ p.click('#exitBoard');p.click('#teach')
+ cmd('Snap left');p.click('#allow');p.wait_for_timeout(520)
+ p.click('#endLesson')
+ assert p.input_value('#steps')=='Snap left'
+ p.fill('#shortcut','My placement')
+ p.locator('summary:text("Share a routine")').click()
+ p.click('#exportSkill');p.fill('#steps','')
+ p.click('#importSkill');assert p.input_value('#steps')=='Snap left'
  p.click('#phones');p.check('#allowPhone');p.click('#sessionBack')
  p.click('#assist');cmd('Type document')
  assert p.is_hidden('#phoneReview')
  p.click('#cancel')
  p.evaluate('window.badNonce=true')
  cmd('Snap left');p.click('#phoneReview')
- assert p.text_content('#state')=='Cancelled' and count('act')==13
+ assert p.text_content('#state')=='Cancelled' and count('act')==14
  p.evaluate('window.badNonce=false')
  cmd('Maximize');p.click('#phoneReview');p.wait_for_timeout(500)
- assert count('act')==14 and count('reviewMove')==2
+ assert count('act')==15 and count('reviewMove')==2
  p.click('#sessionBtn')
  p.locator('summary:text("Offline speech")').click()
  p.select_option('#speechInput','whisper');p.select_option('#language','te');p.check('#piper')
@@ -384,7 +395,7 @@ with sync_playwright() as pw:
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1).slice(-2)")==['whisper','te']
  fire('whisper','{"text":"Snap right"}')
  p.wait_for_timeout(140)
- assert p.input_value('#text')=='Snap right' and count('act')==14
+ assert p.input_value('#text')=='Snap right' and count('act')==15
  fire('whisper','{"text":"ఆపు"}')
  assert p.text_content('#state')=='Stopped'
  fire('locked');fire('whisper','{"text":"stale"}')

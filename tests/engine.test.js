@@ -223,3 +223,10 @@ test('mixed-language control and context stay explicit',()=>{
  assert.match(E.conversation('telugu lo cheppu',last,140).at(-1).content,/Telugu/)
  assert.throws(()=>E.conversation('hindi mein batao',last,400100))
 })
+test('shared routines load as navigation data only',()=>{
+ const skill={format:'skyglide/1',name:'Daily',steps:['Open Notepad','Snap left']}
+ const read=extras=>E.readSkill(JSON.stringify({...skill,...extras}))
+ assert.deepEqual(read({}),{name:'daily',steps:skill.steps})
+ for(const extra of [{script:'run'},{steps:['type my password']},{steps:['Snap left\n']},{steps:['click Save']},{steps:['Open Notepad\u202e']},{format:'custom'}])assert.throws(()=>read(extra))
+ assert.throws(()=>E.check({kind:'answer',note:'safe\u202etext'}))
+})
