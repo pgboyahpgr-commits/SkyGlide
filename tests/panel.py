@@ -107,7 +107,32 @@ with sync_playwright() as pw:
  assert not p.get_attribute('#snapshot','src') and count('ask')==2
  cmd('Explain this chart');fire('target','Another app')
  assert not p.is_visible('#share') and count('ask')==2
- cmd('Explain this chart');p.click('#shareOnce');p.wait_for_timeout(100)
+ cmd('Explain this chart')
+ original=p.get_attribute('#snapshot','src')
+ def mask_title():
+  box=p.locator('#snapshot').bounding_box()
+  def point(x,y):p.mouse.move(box['x']+box['width']*x,box['y']+box['height']*y)
+  point(.45,.28);p.mouse.down();point(.03,.07)
+  assert p.is_disabled('#shareOnce')
+  p.mouse.up()
+  p.locator('#shareOnce:enabled').wait_for()
+  assert p.get_attribute('#snapshot','src')!=original
+ mask_title()
+ p.click('#undoMask')
+ p.locator('#shareOnce:enabled').wait_for()
+ assert p.get_attribute('#snapshot','src')==original
+ mask_title();snap('masked')
+ preview=p.get_attribute('#snapshot','src')
+ p.click('#shareOnce');p.wait_for_timeout(100)
+ assert p.evaluate("""async expected=>{
+ const body=JSON.parse(calls.filter(x=>x[0]==='ask').at(-1)[3])
+ const url=body.messages[1].content[1].image_url.url
+ if(url!==expected||!body.messages[0].content.includes('Guide only.'))return false
+ const img=new Image();img.src=url;await img.decode()
+ const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360
+ const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0)
+ return ctx.getImageData(100,45,1,1).data[0]<24&&ctx.getImageData(520,45,1,1).data[0]>220
+ }""",preview)
  assert count('ask')==3 and not p.is_visible('#share')
  assert p.evaluate("calls.filter(x=>x[0]==='ask').at(-1).at(-1)==='1'")
  cmd('Explain this chart');fire('locked')

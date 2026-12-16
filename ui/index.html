@@ -96,8 +96,12 @@ body{background:#0e1117}
 #catalog button{justify-content:space-between;width:100%;font-size:14px;padding:9px 8px}
 #catalog button:after{content:"↗";color:#8597ac}
 #share{padding:0 4px 10px}#share button{flex:1;border-radius:20px}
-#snapshot{display:block;width:100%;height:188px;object-fit:contain;background:#080c13;border-radius:14px;margin-bottom:13px}
-#shareOnce:disabled{opacity:.45}
+#maskStage{height:188px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;position:relative;background:#080c13;user-select:none}
+#snapshot{display:block;max-width:100%;max-height:188px;cursor:crosshair;touch-action:none}
+#selection{position:absolute;background:#0a101c;outline:1px solid #8af4db;pointer-events:none}
+#maskOptions{min-height:42px;justify-content:space-between}
+#share #undoMask{flex:none;font-size:12px;padding:5px 9px;color:#8abfff}
+#share button:disabled{opacity:.45;cursor:default}
 .sharing #status{color:#ffd397}.sharing #handsBox,.sharing #composer,.sharing #collapse{display:none}
 #hint{max-height:78px;overflow:auto}
 #shell{max-height:676px;overflow-y:auto;scrollbar-width:thin}
@@ -138,7 +142,10 @@ body{background:#0e1117}
 <div id="chatReview" hidden>
 <div id="outgoing"></div>
 <div class="row"><button id="discardChat" class="chip">Cancel</button><button id="sendChat" class="primary fill">Send text once</button></div></div>
-<div id="share" hidden><img id="snapshot" alt="Exact image for OpenAI"><div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
+<div id="share" hidden>
+<div id="maskStage"><img id="snapshot" draggable="false" alt="Image for review" aria-describedby="maskInfo"><div id="selection" hidden></div></div>
+<div id="maskOptions" class="row"><span class="small" role="status" id="maskInfo"></span><button id="undoMask" class="chip" disabled>Undo mask</button></div>
+<div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>

@@ -245,23 +245,106 @@ function view(id){
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
+const snapshot=$('snapshot')
 function releasePreview(allowed){
  if(!sharing)return
- const {resolve,expires}=sharing
+ const {resolve,expires,original,drag}=sharing
+ const approved=allowed&&!drag&&!$('shareOnce').disabled&&Date.now()<expires
  sharing=null;clearTimeout(timer)
- $('snapshot').removeAttribute('src');$('share').hidden=true
+ snapshot.onload=snapshot.onerror=null
+ snapshot.removeAttribute('src')
+ if(original)original.width=0
+ $('selection').hidden=$('share').hidden=true
  $('shell').classList.remove('sharing')
- resolve(allowed&&Date.now()<expires)
+ resolve(approved)
+}
+function maskReady(){
+ $('shareOnce').disabled=false
+ const n=sharing.masks.length
+ $('undoMask').disabled=!n
+ $('maskInfo').textContent=n?n+' hidden · Guide only':'Drag over private details to hide them.'
+}
+function canvasFor(img){
+ const canvas=document.createElement('canvas')
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight
+ return canvas
+}
+function applyMasks(){
+ const session=sharing
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ try{
+ const {frame,original,masks,initial}=session
+ // Always render from the already privacy-scanned source. Only the encoded
+ // image shown here is passed to the provider, never the source canvas.
+ if(masks.length){
+ const canvas=canvasFor(snapshot),ctx=canvas.getContext('2d')
+ ctx.drawImage(original,0,0)
+ ctx.fillStyle='#0a101c'
+ for(const rect of masks)ctx.fillRect(...rect)
+ const url=canvas.toDataURL('image/jpeg',.95)
+ canvas.width=0
+ if(!url.startsWith('data:image/jpeg;base64,'))throw Error()
+ frame.image=url.split(',')[1]
+ }else frame.image=initial
+ frame.redacted=!!masks.length
+ snapshot.src='data:image/jpeg;base64,'+frame.image
+ }catch{releasePreview(false)}
+}
+$('undoMask').onclick=()=>{
+ if(!sharing||sharing.drag||!sharing.masks.length)return
+ sharing.masks.pop();applyMasks()
+}
+snapshot.onpointerdown=e=>{
+ if(!sharing||sharing.drag||$('shareOnce').disabled||!e.isPrimary||e.button!==0)return
+ e.preventDefault()
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ sharing.drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+ snapshot.setPointerCapture(e.pointerId)
+}
+function selection(e){
+ const d=sharing.drag,r=snapshot.getBoundingClientRect()
+ const x=Math.max(r.left,Math.min(e.clientX,r.right))
+ const y=Math.max(r.top,Math.min(e.clientY,r.bottom))
+ return {r,left:Math.min(x,d.x),top:Math.min(y,d.y),width:Math.abs(x-d.x),height:Math.abs(y-d.y)}
+}
+snapshot.onpointermove=e=>{
+ if(sharing?.drag?.id!==e.pointerId)return
+ const b=selection(e),stage=$('maskStage').getBoundingClientRect()
+ Object.assign($('selection').style,{left:b.left-stage.left+'px',top:b.top-stage.top+'px',width:b.width+'px',height:b.height+'px'})
+ $('selection').hidden=false
+}
+snapshot.onpointerup=e=>{
+ if(sharing?.drag?.id!==e.pointerId)return
+ const {r,left,top,width,height}=selection(e)
+ sharing.drag=null;$('selection').hidden=true
+ if(!r.width||!r.height)return releasePreview(false)
+ // Round outwards, with padding to cover edge pixels on scaled displays.
+ const sx=snapshot.naturalWidth/r.width,sy=snapshot.naturalHeight/r.height
+ const x=Math.floor((left-r.left-2)*sx),y=Math.floor((top-r.top-2)*sy)
+ sharing.masks.push([x,y,Math.ceil((width+4)*sx)+1,Math.ceil((height+4)*sy)+1])
+ applyMasks()
+}
+snapshot.onpointercancel=snapshot.onlostpointercapture=e=>{
+ if(sharing?.drag?.id===e.pointerId)releasePreview(false)
 }
 function previewImage(frame,steps){
  return new Promise(resolve=>{
- sharing={resolve,expires:Date.now()+30000}
+ const session=sharing={resolve,expires:Date.now()+30000,frame,initial:frame.image,masks:[]}
  compact=false;view('main')
- const img=$('snapshot')
- $('shareOnce').disabled=true
- img.onload=()=>{if(sharing&&img.naturalWidth)$('shareOnce').disabled=false}
- img.onerror=()=>{if(sharing)releasePreview(false)}
- img.src='data:image/jpeg;base64,'+frame.image
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ $('maskInfo').textContent='Preparing preview…'
+ snapshot.onload=()=>{
+ if(sharing!==session)return
+ try{
+ if(!session.original){
+ session.original=canvasFor(snapshot)
+ session.original.getContext('2d').drawImage(snapshot,0,0)
+ }
+ maskReady()
+ }catch{releasePreview(false)}
+ }
+ snapshot.onerror=()=>{if(sharing===session)releasePreview(false)}
+ snapshot.src='data:image/jpeg;base64,'+frame.image
  const cloud=config.provider==='cloud'
  $('shareOnce').textContent=cloud?'Share once':'Use once'
  $('snapshot').alt=cloud?'Image for OpenAI':'Image for Ollama'
@@ -431,14 +514,14 @@ async function next(task,steps,g){
  if(g!==gen)return
  if(!consent){stop(true);show('Private','Image discarded.');return}
  show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
- let req=Engine.plan(task,frame,[],steps,mode,config.provider,config.model)
+ let req=Engine.plan(task,frame,[],steps,frame.redacted?'guide':mode,config.provider,config.model)
  let raw=await call('ask',config.provider,config.key,JSON.stringify(req),frame.id)
  if(g!==gen)return
  if(typeof raw==='string')raw=JSON.parse(raw)
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  a=Engine.check(JSON.parse(msg))
- if((d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
+ if((frame.redacted||d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
  }else if(!a)a=Engine.check(d)
  }
  if(a.kind==='grid'&&d?.kind==='grid'){
@@ -454,7 +537,7 @@ async function next(task,steps,g){
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
- if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
+ if(a.kind==='point'&&!frame.redacted)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.includes(desc)&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
