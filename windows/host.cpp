@@ -695,9 +695,34 @@ void bridge(const char* id,const char* raw,void*){
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
  }
- if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
- bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
- if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
+ if(op=="act"&&kind=="switch"){
+  HWND destination=windowForSwitch(value);
+  if(!destination){bad("Use a unique open window title. Say list windows.");return;}
+  DWORD pid=processId(destination);
+  LASTINPUTINFO latest{sizeof latest};
+  if(!pid||!GetLastInputInfo(&latest)||latest.dwTime!=armedAt){
+   bad("User input detected. Switch cancelled.");return;
+  }
+  if(IsIconic(destination))ShowWindowAsync(destination,SW_RESTORE);
+  SetForegroundWindow(destination);
+  if(valid(destination)&&GetForegroundWindow()==destination){done("true");return;}
+  // A cold app may complete activation asynchronously. Only observe here.
+  // Keep the UI thread free for interruption. Never repeat the activation.
+  thread([seq=string(id),destination,pid,gen=int(epoch)](){
+   const auto deadline=GetTickCount64()+1500;
+   for(DWORD delay=1;gen==epoch&&GetTickCount64()<deadline;delay=min(32ul,delay*2)){
+    if(processId(destination)!=pid)break;
+    if(GetForegroundWindow()==destination&&valid(destination)){
+     reply(web,seq.c_str(),0,"true");return;
+    }
+    Sleep(delay);
+   }
+   reply(web,seq.c_str(),1,"\"Windows could not confirm the switch. Check the active app.\"");
+  }).detach();return;
+ }
+ if(op=="act"&&(kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
+ bool ok=kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
+ if(ok)done("true");else bad("Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
  if(value=="vs code"&&!a[10].empty()){

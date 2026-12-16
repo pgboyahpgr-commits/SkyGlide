@@ -57,6 +57,23 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
      interruption("रुको")&&!interruption("type stop")&&!interruption("stopwatch");
   done(ok?"true":"false");return;
  }
+ if(op=="noteLayout"){
+  static RECT original{};
+  if(!appMatches(target,"chrome")||title(target).find("Atlas")!=0){bad("Expected synthetic gallery");return;}
+  if(arg=="verify"){
+   RECT box{};
+   bool ok=region(target,box)&&Ink::items.size()==2;
+   for(auto& item:Ink::items)ok=ok&&item.card.left>box.right;
+   done(ok?"true":"false");return;
+  }
+  if(arg=="small")GetWindowRect(target,&original);
+  RECT rect=original;
+  if(arg=="small"){
+   rect.left=12;rect.right=GetSystemMetrics(SM_CXSCREEN)-385;
+  }
+  done(SetWindowPos(target,nullptr,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,
+                    SWP_NOZORDER|SWP_NOACTIVATE)?"true":"false");return;
+ }
  if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
@@ -185,16 +202,21 @@ async function walkthrough(){
  await submit('Clear annotations',true)
  await call('trace','REDUCED MOTION VERIFIED')
  quietMotion=false;draw()
+ if(!await call('noteLayout','small'))throw Error('Could not size the gallery')
+ await wait(600)
  await call('trace','NOTES START')
  await submit('Note Vesper — Warm light above the ridge. Try this one for the cover.; Tide — A cooler palette for the second spread.',true)
  await wait(2700)
  const notes=await call('inkProof')
  if(notes[2]!==2||notes[3]!==2||notes[0]!==before[0]||notes[1]!==before[1])throw Error('Missing side notes')
+ if(!await call('noteLayout','verify'))throw Error('Side notes cover the gallery')
  await call('trace','NOTES VISIBLE')
  await wait(1000)
  await submit('Clear notes',true)
  if((await call('inkProof'))[2])throw Error('Stale side notes')
  await call('trace','NOTES CLEAR')
+ if(!await call('noteLayout','restore'))throw Error('Could not restore the gallery')
+ await wait(650)
  await submit('Activate button Details',true)
  if(!pending||pending.code||pending.voiceOK||pending.args[5]!=='invoke')throw Error('Manual activation required')
  await wait(500)
