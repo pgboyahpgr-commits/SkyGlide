@@ -1,7 +1,7 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
 bool compactNative=false,reduced=false,dockBusy=false;
-wstring dockStatus=L"GlideCue",dockMessage=L"Click the mic to begin";
+wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 int dockLevel=0;
 DWORD lastLevel=0;
 NOTIFYICONDATAW tray{};
@@ -13,12 +13,12 @@ void placeDock(){
 }
 void dockMenu(){
  POINT p;GetCursorPos(&p);HMENU m=CreatePopupMenu();
- AppendMenu(m,MF_STRING,1,L"Open GlideCue\tCtrl+Shift+Space");
+ AppendMenu(m,MF_STRING,1,L"Open SkyGlide\tCtrl+Shift+Space");
  AppendMenu(m,MF_STRING,2,L"Connections and settings");
  AppendMenu(m,MF_STRING,3,L"Move to this monitor");
  AppendMenu(m,MF_SEPARATOR,0,nullptr);
  AppendMenu(m,MF_STRING,4,L"Stop and mute");
- AppendMenu(m,MF_STRING,5,L"Quit GlideCue");
+ AppendMenu(m,MF_STRING,5,L"Quit SkyGlide");
  SetForegroundWindow(bar);
  int result=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,bar,nullptr);
  DestroyMenu(m);
@@ -33,10 +33,27 @@ void dockMenu(){
  if(result==4){halt();event("stop");}
  if(result==5)PostMessage(bar,WM_CLOSE,0,0);
 }
+HICON flightIcon(){
+ using namespace Gdiplus;
+ Bitmap icon(64,64,PixelFormat32bppARGB);
+ {
+ Graphics g(&icon);g.SetSmoothingMode(SmoothingModeAntiAlias);
+ g.Clear(Color(0,0,0,0));SolidBrush ink(Color(19,27,44)),mint(Color(117,242,211)),blue(Color(156,191,255));
+ g.FillEllipse(&ink,0,0,64,64);
+ Point wing[]={{9,27},{54,12},{33,33},{20,33}};
+ Point tail[]={{23,38},{36,38},{54,12},{36,52}};
+ g.FillPolygon(&mint,wing,4);g.FillPolygon(&blue,tail,4);
+ }
+ HICON result=nullptr;icon.GetHICON(&result);
+ return result?result:LoadIcon(nullptr,IDI_APPLICATION);
+}
 void registerTray(){
+ static HICON symbol=flightIcon();
+ SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)symbol);
+ SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)symbol);
  tray.cbSize=sizeof tray;tray.hWnd=bar;tray.uID=11;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
- tray.uCallbackMessage=WM_APP+44;tray.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
- lstrcpyW(tray.szTip,L"GlideCue · Right-click for settings");
+ tray.uCallbackMessage=WM_APP+44;tray.hIcon=symbol;
+ lstrcpyW(tray.szTip,L"SkyGlide · Right-click for settings");
  Shell_NotifyIconW(NIM_ADD,&tray);
 }
 void paintDock(HWND h){
@@ -48,8 +65,13 @@ void paintDock(HWND h){
  Graphics g(mem);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
  g.ScaleTransform(w/410.f,height/66.f);
  Color mint=listening?Color(135,247,216):Color(179,201,255);
- LinearGradientBrush bg(Point(0,0),Point(410,66),Color(25,38,51),Color(13,16,23));g.FillRectangle(&bg,0,0,410,66);
+ LinearGradientBrush bg(Point(0,0),Point(410,66),Color(27,45,61),Color(12,16,26));g.FillRectangle(&bg,0,0,410,66);
  SolidBrush accent(mint),textColor(Color(248,250,255)),dark(Color(14,27,40)),ghost(Color(40,50,63));
+ if(listening&&!reduced){
+ int energy=GetTickCount()-lastLevel<300?dockLevel:0;
+ Pen rim(Color(80+energy,126,245,212),1.5f);
+ float pad=7-energy*.026f;g.DrawEllipse(&rim,pad,pad,66-2*pad,66-2*pad);
+ }
  g.FillEllipse(&accent,10,10,46,46);
  Pen icon(Color(14,27,40),2.f);g.FillEllipse(&dark,29,22,8,14);g.DrawArc(&icon,25,25,16,15,0,180);g.DrawLine(&icon,33,40,33,44);g.DrawLine(&icon,29,44,37,44);
  FontFamily segoe(L"Segoe UI");Font small(&segoe,11,FontStyleBold,UnitPixel),body(&segoe,15,FontStyleRegular,UnitPixel);
@@ -88,6 +110,6 @@ LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 void createDock(HINSTANCE inst){
  WNDCLASS wc{};wc.lpfnWndProc=dockProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueBar";wc.hCursor=LoadCursor(nullptr,IDC_HAND);RegisterClass(&wc);
- dock=CreateWindowEx(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"GlideCue voice bar",WS_POPUP,0,0,410,66,bar,nullptr,inst,nullptr);
+ dock=CreateWindowEx(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"SkyGlide voice bar",WS_POPUP,0,0,410,66,bar,nullptr,inst,nullptr);
  registerTray();
 }

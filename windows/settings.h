@@ -36,7 +36,7 @@ void readConfig(){
 bool writeConfig(Prefs p){
  string raw=p.provider+"\n"+p.model+"\n"+p.flags+"\n"+(p.flags[5]=='1'?p.key:"");
  DATA_BLOB in{DWORD(raw.size()),(BYTE*)raw.data()},out{};
- if(!CryptProtectData(&in,L"GlideCue",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return false;
+ if(!CryptProtectData(&in,L"SkyGlide",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return false;
  auto ok=RegSetKeyValueW(HKEY_CURRENT_USER,reg,L"Settings",REG_BINARY,out.pbData,out.cbData)==ERROR_SUCCESS;
  LocalFree(out.pbData);
  if(ok){lock_guard<mutex> lock(prefsMutex);prefs=p;}
@@ -45,7 +45,7 @@ bool writeConfig(Prefs p){
 string probe(Prefs p){
  if(p.provider=="basic")return "Offline controls are available. No service is required.";
  bool local=p.provider=="local";
- Handle s{WinHttpOpen(L"GlideCue/0.3",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle s{WinHttpOpen(L"SkyGlide/0.4",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!s.h)return "Network unavailable.";
  WinHttpSetTimeouts(s.h,3000,3000,5000,7000);
  Handle c{WinHttpConnect(s.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -73,8 +73,9 @@ string settingRequest(string body){
  ",\"automation\":"+flag(ua!=nullptr)+",\"dock\":"+flag(dock!=nullptr)+
  ",\"keys\":["+flag(hotkeys[0])+","+flag(hotkeys[1])+","+flag(hotkeys[2])+","+flag(hotkeys[3])+"]}";
  }
+ if(count(body.begin(),body.end(),'|')!=5)return quote("Invalid settings.");
  auto f=unpack("[\""+body+"\"]");
- if(f.size()<6||(f[0]!="test"&&f[0]!="save"))return quote("Invalid settings.");
+ if(f[5]!="keep"||(f[0]!="test"&&f[0]!="save"))return quote("Invalid settings.");
  Prefs p{f[1],f[2],f[3],f[4]};
  if(p.provider!="cloud")p.key="";
  else if(p.key.empty()&&f[5]=="keep")p.key=resolveKey("@windows");
@@ -85,7 +86,8 @@ string settingRequest(string body){
  PostMessage(bar,WM_APP+45,0,0);
  return configJSON();
 }
-void servePage(SOCKET client,string host,string secret){
+atomic<unsigned> pageEpoch{0};
+void servePage(SOCKET client,string host,string secret,unsigned id,ULONGLONG end){
  DWORD wait=2200;
  setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,(char*)&wait,sizeof wait);
  setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,(char*)&wait,sizeof wait);
@@ -111,12 +113,12 @@ void servePage(SOCKET client,string host,string secret){
  if(size.empty()||size.size()>4||size.find_first_not_of("0123456789")!=string::npos)return;
  size_t length=atoi(size.c_str());if(length>4096)return;
  while(req.size()<offset+length)if(!more())return;
+ if(id!=pageEpoch||GetTickCount64()>=end||req.size()!=offset+length)return;
  response=settingRequest(req.substr(offset,length));
  }else return;
- string out="HTTP/1.1 200 OK\r\nContent-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\nContent-Length: "+to_string(response.size())+"\r\n\r\n"+response;
+ string out="HTTP/1.1 200 OK\r\nContent-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=()\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\nContent-Length: "+to_string(response.size())+"\r\n\r\n"+response;
  for(size_t i=0;i<out.size();){int n=send(client,out.data()+i,int(out.size()-i),0);if(n<=0)break;i+=n;}
 }
-atomic<unsigned> pageEpoch{0};
 bool launchSettings(){
  static bool started=[](){WSADATA w;return WSAStartup(MAKEWORD(2,2),&w)==0;}();
  if(!started)return false;
@@ -134,7 +136,7 @@ bool launchSettings(){
  fd_set set;FD_ZERO(&set);FD_SET(server,&set);timeval timeout{1,0};
  if(select(0,&set,nullptr,nullptr,&timeout)<=0)continue;
  SOCKET s=accept(server,nullptr,nullptr);if(s==INVALID_SOCKET)break;
- if(id==pageEpoch)servePage(s,host,secret);closesocket(s);
+ if(id==pageEpoch)servePage(s,host,secret,id,end);closesocket(s);
  }
  closesocket(server);
  }).detach();

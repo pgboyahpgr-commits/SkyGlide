@@ -20,9 +20,10 @@ with tempfile.TemporaryDirectory() as td:
         (out/'webview.dll').write_bytes(f.read('webviewpy/platform/win32/x64/webview.dll'))
         (out/'WebviewPy-License.txt').write_bytes(f.read('webviewpy-1.5.1.dist-info/LICENSE'))
 zig=[os.environ['ZIG']] if 'ZIG' in os.environ else [sys.executable,'-m','ziglang']
-subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o dist/Windows/GlideCue.exe windows/host.cpp -lgdiplus -lole32 -loleaut32 -luuid -lwinhttp -lcrypt32 -luser32 -lgdi32 -lshell32 -ldwmapi -lwinmm -lws2_32 -ladvapi32'.split(),check=True)
+subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o dist/Windows/SkyGlide.exe windows/host.cpp -lgdiplus -lole32 -loleaut32 -luuid -lwinhttp -lcrypt32 -luser32 -lgdi32 -lshell32 -ldwmapi -lwinmm -lws2_32 -ladvapi32 -lwtsapi32'.split(),check=True)
 (out/'panel.html').unlink()
 (out/'host.lib').unlink(missing_ok=True)
+(out/'GlideCue.exe').unlink(missing_ok=True)
 for name in ['README.md','LICENSE','NOTICE.txt']:
     if (root/name).exists(): shutil.copy(root/name,out)
 shutil.make_archive('dist/GlideCue-Windows-x64','zip',root/'dist','Windows')

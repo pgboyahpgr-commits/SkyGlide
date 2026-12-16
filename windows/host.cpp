@@ -1,10 +1,11 @@
-// GlideCue, native Windows bridge. Only the embedded document receives the session capability.
+// SkyGlide, native Windows bridge. Only the embedded document receives the session capability.
 #define UNICODE
 #define _UNICODE
 #define NOMINMAX
 #undef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #include <winsock2.h>
+#include <wtsapi32.h>
 #include <windows.h>
 #include <mutex>
 #include <sstream>
@@ -54,7 +55,8 @@ bool armed=false;
 POINT lastPoint;
 RECT area;
 HWND bound;
-int ticket=0;
+int ticket=0,visionTicket=-1;
+ULONGLONG visionExpiry=0;
 template<class T> struct Com{
  T* p=nullptr;
  T* operator->(){return p;}
@@ -286,13 +288,13 @@ bool launch(string name){
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"GlideCue/0.3",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.4",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
  Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
  DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
- WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy);
+ if(!req.h||!WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy))return "Provider connection unavailable.";
  wstring headers=L"Content-Type: application/json\r\n";
  if(!local)headers+=L"Authorization: Bearer "+wide(key)+L"\r\n";
  if(gen!=epoch||!req.h||!WinHttpSendRequest(req.h,headers.c_str(),-1,body.data(),body.size(),body.size(),0)||!WinHttpReceiveResponse(req.h,0))
@@ -301,7 +303,12 @@ string http(bool local,string key,string body,int gen,bool speech=false){
  WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr);
  if(status!=200)return "Provider returned HTTP "+to_string(status)+". Check the model, key and quota.";
  string result;DWORD n;char buf[8192];
- while(gen==epoch&&result.size()<(speech?12000000:1000000)&&WinHttpReadData(req.h,buf,sizeof buf,&n)&&n)result.append(buf,n);
+ while(gen==epoch){
+ if(!WinHttpReadData(req.h,buf,sizeof buf,&n))return "Provider response interrupted.";
+ if(!n)break;
+ if(result.size()+n>(speech?12000000u:1000000u))return "Provider response too large.";
+ result.append(buf,n);
+ }
  return gen==epoch?result:"Stopped";
 }
 void halt();
@@ -323,7 +330,7 @@ void resizeBar(int height){
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
- armed=false;releaseField();
+ armed=false;visionTicket=-1;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
 void bridge(const char* id,const char* raw,void*){
@@ -354,9 +361,17 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="ask"){
  if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
+ if(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same()){
+ bad("This snapshot expired. Ask again.");return;}
+ visionTicket=-1;
+ if(arg=="cloud"){
+ lock_guard<mutex> lock(prefsMutex);
+ if(prefs.provider!="cloud"||a[3]!="@windows"||prefs.key.empty()){
+ bad("Reconnect OpenAI in Settings.");return;}
+ }
  thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch)](){
  string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
- reply(web,seq.c_str(),ok?0:1,ok?result.c_str():quote(result).c_str());
+ reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
  }
  if(op=="init"){done(quote(title(target)));return;}
@@ -373,9 +388,9 @@ void bridge(const char* id,const char* raw,void*){
  unmark();ticket++;
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  bound=target;boundTitle=title(bound);
- if(boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from GlideCue settings first.");return;}
+ if(boundTitle.find("SkyGlide settings")!=string::npos||boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from SkyGlide settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
- string names=arg=="basic"||arg=="layout"?"[]":controls(bound,arg=="buttons");
+ string names=arg=="basic"||arg=="layout"||arg=="image"?"[]":controls(bound,arg=="buttons");
  string image;
  if(arg=="image"){
  // Hide both the owned Win32 pill and the composer for our own snapshots.
@@ -386,6 +401,7 @@ void bridge(const char* id,const char* raw,void*){
  if(image.empty()){bad("Could not capture this window.");return;}
  }
  if(!same()||GetForegroundWindow()!=bound){bad("Window changed. Try again.");return;}
+ if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
  done("{\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
  if(op=="mark"||op=="act"){
@@ -440,6 +456,9 @@ void bridge(const char* id,const char* raw,void*){
 }
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
+ if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
+ ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
+ }
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
@@ -468,18 +487,18 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  target=GetForegroundWindow();CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
  ULONG_PTR gd;Gdiplus::GdiplusStartupInput gdi;Gdiplus::GdiplusStartup(&gd,&gdi,0);
  auto dll=LoadLibraryW(L"webview.dll");
- auto fail=[](){MessageBox(nullptr,L"Keep webview.dll beside GlideCue.exe and install Microsoft Edge WebView2 Runtime.",L"GlideCue",MB_ICONERROR);return 1;};
+ auto fail=[](){MessageBox(nullptr,L"Keep webview.dll beside SkyGlide.exe and install Microsoft Edge WebView2 Runtime.",L"SkyGlide",MB_ICONERROR);return 1;};
  if(!dll)return fail();
  #define LINK(name,fn) name=reinterpret_cast<decltype(name)>(GetProcAddress(dll,"webview_" #fn));if(!name)return fail()
  LINK(createView,create);LINK(getWindow,get_window);LINK(bindView,bind);LINK(html,set_html);LINK(reply,return);
  LINK(run,run);LINK(destroyView,destroy);LINK(eval,eval);LINK(dispatch,dispatch);
  GUID guid;CoCreateGuid(&guid);token=b64((BYTE*)&guid,sizeof guid);
  web=createView(0,nullptr);if(!web)return fail();bar=getWindow(web);
- SetWindowText(bar,L"GlideCue");
+ SetWindowText(bar,L"SkyGlide");
  SetWindowLongPtr(bar,GWL_STYLE,WS_POPUP|WS_VISIBLE|WS_CLIPCHILDREN);
  SetWindowPos(bar,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_FRAMECHANGED|SWP_NOACTIVATE);
  oldproc=(WNDPROC)SetWindowLongPtr(bar,GWLP_WNDPROC,(LONG_PTR)windowProc);
- WNDCLASS wc{};wc.lpfnWndProc=pointerProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueMarker";wc.hbrBackground=nullptr;RegisterClass(&wc);
+ WNDCLASS wc{};wc.lpfnWndProc=pointerProc;wc.hInstance=inst;wc.lpszClassName=L"SkyGlideMarker";wc.hbrBackground=nullptr;RegisterClass(&wc);
  marker=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,wc.lpszClassName,L"",WS_POPUP,0,0,54,54,0,0,inst,nullptr);
  SetLayeredWindowAttributes(marker,RGB(0,0,0),255,LWA_COLORKEY|LWA_ALPHA);
  wc.lpfnWndProc=gridProc;wc.lpszClassName=L"GlideGrid";wc.hbrBackground=nullptr;RegisterClass(&wc);
@@ -489,6 +508,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  readConfig();
  createDock(inst);
+ WTSRegisterSessionNotification(bar,NOTIFY_FOR_THIS_SESSION);
  hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
  hotkeys[0]=RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
@@ -496,5 +516,5 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  hotkeys[1]=RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
  string doc=page;doc.replace(doc.find("@@TOKEN@@"),9,token);
  bindView(web,"hostBridge",bridge,nullptr);html(web,doc.c_str());run(web);
- Shell_NotifyIconW(NIM_DELETE,&tray);++micEpoch;++epoch;ExitProcess(0);
+ WTSUnRegisterSessionNotification(bar);Shell_NotifyIconW(NIM_DELETE,&tray);++micEpoch;++epoch;ExitProcess(0);
 }
