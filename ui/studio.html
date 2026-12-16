@@ -59,8 +59,10 @@ aside>small{padding:0 6px}.reduced *{animation:none!important;transition:none!im
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Offline commands and on-screen guidance. No key needed.</small></span><input name="provider" type="radio" value="basic" checked></label>
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m4 4v3m6-3v3m4-13h3m-3 6h3"/></svg><span><b>Ollama</b><small>Local chat and vision with a model you install. No API key.</small></span><input name="provider" type="radio" value="local"></label>
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13.5-1.3A4.8 4.8 0 0 1 18 18H6Z"/></svg><span><b>OpenAI</b><small>Cloud chat, vision and optional voice. Bring your API key.</small></span><input name="provider" type="radio" value="cloud"></label>
-<label class="opt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/></svg><span><b>Gemini</b><small>Google cloud chat and vision with a Gemini API key.</small></span><input name="provider" type="radio" value="gemini"></label></div>
-<div id="models" hidden><small id="localHelp" hidden>Install Ollama, then run this once in a terminal to download the local model. Disk and memory requirements vary.<code>ollama pull qwen2.5vl:7b</code></small><label class="entry">Vision model<input id="model" maxlength="100" autocomplete="off"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/></svg><span><b>Gemini</b><small>Google cloud chat and vision with a Gemini API key.</small></span><input name="provider" type="radio" value="gemini"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m6 14 4-5 4 5 4-5"/></svg><span><b>LM Studio</b><small>Local chat and vision on port 1234. Use a loaded model ID.</small></span><input name="provider" type="radio" value="studio"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M1 12h22M4 4l16 16M4 20 20 4M8 2l8 20M2 16l20-8"/></svg><span><b>Claude</b><small>Anthropic API for questions and reviewed screen help.</small></span><input name="provider" type="radio" value="claude"></label></div>
+<div id="models" hidden><small id="localHelp" hidden><span id="recommend">Start Ollama on this PC first.</span> Downloads use the internet and several GB of disk space. Check free space before starting.<br><button type="button" id="install" hidden>Download</button><span id="installNote" role="status"></span></small><label class="entry">Vision model<input id="model" maxlength="100" autocomplete="off"></label>
 <div id="cloud" hidden><label class="entry">API key<input type="password" autocomplete="off" id="key" maxlength="512" placeholder="Paste your API key"></label>
 <label class="switch"><span>Remember key on this PC<small>Encrypted for this Windows account. Leave off for session use.</small></span><input id="remember" type="checkbox"></label>
 <button id="forget" hidden>Disconnect OpenAI</button></div></div>
@@ -129,12 +131,32 @@ async function diagnose(){
  finally{$('scan').disabled=false}
 }
 $('scan').onclick=diagnose
+let pullTimer
+async function hardware(model=''){
+ clearTimeout(pullTimer)
+ $('install').disabled=true
+ try{
+ const r=await fetch('/settings',{method:'POST',headers:{'X-Glide':auth},body:model?'install|'+model:'hardware',credentials:'omit',cache:'no-store'})
+ const h=await r.json()
+ if(!['qwen2.5vl:3b','qwen2.5vl:7b'].includes(h.model)||provider()!=='local')return
+ $('recommend').textContent=h.ram+' GB RAM · Suggested model '+h.model+'. Start Ollama first.'
+ const b=$('install')
+ b.hidden=false;b.disabled=h.state===1
+ b.textContent=h.state===1?'Downloading…':'Download '+h.model
+ b.onclick=()=>hardware(h.model)
+ $('installNote').textContent=h.state===2?' Download complete. Test the connection before saving.':h.state===-1?' Check Ollama, disk space and connectivity.':''
+ if(model)$('model').value=h.model
+ if(h.state===1)pullTimer=setTimeout(()=>hardware(),2000)
+ }catch{$('installNote').textContent='Reopen settings to check the download.'}
+}
 function choose(){
- const p=provider(),cloud=p==='cloud'||p==='gemini',same=saved?.provider===p
- const name={cloud:'OpenAI',gemini:'Gemini',local:'Ollama on this PC'}[p]
- $('model').value=same?saved.model:p==='local'?'qwen2.5vl:7b':p==='gemini'?'gemini-3.5-flash-lite':cloud?'gpt-5-mini':''
+ const p=provider(),cloud=['cloud','gemini','claude'].includes(p),same=saved?.provider===p
+ const name={cloud:'OpenAI',gemini:'Gemini',local:'Ollama on this PC',claude:'Anthropic',studio:'LM Studio on this PC'}[p]
+ $('model').value=same?saved.model:p==='studio'?'':p==='claude'?'claude-sonnet-4-6':p==='local'?'qwen2.5vl:7b':p==='gemini'?'gemini-3.5-flash-lite':cloud?'gpt-5-mini':''
  $('models').hidden=p==='basic';$('cloud').hidden=!cloud;$('neuralRow').hidden=p!=='cloud'
  $('localHelp').hidden=p!=='local'
+ if(p==='local')hardware()
+ $('model').placeholder=p==='studio'?'Loaded model identifier':''
  $('key').value='';$('key').placeholder=same&&saved.hasKey?'Leave blank to keep current key':'Paste your '+name+' API key'
  $('forget').hidden=!(same&&saved.hasKey)
  $('forget').textContent='Disconnect '+name
@@ -155,7 +177,7 @@ async function request(op){
  const res=await fetch('/settings',{method:'POST',headers:{'X-Glide':auth},body,credentials:'omit',cache:'no-store'})
  if(!res.ok)throw Error()
  const data=await res.json()
- if(typeof data==='string')return report(data,!/^(Model found|Offline controls)/.test(data))
+ if(typeof data==='string')return report(data,!/^(Model found|Offline controls|LM Studio reachable)/.test(data))
  saved=data
  $('link').textContent='Connected to this PC';$('link').classList.add('live')
  document.querySelector('input[value="'+data.provider+'"]').checked=true

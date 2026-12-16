@@ -317,6 +317,9 @@ def check_companion():
         assert data and b'dummy-token' not in data
     assert post('save|gemini|gemini-test|000000||keep')=='Enter a Gemini API key.'
     assert post('read')['provider']=='cloud'
+    assert post('save|claude|claude-test|000000||keep')=='Enter a Claude API key.'
+    assert post('save|studio|local-model|000000||keep')['hasKey'] is False
+    assert post('hardware')['model'] in ('qwen2.5vl:3b','qwen2.5vl:7b')
     assert post('save|gemini|gemini-test|000100|other-key|keep')['flags']=='000000'
     assert post('save|cloud|test-model|000000||keep')=='Enter an OpenAI API key.'
     assert not post('save|basic||000000||keep')['hasKey']

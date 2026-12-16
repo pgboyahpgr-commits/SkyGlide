@@ -18,6 +18,8 @@ with sync_playwright() as pw:
     fields=[unquote(x) for x in req.post_data.split('|')]
     calls.append(fields)
     content={'provider':'basic','model':'','flags':'000000','hasKey':False}
+    if fields[0]=='hardware':content=dict(model='qwen2.5vl:3b',state=0,ram=8)
+    if fields[0]=='install':content=dict(model='qwen2.5vl:3b',state=2,ram=8)
     if fields[0]=='health':content=dict(dock=True,automation=True,audio=False,voice=True,keys=[True,True,True,False])
     if fields[0]=='test':content="Model found. Vision support was not tested."
     if fields[0]=='save':content={'provider':fields[1],'model':fields[2],'flags':fields[3],'hasKey':fields[1] in ('cloud','gemini')}
@@ -33,6 +35,12 @@ with sync_playwright() as pw:
  page.click('#test')
  page.get_by_text('Model found.',exact=False).wait_for()
  assert calls[-1][1]=='local'
+ page.click('#install')
+ page.get_by_text('Download complete.',exact=False).wait_for()
+ assert page.input_value('#model')=='qwen2.5vl:3b'
+ page.click('input[value=claude]');page.fill('#key','claude-test')
+ page.click('input[value=studio]')
+ assert page.input_value('#key')=='' and page.is_hidden('#key')
  page.click('input[value=cloud]')
  page.fill('#key','fixture-key')
  page.check('#remember')

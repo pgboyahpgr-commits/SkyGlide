@@ -24,9 +24,9 @@ let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTime
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
 let candidate=null,watching=false,watchVersion=0,saved={},recent=[],mask='',speed=220
-const providerNames={basic:'Windows',local:'Ollama',cloud:'OpenAI',gemini:'Gemini'}
+const providerNames={basic:'Windows',local:'Ollama',cloud:'OpenAI',gemini:'Gemini',studio:'LM Studio',claude:'Claude'}
 const providerName=()=>providerNames[config.provider]
-const hosted=()=>['gemini','cloud'].includes(config.provider)
+const hosted=()=>['gemini','cloud','claude'].includes(config.provider)
 const timings=new Map()
 let speechStart=0,commandStart=0,firstPartial=false,firstLevel=false
 function record(metric,start){
@@ -407,13 +407,13 @@ function releaseChat(allow){
 $('sendChat').onclick=()=>releaseChat(true)
 $('discardChat').onclick=()=>releaseChat(false)
 async function chat(messages,g){
- if(config.provider==='basic')throw Error('Connect Ollama, Gemini or OpenAI in Preferences for text questions.')
+ if(config.provider==='basic')throw Error('Choose a model in Preferences for text questions.')
  compact=false;view('main')
  const local=config.provider==='local'
  const question=messages.at(-1).content
  $('outgoing').textContent=messages.slice(1).map(m=>(m.role==='user'?'You · ':'Assistant · ')+m.content).join('\n\n')
  $('chatReview').hidden=false
- show('Text only · '+providerName(),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
+ show('Text only · '+providerName(),'Send this conversation?',!hosted()?'No screen capture.':'No screen capture. API charges may apply.')
  const allowed=await new Promise(resolve=>{
  chatConsent={resolve,expires:Date.now()+30000}
  timer=setTimeout(()=>releaseChat(false),30000)
@@ -424,7 +424,7 @@ async function chat(messages,g){
  const started=performance.now()
  stream={g,started,read:Engine.replyStream(local)}
  try{
- const raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:true}),String(g))
+ const raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:true,...(config.provider==='claude'?{max_tokens:1500}:{})}),String(g))
  if(g!==gen)return
  const answer=Engine.replyStream(local)(raw,true)
  if(stream.started)record('First reply text',started)
@@ -895,7 +895,7 @@ function applyConfig(c,startup){
  quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
  $('shell').classList.toggle('reduce',quietMotion)
  compact=true;view('main')
- show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':hosted()?providerName()+' vision':c.provider==='local'?'Ollama vision':'Windows controls')
+ show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='basic'?'Windows controls':providerName()+' vision')
 }
 function settings(){
  let p=$('provider').value

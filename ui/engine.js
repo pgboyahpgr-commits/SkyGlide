@@ -289,7 +289,7 @@ function plan(text,frame,history,steps,mode,provider,model){
  const prompt=JSON.stringify({user:text,steps})
  const local=provider==='local'
  const user=local?{role:'user',content:prompt,images:[frame.image]}:{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+frame.image}}]}
- return {model,messages:[{role:'system',content:system},user],stream:false,...(local?{format:'json'}:{response_format:{type:'json_object'}})}
+ return {model,messages:[{role:'system',content:system},user],stream:false,...(provider==='claude'?{max_tokens:1300}:local?{format:'json'}:{response_format:{type:'json_object'}})}
 }
 function review(a,mode){
  if(!['answer','point'].includes(a.kind)&&mode==='guide'){

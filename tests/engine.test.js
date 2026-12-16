@@ -205,3 +205,11 @@ test('model annotations have bounded positions and no executable fields',()=>{
  assert.ok(E.teaching('Annotate this chart'))
  assert.ok(!E.teaching('Open Photos'))
 })
+test('Claude and LM Studio receive only the reviewed image and task',()=>{
+ for(const provider of ['claude','studio']){
+  const plan=E.plan('Explain',{image:'test',title:'secret'},['private'],[],'guide',provider,'selected')
+  assert.equal(plan.messages[1].content[1].image_url.url,'data:image/jpeg;base64,test')
+  assert.doesNotMatch(JSON.stringify(plan.messages[1]),/secret|private/)
+  if(provider==='claude')assert.equal(plan.max_tokens,1300)
+ }
+})

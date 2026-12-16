@@ -343,19 +343,21 @@ void postChat(int gen,string payload){
   if(c->generation==epoch)event("chatChunk",c->data);
  },new Chunk{gen,std::move(payload)});
 }
-string http(bool local,string key,string body,int gen,bool speech=false,string stream="",bool gemini=false){
- if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+string http(bool local,string key,string body,int gen,bool speech=false,string stream="",bool gemini=false,string provider=""){
+ bool studio=provider=="studio",claude=provider=="claude";
+ bool loopback=local||studio;
+ if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
+ Handle session{WinHttpOpen(L"SkyGlide/0.7",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
- Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",local?11434:443,0)};
- Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":gemini?L"/v1beta/openai/chat/completions":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
+ Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
+ Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":gemini?L"/v1beta/openai/chat/completions":L"/v1/chat/completions",nullptr,nullptr,nullptr,loopback?0:WINHTTP_FLAG_SECURE)};
  DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
  if(!req.h||!WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy))return "Provider connection unavailable.";
  wstring headers=L"Content-Type: application/json\r\n";
- if(!local)headers+=L"Authorization: Bearer "+wide(key)+L"\r\n";
+ if(!loopback)headers+=L"Authorization: Bearer "+wide(key)+L"\r\n";
  if(gen!=epoch||!req.h||!WinHttpSendRequest(req.h,headers.c_str(),-1,body.data(),body.size(),body.size(),0)||!WinHttpReceiveResponse(req.h,0))
- return local?"Start Ollama on port 11434.":"Check your internet connection.";
+ return studio?"Start LM Studio on port 1234.":local?"Start Ollama on port 11434.":"Check your internet connection.";
  DWORD status=0,len=sizeof status;
  WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr);
  if(status!=200)return "Provider returned HTTP "+to_string(status)+". Check the model, key and quota.";
@@ -488,11 +490,11 @@ void bridge(const char* id,const char* raw,void*){
  }).detach();return;
  }
  if(op=="ask"||op=="chat"){
- if(op=="chat"){
+ {
  lock_guard<mutex> lock(prefsMutex);
- if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
+ if(prefs.provider!=arg||a[4].size()>(op=="chat"?32000u:8000000u)){bad("Check your conversation settings.");return;}
  }
- if(arg!="local"&&!hosted(arg)){bad("Choose a provider.");return;}
+ if(arg!="local"&&arg!="studio"&&!hosted(arg)){bad("Choose a provider.");return;}
  if(op=="ask"&&liveTicket&&(watch.version!=liveTicket||watch.provider!=arg||
     !approved(watch)||watch.hwnd!=bound||GetForegroundWindow()!=bound||protectedFocus())){
   bad("Live Guide ended. Select the window again.");return;
@@ -503,8 +505,8 @@ void bridge(const char* id,const char* raw,void*){
  string credential=providerKey(arg);
  if(hosted(arg)&&(a[3]!="@windows"||credential.empty())){
  bad("Reconnect the selected provider in Settings.");return;}
- thread([seq=string(id),local=arg=="local",key=credential,gemini=arg=="gemini",body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
- string result=http(local,key,body,gen,false,stream,gemini);
+ thread([seq=string(id),local=arg=="local",key=credential,provider=arg,gemini=arg=="gemini",body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
+ string result=http(local,key,body,gen,false,stream,gemini,provider);
  auto first=result.find_first_not_of(" \t\r\n");
  bool ok=first!=string::npos&&(result[first]=='{'||(!stream.empty()&&(result[first]==':'||result.compare(first,5,"data:")==0)));
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
@@ -521,7 +523,7 @@ void bridge(const char* id,const char* raw,void*){
  if(arg!="live"&&arg!="on"){bad("Choose a watch mode.");return;}
  if(arg=="live"){
   lock_guard<mutex> lock(prefsMutex);
-  if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local")){bad("Choose a model first.");return;}
+  if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local"&&a[5]!="studio")){bad("Choose a model first.");return;}
  }
  watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
