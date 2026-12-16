@@ -36,9 +36,41 @@ struct Observation {
  VisualSample visual;
 };
 Observation watch;
+// Only the local Watch grant supplies hints. A hint has no UIA object,
+// command, image or input ticket. Final commands always resolve independently.
+struct ControlHints {
+ unsigned grant=0;
+ ULONGLONG sampled=0;
+ DWORD input=0;
+ size_t caption=0;
+ RECT area{};
+ vector<pair<size_t,POINT>> positions;
+ bool fresh() const {
+  LASTINPUTINFO last{sizeof last};
+  return sampled&&grant==watch.version&&GetTickCount64()-sampled<=1350&&
+    GetLastInputInfo(&last)&&last.dwTime==input;
+ }
+ bool find(wstring name,RECT frame,POINT& point) const {
+  if(!fresh()||name.empty()||name.size()>64||!EqualRect(&frame,&area)||
+     !watch.provider.empty()||caption!=hash<string>{}(title(watch.hwnd)))return false;
+  CharLowerBuffW(name.data(),name.size());
+  auto key=hash<wstring>{}(name);
+  bool found=false;
+  for(const auto& item:positions)if(item.first==key){
+   if(found)return false;
+   point=item.second;found=true;
+  }
+  return found;
+ }
+};
+ControlHints hints;
+bool namedPreview=false;
+void unmark();
 bool reading=false;
 unsigned liveTicket=0;
 void endWatch(){
+ if(namedPreview)unmark();
+ hints={};
  KillTimer(bar,7);
  watch={nullptr,0,{},0,watch.version+1};
 }
@@ -101,6 +133,7 @@ struct Summary {
  POINT hint{};
  unsigned count=0;
  size_t cells[9]{};
+ ControlHints controls;
 };
 void observe(){
  if(!approved(watch)){
@@ -118,6 +151,13 @@ void observe(){
     Com<IUIAutomationCondition> visible;
     Com<IUIAutomationElementArray> list;
     RECT box;BOOL secret=TRUE;
+    LASTINPUTINFO last{sizeof last};
+    if(w.provider.empty()&&GetLastInputInfo(&last)){
+     sample->controls.grant=w.version;
+     sample->controls.sampled=GetTickCount64();
+     sample->controls.input=last.dwTime;
+     sample->controls.caption=hash<string>{}(title(w.hwnd));
+    }
     if(!region(w.hwnd,box)||FAILED(CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&api.p))||
        FAILED(api->GetFocusedElement(&field.p))||!field.p||FAILED(field->get_CurrentIsPassword(&secret))||secret||
        FAILED(api->ElementFromHandle(w.hwnd,&root.p))||!root.p||FAILED(api->CreateCacheRequest(&cache.p)))return;
@@ -138,6 +178,11 @@ void observe(){
      wstring name(label,min(256u,SysStringLen(label)));SysFreeString(label);
      if(name.empty())continue;
      CharLowerBuffW(name.data(),name.size());
+     if(sample->controls.sampled&&name.size()<=64&&
+        (type==UIA_ButtonControlTypeId||type==UIA_HyperlinkControlTypeId)){
+      POINT center{(clip.left+clip.right)/2,(clip.top+clip.bottom)/2};
+      sample->controls.positions.emplace_back(hash<wstring>{}(name),center);
+     }
      if(!sample->error&&(name.find(L"error")!=wstring::npos||name.find(L"failed")!=wstring::npos||
                    name.find(L"exception")!=wstring::npos)){
       sample->error=true;
@@ -158,10 +203,13 @@ void observe(){
    reading=false;
    if(result->version!=watch.version)return;
    if(!result->ok||!approved(watch)){endWatch();event("watchEnd");return;}
+   result->controls.area=result->area;
+   hints=std::move(result->controls);
    static Summary previous{};
    int changed=visualChanges(result->area);
    for(int i=0;i<9;i++)if(result->cells[i]!=previous.cells[i])changed|=1<<i;
    bool first=previous.version!=result->version;
+   if(namedPreview&&(changed||first||!hints.fresh()))unmark();
    if(first||changed||result->error!=previous.error){
     event("observation",to_string(result->count)+"|"+to_string(first?0:changed)+"|"+(result->error?"1":"0"));
     // Only a local visual hint. Never turn accessibility text into a command.

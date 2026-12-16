@@ -74,6 +74,14 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   done(SetWindowPos(target,nullptr,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,
                     SWP_NOZORDER|SWP_NOACTIVATE)?"true":"false");return;
  }
+ if(op=="hintProof"){
+  POINT p{};RECT box{};
+  if(!region(target,box)||!hints.find(L"Details",box,p)){done("false");return;}
+  auto duplicate=hints,stale=hints;
+  duplicate.positions.emplace_back(hash<wstring>{}(L"details"),p);
+  stale.sampled-=1500;
+  done(!duplicate.find(L"Details",box,p)&&!stale.find(L"Details",box,p)?"true":"false");return;
+ }
  if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
@@ -180,6 +188,21 @@ async function walkthrough(){
  await wait(150)
  if(await call('previewProof'))throw Error('Stale partial still visible')
  await call('trace','PREVIEW VERIFIED')
+ if(await call('preview','named','details','circle'))throw Error('Preview without a grant')
+ candidate=await call('candidate')
+ await beginWatch(false)
+ for(let tries=0;tries<40&&!await call('hintProof');tries++)await wait(100)
+ if(!await call('hintProof'))throw Error('Missing or ambiguous button hints')
+ signal('partial','Circle Details')
+ await wait(420)
+ if(!await call('previewProof'))throw Error('Missing spoken button preview')
+ const stationary=await call('inkProof')
+ if(before[0]!==stationary[0]||before[1]!==stationary[1])throw Error('Preview moved mouse')
+ watchOff()
+ await wait(100)
+ if(await call('previewProof')||await call('preview','named','details','circle'))
+  throw Error('Named preview survived revocation')
+ await call('trace','NAMED PREVIEW VERIFIED')
  await call('trace','INK START')
  await submit('Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45',true)
  await wait(1250)

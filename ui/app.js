@@ -37,6 +37,7 @@ function record(metric,start){
 }
 let autoLeft=0,nextScan=0,scanning=false
 function watchOff(native=true){
+ cancelPreview()
  autoLeft=0;$('autoGuide').checked=false
  watchVersion++
  if(native&&watching)call('watch','off')
@@ -643,11 +644,11 @@ function cancelPreview(){
 function prepareSpeech(part){
  cancelPreview()
  if(!listening||busy||part.interrupt||pending||sharing||chatConsent||$('text').value||!compact)return
- const location=Engine.previewPoint(part.body)
+ const location=Engine.previewPoint(part.body,watching&&!live)
  if(!location)return
- const version=targetVersion,turn=gen
+ const version=targetVersion,turn=gen,grant=watchVersion
  previewTimer=setTimeout(()=>{
-  if(turn!==gen||targetVersion!==version||!listening||busy||!compact||$('text').value)return
+  if(turn!==gen||targetVersion!==version||grant!==watchVersion||!listening||busy||pending||sharing||chatConsent||!compact||$('text').value)return
   previewVisible=true;call('preview',...location)
  },130)
 }
