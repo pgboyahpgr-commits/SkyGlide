@@ -17,14 +17,14 @@ for folder in ['windows','ui']:
 # Instrument a throwaway copy. Nothing from this build enters the distribution.
 native=work/'windows/host.cpp'
 source=native.read_text(encoding='utf-8')
-native.write_text(source.replace('if(op=="init")',r'''
+native.write_text(source.replace('if(locked&&op!="stop"',r'''
  if(op=="trace"){
    FILE* f=fopen("timeline.log","a");
    if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
    done("true");return;
  }
- if(op=="mic"){event("micReady");done("true");return;}
- if(op=="init")''',1),encoding='utf-8')
+ if(op=="mic"&&arg=="on"&&!locked){event("micReady");done("true");return;}
+ if(locked&&op!="stop"''',1),encoding='utf-8')
 # Point the browser launch at a test client. The URL stays in the
 # temporary build folder, never in the log or the uploaded evidence.
 settings=work/'windows/settings.h'
