@@ -396,6 +396,13 @@ void bridge(const char* id,const char* raw,void*){
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
  }
+ if(op=="folderTitle"){
+ // Explorer can take focus before its first folder has loaded.
+ wchar_t cls[64]={};
+ bool explorer=valid(target)&&target==GetForegroundWindow()&&
+    GetClassNameW(target,cls,64)&&!wcscmp(cls,L"CabinetWClass");
+ done(explorer?quote(title(target)):"false");return;
+ }
  if(op=="init"){done(quote(title(target)));return;}
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
