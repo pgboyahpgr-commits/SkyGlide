@@ -342,7 +342,7 @@ with sync_playwright() as pw:
  asks=count('ask')
  cmd('Write Cost, tax here and underline Save')
  assert count('ink')==1 and count('ask')==asks and count('act')==13
- assert p.evaluate("calls.filter(x=>x[0]==='ink').at(-1).slice(3)")==['332,441,write,Cost, tax','490,90,underline,']
+ assert p.evaluate("calls.filter(x=>x[0]==='ink').at(-1).slice(3)")==['332,441,write,Cost, tax','490,90,@underline,']
  assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]")=='labels'
  p.click('#historyBtn')
  assert 'Cost, tax' not in p.inner_text('#log') and 'Screen note' in p.inner_text('#log')

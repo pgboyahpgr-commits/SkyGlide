@@ -3,13 +3,24 @@ HWND grid;
 DWORD ping;
 POINT markPoint;
 vector<HWND> minimized;
+wstring executable(HWND h);
+bool sensitiveApp(HWND h){
+ auto path=executable(h);
+ if(path.empty())return true;
+ auto base=path.substr(path.find_last_of(L"\\/")+1);
+ for(auto name:{L"CredentialUIBroker.exe",L"LogonUI.exe",L"consent.exe",L"SecurityHealthSystray.exe",
+     L"SecHealthUI.exe",L"WindowsSecurity.exe",L"1Password.exe",L"Bitwarden.exe",L"KeePass.exe",
+     L"KeePassXC.exe",L"Keeper.exe",L"Dashlane.exe",L"NordPass.exe",L"ProtonPass.exe",L"LastPass.exe"})
+  if(!_wcsicmp(base.c_str(),name))return true;
+ return false;
+}
 bool appWindow(HWND w){
  DWORD pid=0,cloaked=0;GetWindowThreadProcessId(w,&pid);
  if(!pid||pid==GetCurrentProcessId()||!IsWindowVisible(w)||w==GetShellWindow()||w==GetDesktopWindow()||
    (GetWindowLongPtr(w,GWL_EXSTYLE)&WS_EX_TOOLWINDOW)||title(w).empty())return false;
  DwmGetWindowAttribute(w,DWMWA_CLOAKED,&cloaked,sizeof cloaked);
  wchar_t name[100]={};GetClassName(w,name,100);
- return !cloaked&&wcscmp(name,L"Shell_TrayWnd")&&wcscmp(name,L"Progman")&&wcscmp(name,L"WorkerW");
+ return !cloaked&&!sensitiveApp(w)&&wcscmp(name,L"Shell_TrayWnd")&&wcscmp(name,L"Progman")&&wcscmp(name,L"WorkerW");
 }
 vector<HWND> windows(){
  vector<HWND> out;

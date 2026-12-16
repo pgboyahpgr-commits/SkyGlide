@@ -452,7 +452,7 @@ void bridge(const char* id,const char* raw,void*){
  }).detach();return;
  }
  if(op=="pointed"){
- done(quote(focus()&&!protectedFocus()?pointedControl():""));return;
+ done(quote(focus()&&!sensitiveApp(target)&&!protectedFocus()?pointedControl():""));return;
  }
  if(op=="phones"){
  string list="[";
@@ -553,7 +553,7 @@ void bridge(const char* id,const char* raw,void*){
  done("true");observe();return;
  }
  if(op=="candidate"){
- if(!valid(target)){bad("Select another application first.");return;}
+ if(!valid(target)||sensitiveApp(target)){bad("Select another application first.");return;}
  done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
  }
  if(op=="placed"){
@@ -573,7 +573,7 @@ void bridge(const char* id,const char* raw,void*){
     GetClassNameW(target,cls,64)&&!wcscmp(cls,L"CabinetWClass");
  done(explorer?quote(title(target)):"false");return;
  }
- if(op=="init"){done(quote(title(target)));return;}
+ if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
@@ -601,6 +601,7 @@ void bridge(const char* id,const char* raw,void*){
   liveTicket=watch.version;arg="image";
  }
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
+ if(sensitiveApp(target)){bad("This app is protected or could not be identified.");return;}
  bound=target;boundPid=processId(bound);boundTitle=title(bound);
  if(boundTitle.find("SkyGlide settings")!=string::npos||boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from SkyGlide settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
@@ -669,7 +670,7 @@ void bridge(const char* id,const char* raw,void*){
  done("true");return;
  }
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
- if(atoi(arg.c_str())!=ticket||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
+ if(atoi(arg.c_str())!=ticket||sensitiveApp(bound)||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
@@ -767,7 +768,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
- if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",title(target));}
+ if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
  POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}

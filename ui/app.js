@@ -611,12 +611,12 @@ function setMic(on){
  draw()
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function drawInk(marks,frame,g,note=''){
+async function drawInk(marks,frame,g,note='',anchors=[]){
  if(g!==gen)return
- if(typeof note!=='string'||note.length>1400)throw Error('Invalid drawing explanation.')
+ Engine.check({kind:'answer',note})
  const items=Engine.checkInk(marks)
  buttonMap=lastPoint=null
- await call('ink',frame.id,speed,...items.map(m=>[m.x,m.y,m.shape,m.text].join(',')))
+ await call('ink',frame.id,speed,...items.map((m,i)=>[m.x,m.y,(anchors[i]?.label?'@':'')+m.shape,m.text].join(',')))
  if(g!==gen)return
  const summary=items.length===1?'One annotation':items.length+' annotations'
  finish('On screen',note||summary,'Say “Clear annotations” to erase. Nothing was typed.')
@@ -634,7 +634,7 @@ async function next(task,steps,g){
  if(!ink.length)return finish('Cleared','Annotations removed.')
  const frame=await call('look',ink.some(i=>i.label)?'labels':'basic')
  if(g!==gen)return
- return drawInk(Engine.placeInk(ink,frame),frame,g)
+ return drawInk(Engine.placeInk(ink,frame),frame,g,'',ink)
  }
  let d=steps.length?null:Engine.direct(task)
  const messages=steps.length?null:Engine.conversation(task,lastChat,Date.now())

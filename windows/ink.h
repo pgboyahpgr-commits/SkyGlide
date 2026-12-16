@@ -11,6 +11,9 @@ struct Item {
  RECT card{},tile{};
  float fontSize{};
  vector<PointF> path;
+ shared_ptr<IUIAutomationElement> anchor;
+ POINT offset{};
+ size_t identity=0;
  DWORD start{},writeTime{};
 };
 struct Layer {
@@ -246,11 +249,40 @@ bool stillValid(){
  return !locked&&valid(bound)&&bound==GetForegroundWindow()&&boundPid==processId(bound)&&same()&&
         (!liveTicket||(watch.version==liveTicket&&approved(watch)));
 }
+// Bind only explicit, named controls. Don't guess a scroll displacement for
+// arbitrary pixels, equations or model marks. Never move the physical cursor.
+bool anchorRect(Item& m,RECT& r,bool initial){
+ BOOL password=TRUE,hidden=TRUE;
+ BSTR name=nullptr;int pid=0;
+ auto el=m.anchor.get();
+ if(!el||FAILED(el->get_CurrentProcessId(&pid))||DWORD(pid)!=boundPid||
+    FAILED(el->get_CurrentIsPassword(&password))||password||
+    FAILED(el->get_CurrentIsOffscreen(&hidden))||hidden||
+    FAILED(el->get_CurrentBoundingRectangle(&r))||IsRectEmpty(&r)||
+    FAILED(el->get_CurrentName(&name))||!name)return false;
+ size_t identity=hash<wstring>{}(name);
+ bool named=SysStringLen(name)!=0;SysFreeString(name);
+ if(initial)m.identity=identity;
+ return named&&identity==m.identity;
+}
+bool reflow(){
+ for(int i=0;i<int(items.size());i++){
+  auto& m=items[i];if(!m.anchor)continue;
+  RECT r{};
+  if(!anchorRect(m,r,false))return false;
+  POINT p{r.left+m.offset.x,r.top+m.offset.y};
+  if(!PtInRect(&area,p)||!PtInRect(&r,p)||!hit(p))return false;
+  if(p.x==m.at.x&&p.y==m.at.y)continue;
+  m.at=p;m.path.clear();layout(m,i);
+  if(m.path.empty()||!paint(m,i,1.f,1.f))return false;
+ }
+ return true;
+}
 void tick(){
  if(items.empty())return;
  DWORD age=GetTickCount()-began;
  if(age>=lifetime||!stillValid()){clear();return;}
- if(completed==int(items.size()))return;
+ if(completed==int(items.size())){if(!reflow())clear();return;}
  while(completed<int(items.size())){
   auto& m=items[completed];
   if(!reduced&&age<m.start)return;
@@ -296,11 +328,21 @@ bool start(const vector<string>& args){
   };
   int x=coord(),y=coord();
   Item m;m.shape=read();m.text=wide(raw.substr(offset));
+  bool track=!m.shape.empty()&&m.shape.front()=='@';
+  if(track)m.shape.erase(0,1);
   if(x<0||y<0||m.text.size()>48||(m.shape=="write"&&m.text.empty())||
      (m.shape!="write"&&m.shape!="underline"&&m.shape!="highlight"&&m.shape!="circle"&&m.shape!="arrow"))return false;
   for(wchar_t ch:m.text)if(ch<32||(ch>=127&&ch<=159)||(ch>=0x2028&&ch<=0x202e)||(ch>=0x2066&&ch<=0x2069))return false;
   m.at=xy(x,y);
   if(!hit(m.at))return false;
+  if(track){
+   IUIAutomationElement* el=nullptr;
+   if(!ua||FAILED(ua->ElementFromPoint(m.at,&el))||!el)return false;
+   m.anchor={el,[](IUIAutomationElement* item){item->Release();}};
+   RECT r{};
+   if(!anchorRect(m,r,true)||!PtInRect(&r,m.at))return false;
+   m.offset={m.at.x-r.left,m.at.y-r.top};
+  }
   scene.push_back(std::move(m));
  }
  if(scene.empty()||!args[4+limit].empty())return false;
