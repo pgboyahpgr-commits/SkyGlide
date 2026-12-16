@@ -45,6 +45,36 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   SetCursorPos(box.left+(box.right-box.left)*(arg=="left"?1:3)/4,box.top+(box.bottom-box.top)/2);
   done("true");return;
  }
+ if(op=="visualProof"){
+  Speech::VoiceGate gate;
+  for(int i=0;i<100;i++)if(gate.start(32)){bad("Silence triggered speech");return;}
+  if(!gate.start(200)||!gate.voiced(110)||gate.voiced(28)){bad("Quiet speech gate");return;}
+  int levels[108]{};VisualSample scene;
+  bool ok=scene.update(levels)==0;
+  for(int j=24;j<36;j++)levels[j]=10;
+  ok=ok&&scene.update(levels)==0&&scene.update(levels)==4&&scene.update(levels)==0;
+  ok=ok&&interruption("Wait, snap right")&&interruption("ఆగు")&&
+     interruption("रुको")&&!interruption("type stop")&&!interruption("stopwatch");
+  done(ok?"true":"false");return;
+ }
+ if(op=="noteLayout"){
+  static RECT original{};
+  if(!appMatches(target,"chrome")||title(target).find("Atlas")!=0){bad("Expected synthetic gallery");return;}
+  if(arg=="verify"){
+   RECT box{};
+   bool ok=region(target,box)&&Ink::items.size()==2;
+   for(auto& item:Ink::items)ok=ok&&item.card.left>box.right;
+   done(ok?"true":"false");return;
+  }
+  if(arg=="small")GetWindowRect(target,&original);
+  RECT rect=original;
+  if(arg=="small"){
+   rect.left=12;rect.right=GetSystemMetrics(SM_CXSCREEN)-385;
+  }
+  done(SetWindowPos(target,nullptr,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,
+                    SWP_NOZORDER|SWP_NOACTIVATE)?"true":"false");return;
+ }
+ if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
   RECT pos{};GetWindowRect(Ink::plane.hwnd,&pos);
@@ -110,6 +140,17 @@ async function walkthrough(){
  try{await call('look','live','','local')}catch{denied=true}
  if(!denied)throw Error('Window grant survived revocation')
  await call('trace','Window grant revoked')
+ if(!await call('visualProof'))throw Error('Local change and interruption checks failed')
+ await call('watch','live',selected.title,selected.id,'local','changes','top')
+ let mismatched=false
+ try{await call('look','changes','left','local')}catch{mismatched=true}
+ if(!mismatched)throw Error('Auto mask mismatch accepted')
+ await call('look','changes','top','local')
+ let cooldown=false
+ try{await call('look','changes','top','local')}catch{cooldown=true}
+ if(!cooldown)throw Error('Automatic image cooldown missing')
+ await call('watch','off')
+ await call('trace','VISUAL GUARDS VERIFIED')
  stream={g:gen,started:performance.now(),read:Engine.replyStream(true)}
  const wire=await call('chat','local','',JSON.stringify({stream:true}),String(gen))
  if(stream.started||Engine.replyStream(true)(wire,true)!=='Hello తెలుగు world')throw Error('Incomplete WinHTTP stream')
@@ -132,6 +173,13 @@ async function walkthrough(){
  if(!left[4]||!before[4]||before[5]-left[5]<100||Math.abs(before[5]-before[0])>100)
   throw Error('Plane did not follow the pointer '+JSON.stringify([left,before]))
  await call('trace','HOVER VERIFIED')
+ signal('partial','Circle number twenty three')
+ await wait(550)
+ if(!await call('previewProof'))throw Error('Missing read-only speech preview')
+ signal('partial','Circle number twenty three and')
+ await wait(150)
+ if(await call('previewProof'))throw Error('Stale partial still visible')
+ await call('trace','PREVIEW VERIFIED')
  await call('trace','INK START')
  await submit('Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45',true)
  await wait(1250)
@@ -153,6 +201,31 @@ async function walkthrough(){
  if((await call('inkProof'))[3]!==1)throw Error('Reduced motion did not paint immediately')
  await submit('Clear annotations',true)
  await call('trace','REDUCED MOTION VERIFIED')
+ quietMotion=false;draw()
+ if(!await call('noteLayout','small'))throw Error('Could not size the gallery')
+ await wait(600)
+ await call('trace','NOTES START')
+ await submit('Note Vesper — Warm light above the ridge. Try this one for the cover.; Tide — A cooler palette for the second spread.',true)
+ await wait(2700)
+ const notes=await call('inkProof')
+ if(notes[2]!==2||notes[3]!==2||notes[0]!==before[0]||notes[1]!==before[1])throw Error('Missing side notes')
+ if(!await call('noteLayout','verify'))throw Error('Side notes cover the gallery')
+ await call('trace','NOTES VISIBLE')
+ await wait(1000)
+ await submit('Clear notes',true)
+ if((await call('inkProof'))[2])throw Error('Stale side notes')
+ await call('trace','NOTES CLEAR')
+ if(!await call('noteLayout','restore'))throw Error('Could not restore the gallery')
+ await wait(650)
+ await submit('Activate button Details',true)
+ if(!pending||pending.code||pending.voiceOK||pending.args[5]!=='invoke')throw Error('Manual activation required')
+ await wait(500)
+ await approve()
+ await wait(600)
+ const activated=await call('inkProof')
+ if(activated[0]!==before[0]||activated[1]!==before[1]||
+    !(await call('look','buttons')).labels.some(([label])=>label==='Details open'))throw Error('Invoke result not verified')
+ await call('trace','INVOKE VERIFIED')
  quietMotion=initialMotion;draw()
  for(let [phrase,ms,hold] of [
  ['Snap right',1050,2000],
@@ -180,6 +253,24 @@ async function walkthrough(){
  await call('trace','FINAL '+phrase)
  signal('heard',phrase)
  await wait(hold)
+ if(phrase==='Open Pictures, then snap left'){
+  // Wait for Explorer's list view, including cold starts on hosted desktops.
+  const deadline=performance.now()+12000
+  let ready=false
+  while(performance.now()<deadline){
+   if(!busy&&await call('folderTitle')){
+    try{
+     const folder=await call('look','labels')
+     if(folder.labels.some(([name])=>/^(Vesper|Dawn|Lilac|Luna|Tide)([.]jpg)?$/i.test(name))){
+      ready=true;break
+     }
+    }catch{}
+   }
+   await wait(250)
+  }
+  if(!ready)throw Error('Explorer did not finish loading the gallery')
+  await call('trace','EXPLORER READY')
+ }
  if(phrase==='Show buttons'){
    const pos=buttonMap?.labels.findIndex(([name])=>name==='Luna')??-1
    if(pos>=0){
@@ -245,7 +336,7 @@ page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style
 body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
 h1{font:normal clamp(36px,6vw,76px) Georgia;margin:22px 0}
 section{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}img{width:100%;border-radius:12px}small{font:12px Consolas;letter-spacing:1px;color:#646464}p{margin:8px 0 16px}
-</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
+</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small> <button style="border:0;padding:6px 12px;border-radius:12px;background:#e2ecec;color:#284449" onclick="this.innerText='Details open'">Details</button></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
 for(const photo of document.images)photo.onclick=()=>{
   const name=photo.parentNode.querySelector("p").firstChild.textContent;
   document.title="Atlas - "+name;
@@ -340,8 +431,11 @@ ring_visible=False
 native_visible=False
 snapped=False
 try:
-    while clock()-start<85000:
+    while clock()-start<120000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
+        if ink_visible and not (evidence/'notes.png').exists():
+            trace=timeline.read_text(encoding='utf-8')
+            if 'NOTES VISIBLE' in trace and 'NOTES CLEAR' not in trace:image.save(evidence/'notes.png')
         if not ink_visible:
             trace=timeline.read_text(encoding='utf-8')
             if 'INK VISIBLE' in trace and 'INK CLEAR' not in trace:
@@ -402,6 +496,7 @@ assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
+assert (evidence/'notes.png').exists() and 'INVOKE VERIFIED' in log and 'PREVIEW VERIFIED' in log
 assert ink_visible and 'INK CLEAR' in log, 'Could not verify the desktop writing'
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
 assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'

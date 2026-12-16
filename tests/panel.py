@@ -337,10 +337,18 @@ with sync_playwright() as pw:
  p.click('#denyShare')
  fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
  fire('focus');p.click('#hands');fire('micReady')
+ placed=count("placed")
  p.evaluate("window.placements=[false,false,true]")
+ before=(count('look'),count('act'),count('ask'))
+ fire('partial','Circle number 23')
+ p.wait_for_timeout(240)
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1).slice(1)")==['250','416','circle']
+ fire('partial','Circle number 23 and')
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
+ assert (count('look'),count('act'),count('ask'))==before
  fire('heard','snap right then maximize')
  p.wait_for_timeout(560)
- assert count('placed')==3 and count('act')==12
+ assert count('placed')==placed+4 and count('act')==12
  p.evaluate("window.placements=[false,false,false]")
  fire('heard','snap left then scroll down')
  p.locator('#state').get_by_text('Next step',exact=True).wait_for(state='attached')
@@ -414,6 +422,33 @@ with sync_playwright() as pw:
  assert p.text_content('#state')=='Stopped'
  fire('locked');fire('whisper','{"text":"stale"}')
  assert p.input_value('#text')==''
+ fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
+ fire('focus')
+ asks=count('ask')
+ cmd('Note Click Send; Review expenses')
+ assert p.evaluate("calls.filter(x=>x[0]==='notes').at(-1).slice(2)")==['Click Send','Review expenses']
+ assert count('act')==16 and count('ask')==asks and p.is_hidden('#share')
+ p.click('#historyBtn')
+ assert 'Review expenses' not in p.inner_text('#log')
+ p.click('#back')
+ cmd('Activate button Save')
+ assert p.is_visible('#review') and p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[6]")=='invoke'
+ fire('heard','glide approve');p.wait_for_timeout(410)
+ assert count('act')==16
+ p.click('#cancel')
+ fire('configured','{"provider":"gemini","model":"gemini-test","flags":"000000","hasKey":true}')
+ fire('focus')
+ p.evaluate("window.holdInk=false;window.inkResponse={kind:'notes',cards:['First item','Second item']}")
+ cmd('Summarize this window')
+ assert p.is_visible('#share') and count('ask')==asks
+ p.click('#shareOnce')
+ p.wait_for_function("calls.filter(x=>x[0]==='notes').length===2")
+ assert count('act')==16
+ p.evaluate("window.inkResponse.action='click'")
+ cmd('Summarize this window')
+ p.click('#shareOnce')
+ p.wait_for_timeout(120)
+ assert count('notes')==2 and count('act')==16 and p.text_content('#state')=='Paused'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

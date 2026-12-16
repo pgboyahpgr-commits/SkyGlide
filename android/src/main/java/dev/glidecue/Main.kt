@@ -105,7 +105,8 @@ class Main : ComponentActivity() {
                         Text("Try your first command", style = MaterialTheme.typography.titleLarge)
                         Text("1   Enable SkyGlide in Accessibility, then open another app.")
                         Text("2   Tap the floating companion. Type or speak “Find Search” to highlight the control.")
-                        Text("3   Try “Tap Search” when you are ready. Check the app and approve once.")
+                        Text("3   Try “Note Check the dates; Confirm venue” or “Underline Search”. Tap the companion to clear.")
+                        Text("4   Use “Show headings” on Android 9+ to display up to three visible headings locally.")
                     }
                 }
                 Text("SkyGlide reads visible accessibility labels in the selected app to find controls and perform approved actions. It does not save screens or commands. Your speech provider may send audio online.")
@@ -168,7 +169,7 @@ class Request : ComponentActivity() {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Speak a command") }
                 Text("Quick commands", style = MaterialTheme.typography.titleMedium)
-                for (pair in listOf(listOf("Scroll up","Scroll down"),listOf("Go back","Go home"))) {
+                for (pair in listOf(listOf("Scroll up","Scroll down"),listOf("Go back","Go home"),listOf("Show headings","Note Check dates"))) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (phrase in pair) {
                             FilledTonalButton({ command = phrase }, Modifier.weight(1f)) { Text(phrase) }
@@ -177,7 +178,9 @@ class Request : ComponentActivity() {
                 }
                 Text(when (action?.verb) {
                     null -> "Use an exact visible label, such as “Find Search” or “Tap Search”."
-                    "find" -> "Highlight “" + action.label + "” without tapping."
+                    "note" -> "Show temporary notes here for 20 seconds. No text will be typed."
+                    "headings" -> "Read up to three visible accessibility headings and display them locally for 20 seconds. Requires Android 9 or newer."
+                    "circle", "underline", "find" -> "Highlight “" + action.label + "” without tapping."
                     "tap" -> "Tap “" + action.label + "” once. Check the label carefully."
                     else -> command
                 })

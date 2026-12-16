@@ -3,11 +3,19 @@ package dev.glidecue
 data class Command(val verb: String, val label: String = "")
 
 fun parseCommand(raw: String): Command? {
-    if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }) return null
+    if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return null
+    val note = Regex("""^(?:note|write|नोट लिखो|నోట్ రాయి) +(.+)$""", RegexOption.IGNORE_CASE)
+        .matchEntire(raw.trim())?.groupValues?.get(1)
+    if (note != null) {
+        val cards = note.split(';').map { it.trim() }
+        if (cards.size > 3 || cards.any { it.isBlank() }) return null
+        return Command("note", cards.joinToString(";"))
+    }
     val text = raw.trim().trimEnd('.', '।')
     return when (text.lowercase()) {
-        "scroll down", "नीचे स्क्रॉल करो", "కిందకి స్క్రోల్ చేయి" -> Command("down")
-        "scroll up", "ऊपर स्क्रॉल करो", "పైకి స్క్రోల్ చేయి" -> Command("up")
+        "show headings", "read headings", "हेडिंग दिखाओ", "హెడ్డింగ్స్ చూపించు" -> Command("headings")
+        "scroll down", "kinda scroll cheyi", "neeche scroll karo", "नीचे स्क्रॉल करो", "కిందకి స్క్రోల్ చేయి" -> Command("down")
+        "scroll up", "paiki scroll cheyi", "upar scroll karo", "ऊपर स्क्रॉल करो", "పైకి స్క్రోల్ చేయి" -> Command("up")
         "go home", "home", "होम", "హోమ్" -> Command("home")
         "go back", "back", "वापस", "వెనక్కి" -> Command("back")
         "recent apps" -> Command("recent")
@@ -16,6 +24,8 @@ fun parseCommand(raw: String): Command? {
             val label = text.substringAfter(' ', "").trim()
             if (label.isEmpty()) return null
             when (text.substringBefore(' ').lowercase()) {
+                "circle" -> Command("circle", label)
+                "underline" -> Command("underline", label)
                 "tap", "click", "टैप", "ట్యాప్" -> Command("tap", label)
                 "find", "highlight", "ढूंढो", "చూపించు" -> Command("find", label)
                 else -> null
@@ -26,7 +36,7 @@ fun parseCommand(raw: String): Command? {
 
 fun draftFrame(text: String): ByteArray? {
     if (text.isBlank() || text.length > 800 || text.any {
-        it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
+        it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069'
     }) return null
     val bytes = text.toByteArray(Charsets.UTF_8)
     if (bytes.size > 2400) return null

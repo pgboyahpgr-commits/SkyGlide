@@ -1,4 +1,4 @@
-# SkyGlide 0.7.0 preview
+# SkyGlide 0.8.0 preview
 
 The app starts muted. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
@@ -25,7 +25,9 @@ The app starts muted. Use **Windows controls** for built-in navigation without a
 
 Capture uses the visible desktop rectangle. SkyGlide attempts to cover Windows password fields, overlapping windows and your chosen fixed region before JPEG encoding. These checks depend on the app and Windows accessibility metadata. New notifications, custom controls and readable titles can still appear. Drag on a preview to add opaque masks before sharing. The preview and outgoing image use the same JPEG. Manual masks apply to that frame only and limit the reply to guidance. A screenshot is created in memory **before** a provider preview. Hiding an unrelated window name from request metadata does not hide it in pixels. Clear private content first. If you do not want any image capture for vision, choose Windows controls.
 
-The optional automatic mode uses changes to visible Windows controls to trigger at most three additional masked images per grant. The first scan sends nothing. Updates are at least 15 seconds apart. Title changes observed during the grant end access. A tab with the same title can still be in scope. Read-only explanations do not authorize input.
+Local side notes display plain text on the desktop. They need no image. A request to summarize a window uses the selected vision provider and the image permissions described above. The cards are click-through and may appear in recordings. A partial grid preview only points. The separate button activation command requires manual approval and rechecks the accessible element before invoking it.
+
+The optional automatic mode uses changes to visible Windows controls and sustained changes in regional brightness to trigger at most three additional masked images per grant. The first scan sends nothing. Only with this additional permission, the app also samples the visible window rectangle at 48 × 36 pixels locally. It excludes the selected privacy strip, skips the sample when additional masks are needed and clears the pixel buffer after computing 108 coarse brightness values. The baseline lasts for the grant. This is a change detector, so small text changes may be missed and unrelated motion may trigger an update. Updates are at least 15 seconds apart. Title changes observed during the grant end access. A tab with the same title can still be in scope. Read-only explanations do not authorize input.
 
 SkyGlide excludes several common password managers and Windows credential apps by executable name and rejects unknown process identities in the capture and input paths. This list cannot cover every sensitive app, browser tab or custom password field.
 
@@ -35,7 +37,7 @@ Watch lasts up to five minutes. Switching to another application, locking, expir
 
 ## Android and Bluetooth
 
-The selected avatar and speech language stay in local Android preferences. Enabling the accessibility service permits inspection of visible controls in the selected app. It skips nodes marked as password fields. Android commands expire after one minute and are checked against the original package and window. Speech recognition uses the phone’s configured provider, which can send audio online.
+The selected avatar and speech language stay in local Android preferences. Enabling the accessibility service permits inspection of visible controls in the selected app. It skips nodes marked as password fields. Notes and visible heading excerpts stay in a temporary overlay on the phone. Never display sensitive text in an overlay. Android commands expire after one minute and are checked against the original package and window. Speech recognition uses the phone’s configured provider, which can send audio online.
 
 The Bluetooth draft feature works without enabling Accessibility. Choose an already paired computer. Android advertises a temporary RFCOMM service for one draft and checks the connecting device against your selection. Windows requests Bluetooth authentication and encryption. Keep both devices under your control. Anyone who can use a paired device may be able to offer or receive a draft. Never send secrets. Leaving the Android activity cancels a pending offer. Transfer cannot recall delivered text. Incoming text is editable and cannot grant approval.
 

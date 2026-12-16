@@ -1,6 +1,8 @@
 <resources>
-<string name="description">SkyGlide displays a floating voice button. After your approval it uses visible labels to tap a named control, scroll, or navigate. It can read window content. Speech recognition uses the phone’s speech provider. Turn this service off here to remove the button.</string>
+<string name="description">SkyGlide displays a floating voice button. After your approval it uses visible labels to tap a named control, scroll, or navigate. It can display notes and visible headings locally. Speech recognition uses the phone’s speech provider. Turn this service off here to remove the button.</string>
 <style name="Glide" parent="android:style/Theme.Material.NoActionBar">
 <item name="android:windowBackground">#11151d</item><item name="android:colorAccent">#9dc7ff</item><item name="android:statusBarColor">#11151d</item><item name="android:navigationBarColor">#11151d</item>
 </style>
+<string name="note_tag">SKYGLIDE  /  NOTE %1$d OF %2$d</string>
+<string name="heading_tag">SKYGLIDE  /  HEADING %1$d OF %2$d</string>
 </resources>

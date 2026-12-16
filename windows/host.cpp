@@ -93,10 +93,26 @@ vector<string> unpack(string req){
 void event(string name,string payload=""){
  string s="window.signal?.("+quote(name)+","+quote(payload)+")";eval(web,s.c_str());
 }
+void halt();
+bool interruption(const string& transcript){
+ // Match only an initial stop phrase. Dictation such as "type wait" is literal.
+ wstring words=wide(transcript);
+ if(words.empty()||words.size()>800)return false;
+ CharLowerBuffW(words.data(),DWORD(words.size()));
+ for(wstring prefix:{L"stop",L"wait",L"cancel",L"hold on",L"pause now",L"ruko",L"aagu",L"रुको",L"ఆగు",L"ఆపు"}){
+  if(words.compare(0,prefix.size(),prefix)==0&&
+     (words.size()==prefix.size()||wcschr(L" ,.!?।",words[prefix.size()])))return true;
+ }
+ return false;
+}
 void post(string name,string payload,int id){
  struct Msg{string a,b;int generation;};
  dispatch(web,[](View,void* x){
-  unique_ptr<Msg> m((Msg*)x);if(m->generation==micEpoch)event(m->a,m->b);
+  unique_ptr<Msg> m((Msg*)x);
+  if(m->generation!=micEpoch||locked)return;
+  // Purge native audio and revoke any armed input before the WebView round trip.
+  if((m->a=="partial"||m->a=="heard"||m->a=="uncertain")&&interruption(m->b))halt();
+  event(m->a,m->b);
  },new Msg{name,payload,id});
 }
 // Keep free dictation active for open questions. A separate grammar gives
@@ -105,8 +121,8 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  SPSTATEHANDLE root{};
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
- for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
-     L"clear annotations",L"erase drawings",L"annotate this chart",
+ for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
+     L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -270,7 +286,8 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  if(!reduced)SetTimer(bar,3,16,nullptr);
  SetTimer(bar,2,click?330:4500,nullptr);
 }
-void unmark(){Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
+bool speechPreview=false;
+void unmark(){speechPreview=false;Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 DWORD boundPid=0;
 vector<COLORREF> pixels;
@@ -422,7 +439,8 @@ void resizeBar(int height){
  if(expand||compactNative)opening=false;
  if(dock)placeDock();
 }
-void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
+#include "invoke.h"
+void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
@@ -551,7 +569,8 @@ void bridge(const char* id,const char* raw,void*){
  }
  watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
  if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
-  watch.pinnedTitle=a[3];watch.remaining=3;
+  if(!a[7].empty()&&a[7]!="left"&&a[7]!="right"&&a[7]!="top"){endWatch();bad("Invalid privacy mask.");return;}
+  watch.pinnedTitle=a[3];watch.remaining=3;watch.strip=a[7];
  }
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
  done("true");observe();return;
@@ -589,12 +608,29 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
  if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
+ if(op=="preview"){
+  // A partial transcript never binds a window, captures an image or arms input.
+  if(speechPreview)unmark();
+  RECT frame{};
+  if(arg!="off"&&listening&&compactNative&&!dockBusy&&!armed&&!Ink::active()&&
+     !IsWindowVisible(marker)&&!IsWindowVisible(grid)&&target==GetForegroundWindow()&&
+     region(target,frame)&&!sensitiveApp(target)&&!protectedFocus()){
+   int x=atoi(arg.c_str()),y=atoi(a[3].c_str());
+   if(x>=0&&x<1000&&y>=0&&y<1000&&(a[4]=="circle"||a[4]=="arrow"||a[4]=="highlight")){
+    POINT p{frame.left+(frame.right-frame.left)*x/1000,frame.top+(frame.bottom-frame.top)*y/1000};
+    if(GetAncestor(WindowFromPoint(p),GA_ROOT)==target){
+     speechPreview=true;mark(p,a[4],"Preview",120);SetTimer(bar,2,1600,nullptr);
+    }
+   }
+  }
+  done(speechPreview?"true":"false");return;
+ }
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
-   if(!watch.remaining||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
+   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
     bad("Automatic explanation paused.");return;
    }
    watch.remaining--;watch.nextScan=GetTickCount64()+15000;
@@ -642,13 +678,13 @@ void bridge(const char* id,const char* raw,void*){
           ",\"y\":"+to_string((cursor.y-area.top)*1000/(area.bottom-area.top))+"}";
  done("{\"pointer\":"+pointer+",\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
- if(op=="ink"){
+ if(op=="ink"||op=="notes"){
  // Consume this view. A drawing can never leave an actionable input ticket.
  if(arg!=to_string(ticket)||!focus()||!Ink::stillValid()||protectedFocus()){
   bad("Choose an unlocked, visible window for drawing.");return;
  }
  armed=false;visionTicket=-1;releaseField();pixels.clear();ticket++;
- if(!Ink::start(a)){bad("Move the panel away or choose a visible spot in a larger window.");return;}
+ if(!(op=="notes"?Ink::startNotes(a):Ink::start(a))){bad("Move the panel away or choose a visible spot in a larger window.");return;}
  done("true");return;
  }
  if(op=="mark"||op=="act"){
@@ -659,9 +695,34 @@ void bridge(const char* id,const char* raw,void*){
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
  }
- if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
- bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
- if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
+ if(op=="act"&&kind=="switch"){
+  HWND destination=windowForSwitch(value);
+  if(!destination){bad("Use a unique open window title. Say list windows.");return;}
+  DWORD pid=processId(destination);
+  LASTINPUTINFO latest{sizeof latest};
+  if(!pid||!GetLastInputInfo(&latest)||latest.dwTime!=armedAt){
+   bad("User input detected. Switch cancelled.");return;
+  }
+  if(IsIconic(destination))ShowWindowAsync(destination,SW_RESTORE);
+  SetForegroundWindow(destination);
+  if(valid(destination)&&GetForegroundWindow()==destination){done("true");return;}
+  // A cold app may complete activation asynchronously. Only observe here.
+  // Keep the UI thread free for interruption. Never repeat the activation.
+  thread([seq=string(id),destination,pid,gen=int(epoch)](){
+   const auto deadline=GetTickCount64()+1500;
+   for(DWORD delay=1;gen==epoch&&GetTickCount64()<deadline;delay=min(32ul,delay*2)){
+    if(processId(destination)!=pid)break;
+    if(GetForegroundWindow()==destination&&valid(destination)){
+     reply(web,seq.c_str(),0,"true");return;
+    }
+    Sleep(delay);
+   }
+   reply(web,seq.c_str(),1,"\"Windows could not confirm the switch. Check the active app.\"");
+  }).detach();return;
+ }
+ if(op=="act"&&(kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
+ bool ok=kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
+ if(ok)done("true");else bad("Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
  if(value=="vs code"&&!a[10].empty()){
@@ -697,8 +758,13 @@ void bridge(const char* id,const char* raw,void*){
  }
  }
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
+ bool invoke=kind=="click"&&a[7]=="invoke";
+ Com<IUIAutomationInvokePattern> pattern;
  if(op=="mark"){
  releaseField();
+ if(invoke&&!buttonPattern(p,value,true,pattern)){
+  bad("Choose an enabled button that supports Windows Invoke.");return;
+ }
  if(at){
   if(kind=="point")pixels.clear();
   else pixels=sample(p);
@@ -721,10 +787,20 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
+ if(invoke&&(!buttonPattern(p,value,false,pattern)||!same()||!hit(p)||protectedFocus())){
+  forgetInvoke();bad("The reviewed button changed. Ask again.");return;
+ }
+ if(!invoke&&invokeTarget){forgetInvoke();bad("The requested operation changed.");return;}
  LASTINPUTINFO finalInput{sizeof finalInput};
  if(!GetLastInputInfo(&finalInput)||finalInput.dwTime!=armedAt||GetForegroundWindow()!=bound){
  bad("Input or focus changed. Nothing sent.");return;}
  bool ok=false;
+ if(invoke){
+  forgetInvoke();ticket++;
+  if(FAILED(pattern->Invoke())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
+  if(!reduced&&bound==GetForegroundWindow()&&same())mark(p,"","",0,true);
+  done("true");return;
+ }
  if(kind=="type")ok=sendText(wide(value));
  else if(kind=="key")ok=keyInput(value);
  else if(at&&kind!="point"&&SetCursorPos(p.x,p.y)&&hit(p)){
@@ -771,6 +847,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
+ if(speechPreview&&(current!=target||!compactNative||!listening))unmark();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
  POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}

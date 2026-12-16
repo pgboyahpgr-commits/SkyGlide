@@ -34,8 +34,8 @@ string windowList(){
  for(HWND w:windows()){if(list.size()>1)list+=",";list+=quote(title(w));}
  return list+"]";
 }
-bool activateWindow(string query){
- if(query.empty())return false;
+HWND windowForSwitch(string query){
+ if(query.empty())return nullptr;
  vector<HWND> candidates;int best=0;
  auto lower=[](wstring s){CharLowerBuffW(s.data(),s.size());return s;};
  auto q=lower(wide(query));
@@ -47,13 +47,7 @@ bool activateWindow(string query){
   if(rank>best){best=rank;candidates.clear();}
   if(rank&&rank==best)candidates.push_back(w);
  }
- if(candidates.size()!=1)return false;
- HWND w=candidates[0];if(IsIconic(w))ShowWindow(w,SW_RESTORE);
- // Activation across input queues is asynchronous. A successful request
- // may return before the destination thread has processed it.
- SetForegroundWindow(w);
- for(int i=0;i<35&&GetForegroundWindow()!=w;i++)Sleep(16);
- return GetForegroundWindow()==w;
+ return candidates.size()==1?candidates.front():nullptr;
 }
 bool shortcut(initializer_list<WORD> keys){
  vector<INPUT> inputs;

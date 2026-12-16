@@ -18,6 +18,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import android.widget.ImageButton
 import android.widget.Toast
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.lang.ref.WeakReference
 
 class Cue : AccessibilityService() {
@@ -154,6 +156,8 @@ class Cue : AccessibilityService() {
             "recent" -> return performGlobalAction(GLOBAL_ACTION_RECENTS)
             "notifications" -> return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         }
+        if (command.verb == "note") return showNotes(command.label.split(';'))
+        val headings = linkedSetOf<String>()
         val scrolling = command.verb == "down" || command.verb == "up"
         var budget = 450
         val matches = mutableListOf<Node>()
@@ -161,28 +165,44 @@ class Cue : AccessibilityService() {
             if (--budget < 0 || depth > 32) { budget = -1; return }
             if (node.isPassword || node.packageName?.toString() != app) return
             if (node.isVisibleToUser && node.isEnabled) {
-                if (if (scrolling) node.isScrollable else
+                if (command.verb == "headings") {
+                    if (android.os.Build.VERSION.SDK_INT >= 28 && node.isHeading && !node.isEditable) {
+                        val text = node.text?.toString()?.trim().orEmpty()
+                        if (text.isNotEmpty() && text.length <= 120 && draftFrame(text) != null) headings.add(text)
+                    }
+                } else if (if (scrolling) node.isScrollable else
                     listOf(node.text, node.contentDescription).any { it?.toString()?.equals(command.label, true) == true }
                 ) matches.add(node)
             }
             for (i in 0 until node.childCount) {
+                if (headings.size == 3) return
                 if (budget <= 0 || matches.size > 1 || i > 450) { budget = -1; return }
                 val child = node.getChild(i) ?: continue
                 visit(child, depth + 1)
             }
         }
         visit(root, 0)
+        if (command.verb == "headings") {
+            return budget > 0 && showNotes(headings.toList(), true)
+        }
         var target = matches.singleOrNull() ?: return false
         if (budget <= 0 || locked() || !target.refresh() || target.isPassword) return false
-        if (command.verb == "find") {
+        if (target.packageName?.toString() != app || target.windowId != windowId ||
+            !target.isVisibleToUser || !target.isEnabled) return false
+        if (!scrolling && listOf(target.text, target.contentDescription).none {
+            it?.toString()?.equals(command.label, true) == true
+        }) return false
+        if (command.verb in setOf("find","circle","underline")) {
             val bounds = Rect().also(target::getBoundsInScreen)
             if (bounds.isEmpty) return false
-            showHighlight(bounds)
-            return true
+            return showHighlight(bounds, command.verb)
         }
         if (!scrolling) {
             var parents = 3
-            while (!target.isClickable && parents-- > 0) target = target.parent ?: return false
+            while (!target.isClickable && parents-- > 0) {
+                target = target.parent ?: return false
+                if (target.isPassword || target.windowId != windowId || target.packageName?.toString() != app) return false
+            }
             if (!target.isClickable) return false
         }
         if (!target.isEnabled || target.isPassword || !target.isVisibleToUser ||
@@ -196,30 +216,101 @@ class Cue : AccessibilityService() {
         })
     }
 
-    private fun showHighlight(bounds: Rect) {
+    private fun showNotes(lines: List<String>, headings: Boolean = false): Boolean {
+        if (lines.isEmpty() || locked()) return false
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + .5f).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        lines.forEachIndexed { index, line ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(0xfff9fcff.toInt())
+                    setStroke(dp(1), 0xffbad2ed.toInt())
+                }
+            }
+            card.addView(TextView(this).apply {
+                setTextColor(0xff205fb0.toInt())
+                textSize = 11f
+                text = getString(if (headings) R.string.heading_tag else R.string.note_tag, index + 1, lines.size)
+            })
+            card.addView(TextView(this).apply {
+                setTextColor(0xff122236.toInt())
+                textSize = 17f
+                maxLines = 5
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                text = line
+            })
+            container.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        val width = minOf(dp(318), resources.displayMetrics.widthPixels - dp(32))
+        if (width <= 0) return false
+        val params = layout(width, -2).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(14)
+            y = dp(24)
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_SECURE
+        }
+        return display(container, params, 20_000)
+    }
+
+    private fun display(view: View, params: WindowManager.LayoutParams, duration: Long): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.windowId != windowId || root.packageName?.toString() != app ||
+            locked() || root.findFocus(Node.FOCUS_INPUT)?.isPassword == true) return false
+        clearHighlight()
+        try {
+            manager.addView(view, params)
+        } catch (_: WindowManager.BadTokenException) {
+            return false
+        }
+        highlight = view
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            view.alpha = 0f
+            view.translationY = -8 * resources.displayMetrics.density
+            view.animate().alpha(1f).translationY(0f).setDuration(175).start()
+        }
+        handler.postDelayed({ if (highlight === view) clearHighlight() }, duration)
+        return true
+    }
+
+    private fun showHighlight(bounds: Rect, style: String): Boolean {
+        if (style == "underline") bounds.top = bounds.bottom - minOf(bounds.height(), 7)
         val ring = View(this).apply {
             background = GradientDrawable().apply {
-                setStroke(6, 0xff59ecc7.toInt())
+                if (style == "circle") shape = GradientDrawable.OVAL
+                setStroke(6, 0xff257bff.toInt())
                 cornerRadius = 22f
-                setColor(0x2459ecc7)
+                setColor(if (style == "underline") 0xff257bff.toInt() else 0x2459ecc7)
             }
         }
-        highlight = ring
-        manager.addView(ring, layout(bounds.width(), bounds.height()).apply {
+        return display(ring, layout(bounds.width(), bounds.height()).apply {
             // Accessibility screen bounds use physical coordinates in every locale.
             gravity = Gravity.TOP or Gravity.getAbsoluteGravity(Gravity.START, View.LAYOUT_DIRECTION_LTR)
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             x = bounds.left
             y = bounds.top
-        })
-        handler.postDelayed({ clearHighlight() }, 2800)
+        }, 4000)
     }
     private fun clearHighlight() {
-        highlight?.let { manager.removeView(it) }
+        highlight?.let {
+            it.animate().cancel()
+            if (it.isAttachedToWindow) manager.removeView(it)
+        }
         highlight = null
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (highlight != null && event?.windowId != windowId) clearHighlight()
+        if (highlight != null) {
+            val root = rootInActiveWindow
+            if (root == null || root.windowId != windowId || root.packageName?.toString() != app ||
+                event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+                root.findFocus(Node.FOCUS_INPUT)?.isPassword == true) clearHighlight()
+        }
         if (locked()) cancel()
     }
     private fun cancel() {

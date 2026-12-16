@@ -1,7 +1,7 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
 namespace Speech {
 string request(bool decode,string body,int generation){
- Handle session{WinHttpOpen(L"SkyGlide/0.7",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.8",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return {};
  WinHttpSetTimeouts(session.h,1500,1500,4000,20000);
  Handle conn{WinHttpConnect(session.h,L"127.0.0.1",decode?8080:5000,0)};
@@ -44,6 +44,18 @@ string multipart(const string& pcm,const string& language){
  return part+"language\"\r\n\r\n"+language+"\r\n"+part+"response_format\"\r\n\r\njson\r\n"+
    part+"file\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n"+wav+"\r\n--SkyGlideAudioBoundary--\r\n";
 }
+// Track the idle noise floor only between utterances. A lower release
+// threshold keeps quieter syllables in the same utterance.
+struct VoiceGate {
+ float floor=105.f;
+ int onset() const {return clamp(int(floor*3.2f),135,1000);}
+ bool start(int volume){
+  if(volume>onset())return true;
+  floor+=.035f*(min(volume,400)-floor);
+  return false;
+ }
+ bool voiced(int volume) const {return volume>onset()*2/3;}
+};
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
 void listen(int id,string language){
@@ -67,6 +79,7 @@ void listen(int id,string language){
  bool running=prepared==count&&!waveInStart(input);
  if(running)post("micReady","",id);
  auto decoding=make_shared<atomic<bool>>(false);
+ VoiceGate gate;
  string pre,clip;int silence=0,voiced=0,index=0;
  while(running&&id==micEpoch){
   WaitForSingleObject(signal,40);
@@ -75,15 +88,16 @@ void listen(int id,string language){
   int volume=0;
   for(DWORD j=0;j<b.dwBytesRecorded/2;j++)volume+=abs(int(raw[index][j]));
   volume/=160;
-  if(index%4==0||(clip.empty()&&volume>340))post("level",to_string(min(100,volume/15)),id);
+  if(index%2==0||(clip.empty()&&volume>gate.onset()))post("level",to_string(min(100,volume/15)),id);
   if(!*decoding){
+   bool onset=clip.empty()&&gate.start(volume);
    if(clip.empty()){
-    if(volume>340){clip.swap(pre);post("soundStart","",id);}
+    if(onset){clip.swap(pre);post("soundStart","",id);}
     else{pre.append(b.lpData,b.dwBytesRecorded);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
    }
-   if(!clip.empty()||volume>340){
+   if(!clip.empty()||onset){
     clip.append(b.lpData,b.dwBytesRecorded);
-    if(volume>230){silence=0;voiced++;}else ++silence;
+    if(gate.voiced(volume)){silence=0;voiced++;}else ++silence;
     if(silence>=27||clip.size()>=480000){
      if(voiced>=14){
       *decoding=true;

@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommandTest {
+    @Test fun temporaryNotesAndMarksDoNotDispatchInput() {
+        assertEquals(Command("note","Tap Send;Review later."),parseCommand("Note Tap Send; Review later."))
+        assertEquals(Command("note","कल"),parseCommand("नोट लिखो कल"))
+        assertEquals(Command("note","రేపు"),parseCommand("నోట్ రాయి రేపు"))
+        assertEquals(Command("headings"),parseCommand("Show headings"))
+        assertEquals(Command("underline","Save"),parseCommand("Underline Save"))
+        assertEquals(Command("circle","Save"),parseCommand("Circle Save"))
+        assertEquals(Command("up"),parseCommand("Paiki scroll cheyi"))
+        for(text in listOf("Note a;;b","Note a;b;c;d","Note a\u2028b","Note ;")) assertNull(parseCommand(text))
+    }
+
     @Test fun placementReviewIsNotACommandChannel() {
         val token = "ab".repeat(16)
         assertEquals(Placement(token, "snap left"), placement("$token|snap left"))
