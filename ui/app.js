@@ -23,6 +23,98 @@ let sharing=null,buttonMap=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
+let candidate=null,watching=false,watchVersion=0,saved={},recent=[],mask='',speed=220
+const timings=new Map()
+let speechStart=0,commandStart=0,firstPartial=false
+function record(metric,start){
+ if(!start)return
+ const values=timings.get(metric)||[]
+ values.push(Math.max(0,Math.round(performance.now()-start)))
+ timings.set(metric,values.slice(-64))
+}
+function watchOff(native=true){
+ watchVersion++
+ if(native&&watching)call('watch','off')
+ watching=false;$('watchStrip').hidden=true
+ $('watchStart').textContent='Watch window'
+}
+$('watchStop').onclick=()=>{watchOff();draw()}
+$('watchStart').onclick=async()=>{
+ if(watching){watchOff();draw();return}
+ if(!candidate)return
+ const version=++watchVersion
+ watching=true;$('watchStrip').hidden=false;$('changes').textContent='Watching · Local only'
+ $('watchStart').textContent='Stop watching';draw()
+ try{
+ await call('watch','on',candidate.title,candidate.id)
+ if(version===watchVersion)view('main')
+ }catch(e){
+ if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);draw()}
+ }
+}
+function observation(data){
+ if(!watching)return
+ const [count,bits,error]=data.split('|').map(Number)
+ const cells=['top left','top','top right','left','center','right','bottom left','bottom','bottom right']
+ const zones=cells.filter((_,i)=>bits&(1<<i))
+ $('changes').textContent='Watching · '+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
+ draw()
+}
+function validatePersonal(v){
+ const {wake='',name='',steps=[],mask='',theme='dark',speed=220}=v
+ if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
+    typeof wake!=='string'||typeof name!=='string'||!Array.isArray(steps)||
+    (wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake))||
+    (!!name!==!!steps.length)||(name&&!/^[\p{L}\p{M}0-9 ]{2,36}$/u.test(name))||
+    Object.hasOwn(Engine.recipes,'start '+name))throw Error('Check the wake phrase, routine name and steps.')
+ return {wake,name,steps:name?Engine.routine(steps):[],mask,theme,speed}
+}
+function applyPersonal(value){
+ saved=validatePersonal(value)
+ wakePhrase=saved.wake;mask=saved.mask;speed=saved.speed
+ $('shell').classList.toggle('light',saved.theme==='light')
+}
+function fillPersonal(){
+ $('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
+ $('speed').value=String(speed);$('shortcut').value=saved.name||'';$('steps').value=(saved.steps||[]).join('\n')
+}
+$('sessionBtn').onclick=async()=>{
+ stop(true);if(listening)setMic(false)
+ view('session');fillPersonal()
+ $('sessionNote').textContent='Save only what you want to keep on this PC.'
+ $('timings').replaceChildren()
+ for(const [name,values] of timings){
+ const sorted=values.slice().sort((a,b)=>a-b)
+ const metric=document.createElement('div')
+ metric.textContent=name+' · median '+sorted[Math.floor((values.length-1)/2)]+' ms · '+values.length+' samples'
+ $('timings').append(metric)
+ }
+ if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
+ candidate=null;$('watchStart').disabled=true
+ try{
+ const c=await call('candidate')
+ if(!c?.id||!c.title)throw Error()
+ candidate=c;$('watchApp').textContent=c.title;$('watchApp').title=c.title
+ $('watchStart').disabled=false
+ }catch{$('watchApp').textContent='Select an application first.'}
+}
+$('sessionBack').onclick=()=>view('main')
+$('useRecent').onclick=()=>{$('steps').value=recent.join('\n')}
+async function savePersonal(forget){
+ try{
+ const value=validatePersonal(forget?{}:{
+ wake:$('customWake').value.trim(),name:Engine.norm($('shortcut').value),
+ steps:$('steps').value.split('\n').map(s=>s.trim()).filter(Boolean),
+ mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ if(!await call('savePersonal',forget?'':JSON.stringify(value)))throw Error('Windows could not save these choices.')
+ applyPersonal(value);fillPersonal()
+ if(forget)recent=[]
+ $('sessionNote').textContent=forget?'Saved choices removed.':'Saved on this PC.'+(value.name?' Say “Start '+value.name+'”.':'')
+ }catch(e){$('sessionNote').textContent=e.message||String(e)}
+}
+$('savePersonal').onclick=()=>savePersonal(false)
+$('forgetPersonal').onclick=()=>savePersonal(true)
+
 function layout(){
  if(layoutFrame)return
  layoutFrame=requestAnimationFrame(()=>{
@@ -56,7 +148,7 @@ function draw(){
  $('app').textContent=current||'Active window'
  $('app').title=current
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
- $('miniStatus').textContent+=progress
+ $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
  const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0]
  const key=JSON.stringify(payload)
@@ -88,13 +180,14 @@ function say(note){
  }else call('say',note)
 }
 function show(state,msg,hint=''){
+ $('shell').classList.toggle('finished',['Input sent','Reply','Guide'].includes(state))
  partial='';$('state').textContent=state;$('message').textContent=msg
  $('message').classList.toggle('long',msg.length>54)
  $('hint').textContent=hint;draw()
  if(!(compact&&dockEnabled)&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
- for(const name of ['main','settings','archive','commands'])$(name).hidden=name!==id
+ for(const name of ['main','settings','archive','commands','session'])$(name).hidden=name!==id
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
@@ -123,8 +216,8 @@ $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
 function stop(silent=false){
  releasePreview(false)
- clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
- if(!silent){buttonMap=null;lastPoint=null;partial=''}
+ clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
+ if(!silent){watchOff(false);buttonMap=null;lastPoint=null;partial=''}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -178,7 +271,9 @@ async function next(task,steps,g){
  }else if(d&&!d.label&&(['answer','open','search','switch','media'].includes(d.kind)||(d.kind==='window'&&['show desktop','restore windows','task view'].includes(d.value))))a=Engine.check(d)
  else{
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
- frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic')
+ const captureStart=performance.now()
+ frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic',mask)
+ if(viaModel&&g===gen)record('Snapshot with privacy scan',captureStart)
  if(g!==gen)return
  current=frame.title
  if(d?.label){
@@ -187,7 +282,7 @@ async function next(task,steps,g){
  a=Engine.locate(d,frame.labels)
  }else{
  const localFrame=frame
- frame=await call('look','image')
+ frame=await call('look','image',mask)
  if(g!==gen)return
  if(frame.windowId!==localFrame.windowId||frame.title!==localFrame.title)throw Error('Window changed. Ask again.')
  viaModel=true
@@ -289,6 +384,10 @@ async function approve(){
  await call('act',...p.args)
  if(gen!==p.g)return
  if(!p.viaModel){
+ if(!workflow&&!p.steps.length){
+ try{Engine.routine([p.task]);recent=[...recent,p.task].slice(-8)}catch{}
+ }
+ if(p.automatic)record('Transcript to input',commandStart)
  if(p.a.kind==='search')searchContext={query:p.a.value,time:Date.now(),chrome:p.args[5]==='chrome'}
  stepsDone++
  if(queue.length){
@@ -313,7 +412,8 @@ async function submit(text,spoken=false){
  stop(true);voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
- const recipe=Object.hasOwn(Engine.recipes,Engine.norm(text))?Engine.recipes[Engine.norm(text)]:null
+ commandStart=performance.now()
+ const recipe=saved.name&&Engine.norm(text)==='start '+saved.name?saved.steps:Object.hasOwn(Engine.recipes,Engine.norm(text))?Engine.recipes[Engine.norm(text)]:null
  if(recipe){
  if(mode==='guide')return finish('Routine',recipe.join(' → '))
  workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
@@ -325,7 +425,13 @@ async function submit(text,spoken=false){
 }
 window.signal=(name,data)=>{
  switch(name){
+ case 'observation':observation(data);break
+ case 'watchEnd':watchOff(false);draw();break
+ case 'soundStart':speechStart=performance.now();firstPartial=false;break
  case 'locked':
+ watchOff(false);recent=[];timings.clear();candidate=null;speechStart=commandStart=0
+ $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
+ 
  stop(true);listening=hands=false;call('mic','off')
  searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
@@ -343,6 +449,7 @@ window.signal=(name,data)=>{
  break}
  case 'partial':{
  if(!listening)break
+ if(!firstPartial){record('Speech onset to partial',speechStart);firstPartial=true}
  const part=Engine.speech(data,wakePhrase,config.wake)
  // A hypothesis may revoke authority. Only a final transcript can grant it.
  if(part.interrupt&&!interrupted&&Engine.norm(data)!=='stop listening'){
@@ -353,7 +460,7 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':targetVersion++;wakeLaunch?.();if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'target':watchOff();candidate=null;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
  case 'quiet':quietUntil=Date.now()+350;break
@@ -370,6 +477,7 @@ window.signal=(name,data)=>{
  if(turn.interrupt||revoked){
  stop()
  if(!turn.interrupt||!q||q.startsWith('glide '))return
+ return submit(turn.body,false)
  }else{
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
  if(Date.now()<quietUntil||sharing||drive||waitingForLaunch)return
@@ -435,7 +543,7 @@ for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.text
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return
  dockEnabled=true
- if(!startup){stop(true);if(listening)setMic(false)}
+ if(!startup){watchOff();stop(true);if(listening)setMic(false)}
  if(config.provider!==c.provider){history=[];$('heard').textContent=''}
  config.provider=c.provider;config.model=c.model;config.key=c.hasKey?'@windows':''
  ;['wake','challenge','speak','neural'].forEach((k,i)=>config[k]=c.flags[i]==='1')
@@ -452,6 +560,7 @@ function settings(){
 }
 $('provider').onchange=settings
 $('prefs').onclick=async()=>{
+ watchOff()
  if(dockEnabled){
  stop(true);if(listening)setMic(false)
  compact=true;view('main')
@@ -483,9 +592,12 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{searchContext=null;history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
+call('personal').then(data=>{
+ if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
+ }).catch(()=>show('Paused','Saved choices could not be read.'))
 call('init').then(title=>{current=title;draw();call('config').then(c=>applyConfig(c,true))})
 draw()
 })()

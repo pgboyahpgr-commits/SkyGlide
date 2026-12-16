@@ -111,7 +111,7 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
@@ -124,6 +124,7 @@ void mic(int id){
  if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
@@ -160,7 +161,7 @@ bool protectedFocus(){
  if(FAILED(ua->GetFocusedElement(&el.p))||!el.p)return true;
  return FAILED(el->get_CurrentIsPassword(&pw))||pw;
 }
-string capture(RECT r){
+string capture(RECT r,const vector<RECT>& masks){
  using namespace Gdiplus;
  int w=r.right-r.left,h=r.bottom-r.top;
  double scale=min(1.,1440./max(w,h));int x=max(1,int(w*scale)),y=max(1,int(h*scale));
@@ -168,7 +169,16 @@ string capture(RECT r){
  {Graphics g(&bmp);HDC dest=g.GetHDC(),src=GetDC(0);
  SetStretchBltMode(dest,HALFTONE);SetBrushOrgEx(dest,0,0,nullptr);
  bool ok=StretchBlt(dest,0,0,x,y,src,r.left,r.top,w,h,SRCCOPY);
- ReleaseDC(0,src);g.ReleaseHDC(dest);if(!ok)return "";}
+ ReleaseDC(0,src);g.ReleaseHDC(dest);if(!ok)return "";
+ SolidBrush privacy(Color(21,29,41));
+ for(auto m:masks){
+ RECT clipped{};
+ if(!IntersectRect(&clipped,&m,&r))continue;
+ int left=int((clipped.left-r.left)*scale),top=int((clipped.top-r.top)*scale);
+ if(g.FillRectangle(&privacy,left-3,top-3,int((clipped.right-clipped.left)*scale)+7,
+     int((clipped.bottom-clipped.top)*scale)+7)!=Ok)return "";
+ }
+ }
  Com<IStream> stream;CLSID jpg={0x557cf401,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
  if(FAILED(CreateStreamOnHGlobal(0,TRUE,&stream.p))||bmp.Save(stream.p,&jpg,0)!=Ok)return "";
  HGLOBAL mem;STATSTG st{};stream->Stat(&st,STATFLAG_NONAME);
@@ -221,6 +231,7 @@ POINT xy(int x,int y){
 }
 bool reduced=false;
 #include "desktop.h"
+#include "observation.h"
 void mark(POINT p){
  ping=GetTickCount();markPoint=p;
  SetWindowPos(marker,HWND_TOPMOST,p.x-44,p.y-44,88,88,SWP_NOACTIVATE|SWP_SHOWWINDOW);
@@ -368,6 +379,8 @@ void bridge(const char* id,const char* raw,void*){
  bad("Windows is locked.");return;
  }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="personal"){done(quote(personal()));return;}
+ if(op=="savePersonal"){done(savePersonal(arg)?"true":"false");return;}
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
@@ -403,6 +416,22 @@ void bridge(const char* id,const char* raw,void*){
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
  }
+ if(op=="watch"){
+ endWatch();
+ if(arg=="off"){done("true");return;}
+ if(!focus()||!appWindow(target)||title(target)!=a[3]||a[4]!=to_string((uintptr_t)target)||
+    protectedFocus()||title(target).find("SkyGlide settings")!=string::npos){
+ bad("Target changed or protected. Select a window again.");return;}
+ auto path=executable(target);
+ if(path.empty()){bad("Cannot identify this application.");return;}
+ watch={target,processId(target),path,GetTickCount64()+300000,watch.version};
+ if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
+ done("true");observe();return;
+ }
+ if(op=="candidate"){
+ if(!valid(target)){bad("Select another application first.");return;}
+ done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
+ }
  if(op=="launched"){
  done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
  }
@@ -421,7 +450,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
- if(op=="stop"){armed=false;halt();}
+ if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;
@@ -435,7 +464,15 @@ void bridge(const char* id,const char* raw,void*){
  // Hide both the owned Win32 pill and the composer for our own snapshots.
  bool visible=IsWindowVisible(dock);
  if(visible)ShowWindow(dock,SW_HIDE);
- ShowWindow(bar,SW_HIDE);DwmFlush();image=capture(area);ShowWindow(bar,SW_SHOWNOACTIVATE);
+ ShowWindow(bar,SW_HIDE);DwmFlush();
+ vector<RECT> masks;
+ if(masksFor(bound,area,masks)&&same()&&GetForegroundWindow()==bound&&!protectedFocus()){
+  if(a[3]=="top")masks.push_back({area.left,area.top,area.right,area.top+(area.bottom-area.top)/4});
+  if(a[3]=="left")masks.push_back({area.left,area.top,area.left+(area.right-area.left)/3,area.bottom});
+  if(a[3]=="right")masks.push_back({area.right-(area.right-area.left)/3,area.top,area.right,area.bottom});
+  image=capture(area,masks);
+ }
+ ShowWindow(bar,SW_SHOWNOACTIVATE);
  if(visible)placeDock();
  if(image.empty()){bad("Could not capture this window.");return;}
  }
@@ -498,7 +535,7 @@ void bridge(const char* id,const char* raw,void*){
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
- locked=true;layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
+ locked=true;endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
  ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
  }
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){
@@ -510,6 +547,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
  if(msg==WM_TIMER&&w==6){if(reveal.start)revealFrame();return 0;}
  if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
@@ -520,6 +558,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
+ if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",title(target));}
  POINT p;GetCursorPos(&p);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){

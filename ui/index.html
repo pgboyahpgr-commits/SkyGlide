@@ -101,12 +101,28 @@ body{background:#0e1117}
 .sharing #status{color:#ffd397}.sharing #handsBox,.sharing #composer,.sharing #collapse{display:none}
 #hint{max-height:78px;overflow:auto}
 #shell{max-height:676px;overflow-y:auto;scrollbar-width:thin}
+#session{padding:12px 5px;max-height:555px;overflow:auto;scrollbar-width:thin}
+#session label,#session h3{margin:16px 0 0}
+#session h3{font-size:15px}
+#session textarea{font:14px/1.5 "Segoe UI",sans-serif;color:inherit;resize:vertical}
+#watchApp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#watchStrip{background:#16453e;color:#b8fae6;border-radius:12px;font-size:12px;padding:4px 8px;margin-top:8px}
+#watchStrip button{padding:6px}
+#sessionBtn{color:var(--mint);font-size:12px;padding:4px 6px}
+#shell.light{background:#f4f8ff;color:#162536;border-color:#a2b4cd}
+.light :is(#message,#brand,#heard,#hint,.small,.chip,#app,#connection,#status,#sessionBtn,#handsBox span,.icon,#catalog h3,#catalog button,#mode button,#commands p,#settings label){color:#27446a!important}
+.light :is(#composer,#mode,.field,select,#filter,#examples button,.chip){color:#162536;background:#fff;border-color:#b5c6d9}
+.light :is(#mode .on,#hands,#send){background:#d3e5fc;color:#0a3673}
+.light #examples button:hover{background:#e3ebfb}
+#shell.running #status:before{animation:halo 1.1s ease-in-out infinite}
+#shell.finished #status:before{background:none;box-shadow:none;width:10px;height:5px;border-radius:0;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg);animation:appear .2s}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
 <header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>SkyGlide</div>
 <button class="icon" id="commandsBtn" aria-label="Voice commands" title="Voice commands">?</button><button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit SkyGlide"></button></header>
+<div class="row" id="watchStrip" hidden><span class="fill" id="changes" aria-live="polite"></span><button id="watchStop">Stop watching</button></div>
 <div id="main">
 <div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
 <div id="heard"></div><div id="message">What can I do for you?</div>
@@ -115,8 +131,24 @@ body{background:#0e1117}
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
-<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
+<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><button id="sessionBtn" title="Watch, routines and timings">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
 <div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
+</div>
+<div id="session" hidden>
+<div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
+<p class="small">Watch visible control changes for five minutes. Local only. Switching apps ends this session.</p>
+<div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
+<label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
+<label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
+<div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
+<h3>My routine</h3>
+<p class="small">Say “Start” and your shortcut. Review each step as it runs. Use up to eight navigation commands, one per line.</p>
+<input class="field" id="shortcut" maxlength="36" placeholder="Daily setup" aria-label="Routine name">
+<textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Routine steps"></textarea>
+<button id="useRecent" class="chip">Use recent navigation</button>
+<p id="sessionNote" role="status" class="small">Only saved choices persist, encrypted for this Windows account.</p>
+<div class="row"><button id="forgetPersonal" class="chip">Forget choices</button><button class="primary fill" id="savePersonal">Save locally</button></div>
+<h3>Session timings</h3><div id="timings" class="small"></div>
 </div>
 <div id="settings" hidden><h2>Preferences</h2>
 <label>Screen understanding<select id="provider"><option value="basic">Windows controls · offline</option><option value="local">Ollama · local vision</option><option value="cloud">OpenAI · cloud vision</option></select></label>
