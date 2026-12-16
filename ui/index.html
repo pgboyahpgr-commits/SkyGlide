@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>GlideCue</title><style>
+<title>SkyGlide</title><style>
 *{box-sizing:border-box}body{margin:0;background:#11141a;color:#f5f7fa;font:14px/1.4 'Segoe UI Variable','Segoe UI',Arial,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit;border:0;background:none}button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;font-weight:550;padding:8px 12px;transition:background .15s,transform .15s}button:hover{background:#ffffff14}button:active{transform:scale(.96)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #87b5ff;outline-offset:1px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -84,20 +84,35 @@ body{background:#0e1117}
 #shell.reviewing #stage{padding-left:12px;border-left:2px solid #9fe2cb;margin-bottom:8px}
 #review button{transition:transform .14s cubic-bezier(.2,0,0,1)}
 #review button:active{transform:scale(.97)}
+#connection{font-size:11px;color:#9ee8da;border-right:1px solid #394556;padding-right:7px}#connection.cloud{color:#f3cc96}#app{max-width:92px}
+#commandsBtn{border:1px solid #ffffff28;border-radius:50%;height:23px;width:23px;margin-right:4px}
+#filter{display:block;width:100%;padding:11px 14px;background:#242e3b;border-radius:14px}
+#catalog{height:310px;overflow:auto;scrollbar-width:thin;padding-right:6px}
+#commands p{font-size:12px;color:#acbbcd}
+#catalog h3{color:#90e7d3;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;margin:14px 0 5px}
+#catalog button{justify-content:space-between;width:100%;font-size:14px;padding:9px 8px}
+#catalog button:after{content:"↗";color:#8597ac}
+#share{padding:0 4px 10px}#share button{flex:1;border-radius:20px}
+#snapshot{display:block;width:100%;height:188px;object-fit:contain;background:#080c13;border-radius:14px;margin-bottom:13px}
+#shareOnce:disabled{opacity:.45}
+.sharing #status{color:#ffd397}.sharing #handsBox,.sharing #composer,.sharing #collapse{display:none}
+#hint{max-height:78px;overflow:auto}
+#shell{max-height:676px;overflow-y:auto;scrollbar-width:thin}
 </style></head>
 <body><div id="shell">
-<div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">GlideCue</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
+<div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
-<header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>GlideCue</div>
-<button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit GlideCue"></button></header>
+<header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>SkyGlide</div>
+<button class="icon" id="commandsBtn" aria-label="Voice commands" title="Voice commands">?</button><button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit SkyGlide"></button></header>
 <div id="main">
 <div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
 <div id="heard"></div><div id="message">What can I do for you?</div>
 <div id="hint">Try “Open Pictures, then snap left” in hands-free mode.</div></div>
+<div id="share" hidden><img id="snapshot" alt="Exact image for OpenAI"><div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
-<form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask GlideCue…" aria-label="Request"><button id="send" title="Run"></button></form>
-<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="app">Active window</span></div></footer>
+<form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
+<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
 <div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
 </div>
 <div id="settings" hidden><h2>Preferences</h2>
@@ -110,5 +125,8 @@ body{background:#0e1117}
 <label id="voiceLabel" hidden><input type="checkbox" id="neural"> Use Marin · AI voice via OpenAI<br><small>Reply text also goes to OpenAI for paid audio. Falls back to Windows speech.</small></label>
 <p class="small">Ctrl + Shift + Space opens the bar. Ctrl + Shift + D toggles listening. Press Esc twice to stop. Drag the logo to reposition.</p>
 <div class="row"><button class="primary fill" id="save">Done</button></div></div>
+<div id="commands" hidden><div class="row"><h2 class="fill">Voice commands</h2><button id="closeCommands" class="chip">Back</button></div>
+<input id="filter" maxlength="64" placeholder="Search commands" aria-label="Search commands">
+<p>Say a phrase or select one to put it in the composer.</p><div id="catalog"></div></div>
 <div id="archive" hidden><div class="row"><h2 class="fill">This session</h2><button id="clear" class="chip">Clear</button></div><div id="log"></div><button id="back" class="primary">Back</button></div>
 </div></div><script>/*ENGINE*/</script><script>/*APP*/</script></body></html>

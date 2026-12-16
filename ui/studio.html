@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GlideCue settings</title>
+<title>SkyGlide settings</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#191f28;font:15px/1.5 "Segoe UI Variable","Segoe UI",Arial,sans-serif}button,input,select{font:inherit;color:inherit}button{cursor:pointer;font-weight:600;border:1px solid #dce0e5;background:white;border-radius:12px;padding:11px 18px;transition:background .16s,transform .16s}button:active{transform:scale(.975)}button:disabled{opacity:.54;cursor:default}button:hover{background:#f4f6f8}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #389879}header{border-bottom:1px solid #e3e6e9;background:#fff}header>div,main{width:min(1092px,92%);margin:auto}header>div,.logo,.row,nav,.action{display:flex;align-items:center;gap:12px}header>div{height:76px;justify-content:space-between}.logo{font-weight:650;letter-spacing:-.8px;font-size:23px;gap:9px}.logo svg{width:32px}.logo span{border-left:1px solid #ddd;font-size:15px;letter-spacing:0;padding-left:17px;margin-left:9px;color:#64707c;font-weight:500}
 #link{font-size:13px;font-weight:600;color:#4e5c69}#link:before,.dot{content:"";display:inline-block;background:#b1bbc1;width:8px;height:8px;border-radius:100%;margin-right:9px}#link.live:before{background:#139e78;box-shadow:0 0 0 4px #def7ef}main{display:grid;grid-template-columns:minmax(420px,1.72fr) minmax(300px,1fr);gap:32px;padding:42px 0 60px;align-items:start}
@@ -12,8 +12,8 @@ aside{margin-top:6px}.card{border-radius:21px;overflow:hidden;border:1px solid #
 nav{flex-wrap:wrap;row-gap:0}.check{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #edf0f3}.check b{font-size:13px;color:#04725d;white-space:nowrap}.check b.missing{color:#945110}#checks{margin-bottom:16px}
 @media(max-width:520px){nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav button{padding:9px 0}}
 </style></head><body>
-<header><div><div class="logo"><svg viewBox="0 0 32 32"><path fill="#80aafa" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#366cd1" d="M2 15 30 3 14 18Z"/><path fill="#0c459f" d="m14 18 4 12-8-7Z"/></svg>GlideCue<span>Settings</span></div><span id="link">Connecting…</span></div></header>
-<main><section><h1>Desktop settings</h1><p>Choose how GlideCue sees your screen and responds to you.</p>
+<header><div><div class="logo"><svg viewBox="0 0 32 32"><path fill="#80aafa" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#366cd1" d="M2 15 30 3 14 18Z"/><path fill="#0c459f" d="m14 18 4 12-8-7Z"/></svg>SkyGlide<span>Settings</span></div><span id="link">Connecting…</span></div></header>
+<main><section><h1>Desktop settings</h1><p>Choose how SkyGlide sees your screen and responds to you.</p>
 <nav><button aria-selected="true">Connections</button><button>Voice &amp; control</button><button>Appearance</button><button>PC check</button></nav>
 <div class="box pane"><h2>Screen understanding</h2>
 <label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Run built-in commands locally. No API key required.</small></span><input name="provider" type="radio" value="basic" checked></label>
@@ -84,7 +84,7 @@ function choose(){
  $('key').value='';$('key').placeholder=saved?.hasKey?'Leave blank to keep current key':'Paste your API key'
  $('forget').hidden=!saved?.hasKey
  if(!cloud)$('remember').checked=$('neural').checked=false
- $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the active window image, open window titles, labels and recent requests during vision tasks. Testing checks model access only.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
+ $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the current image, request and steps in this task. OpenAI images require a separate preview and click. Testing only checks model access.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
  report('');motion()
 }
 for(const n of all('input[name=provider]'))n.onchange=choose
@@ -108,11 +108,12 @@ async function request(op){
  if(op==='save')report('Saved. Close this tab and return to the desktop bar.')
  }catch{
  $('link').textContent='Disconnected';$('link').classList.remove('live')
- report('Reopen Settings from the GlideCue desktop bar.',true)
+ report('Reopen Settings from the SkyGlide desktop bar.',true)
  }finally{pending=false;for(const n of all('input, #test, #save, #forget'))n.disabled=false}
 }
 $('forget').onclick=()=>{document.querySelector('input[value=basic]').checked=true;choose();request('save')}
 $('test').onclick=()=>request('test');$('save').onclick=()=>request('save')
+addEventListener('pagehide',()=>{$('key').value=''})
 if(auth)request('read')
-else{choose();$('link').textContent='Preview only';$('test').disabled=$('save').disabled=true;report('Open this page from the GlideCue desktop bar to connect.')}
+else{choose();$('link').textContent='Preview only';$('test').disabled=$('save').disabled=true;report('Open this page from the SkyGlide desktop bar to connect.')}
 </script></body></html>

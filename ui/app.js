@@ -18,7 +18,7 @@ icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
-let buttonMap=null
+let sharing=null,buttonMap=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 function layout(){requestAnimationFrame(()=>call('size',Math.ceil($('shell').getBoundingClientRect().height)))}
@@ -28,6 +28,10 @@ function draw(){
  for(const id of ['mic','miniMic']){icon(id,'mic');$(id).classList.toggle('live',listening)}
  $('audio').classList.toggle('on',config.speak);icon('audio',config.speak?'audio':'mute')
  $('review').hidden=!pending
+ $('share').hidden=!sharing
+ $('shell').classList.toggle('sharing',!!sharing)
+ $('connection').textContent=({basic:'Windows',local:'Ollama',cloud:'OpenAI'})[config.provider]
+ $('connection').classList.toggle('cloud',config.provider==='cloud')
  icon('send',busy&&!$('text').value?'stop':'send')
  $('send').title=busy&&!$('text').value?'Stop':'Send'
  $('miniText').textContent=partial||$('message').textContent
@@ -60,7 +64,7 @@ function draw(){
  layout()
 }
 function say(note){
- if(!config.speak||!note)return
+ if(!config.speak||!note||/^Type /i.test(note))return
  quietUntil=Date.now()+Math.max(3500,note.length*100)
  if(config.neural&&config.provider==='cloud'&&config.key){
  const g=gen;quietUntil=Infinity
@@ -78,11 +82,35 @@ function show(state,msg,hint=''){
  if(!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
- for(const name of ['main','settings','archive'])$(name).hidden=name!==id
+ for(const name of ['main','settings','archive','commands'])$(name).hidden=name!==id
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
+function releasePreview(allowed){
+ if(!sharing)return
+ const {resolve,expires}=sharing
+ sharing=null;clearTimeout(timer)
+ $('snapshot').removeAttribute('src');$('share').hidden=true
+ $('shell').classList.remove('sharing')
+ resolve(allowed&&Date.now()<expires)
+}
+function previewCloud(frame,steps){
+ return new Promise(resolve=>{
+ sharing={resolve,expires:Date.now()+30000}
+ compact=false;view('main')
+ const img=$('snapshot')
+ $('shareOnce').disabled=true
+ img.onload=()=>{if(sharing&&img.naturalWidth)$('shareOnce').disabled=false}
+ img.onerror=()=>{if(sharing)releasePreview(false)}
+ img.src='data:image/jpeg;base64,'+frame.image
+ show('Cloud preview  ·  OpenAI','Share this image once?',steps.length?'Includes your request and earlier steps in this task.':'Includes your current request. Check the image for private details.')
+ timer=setTimeout(()=>releasePreview(false),30000)
+ })
+}
+$('shareOnce').onclick=()=>releasePreview(true)
+$('denyShare').onclick=()=>releasePreview(false)
 function stop(silent=false){
+ releasePreview(false)
  clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
  if(!silent){buttonMap=null;lastPoint=null}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
@@ -104,6 +132,9 @@ async function next(task,steps,g){
  if(gen!==g)return
  if(steps.length>=6)return finish('Paused','Six steps reached.','Check the result before continuing.')
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
+ if(!steps.length&&/^(help|show commands|what can i say|voice commands)$/.test(Engine.norm(task))){
+ finish('Commands','Choose a command to try.');openCommands();return
+ }
  let d=steps.length?null:Engine.direct(task)
  const repeat=/^(?:click|tap|press) (?:it|that|there)(?: please)?$/.test(Engine.norm(task))
  if(repeat){
@@ -151,12 +182,16 @@ async function next(task,steps,g){
  }
  }
  if(viaModel){
- show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
- frame.windows=await call('windows')
- if(gen!==g)return
- let req=Engine.plan(task,frame,history.slice(-4,-1),steps,mode,config.provider,config.model)
- let raw=await call('ask',config.provider,config.key,JSON.stringify(req))
+ if(config.provider==='cloud'){
+ const consent=await previewCloud(frame,steps)
  if(g!==gen)return
+ if(!consent){stop(true);show('Private','Image discarded.');return}
+ }
+ show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
+ let req=Engine.plan(task,frame,[],steps,mode,config.provider,config.model)
+ let raw=await call('ask',config.provider,config.key,JSON.stringify(req),frame.id)
+ if(g!==gen)return
+ if(typeof raw==='string')raw=JSON.parse(raw)
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  a=Engine.check(JSON.parse(msg))
@@ -179,11 +214,11 @@ async function next(task,steps,g){
  const desc=Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.length&&steps.at(-1)===desc&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
- const manual=/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
+ const manual=viaModel||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
  const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
- const automatic=voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
+ const automatic=!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
@@ -218,7 +253,7 @@ async function approve(){
  return await next(queue.shift(),[],gen)
  }
  if(hands&&listening&&!compact){compact=true;view('main')}
- return finish(listening?'Listening':'Input sent',p.desc, hands?'Ready for the next command.':'Check the result in your app.')
+ return finish(listening?'Listening':'Input sent',p.a.kind==='type'?'Text inserted.':p.desc, hands?'Ready for the next command.':'Check the result in your app.')
  }
  show('Checking',p.desc,'Waiting for the screen to settle…')
  await wait(900);await next(p.task,[...p.steps,p.desc],p.g)
@@ -228,7 +263,7 @@ async function submit(text,spoken=false){
  text=text.trim();if(!text)return
  stop(true);voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
- history.push({request:text});history=history.slice(-24);view('main')
+ history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
  if(spoken&&hands&&mode==='assist'){
  queue=Engine.sequence(text);totalSteps=queue.length
  text=queue.shift()
@@ -237,6 +272,11 @@ async function submit(text,spoken=false){
 }
 window.signal=(name,data)=>{
  switch(name){
+ case 'locked':
+ stop(true);listening=hands=false;call('mic','off')
+ buttonMap=lastPoint=null;history=[];current='Active window'
+ $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
+ compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
  case 'dockMic':if(listening)setMic(false);else $('hands').click();break
  case 'preferences':$('prefs').click();break
@@ -252,7 +292,7 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'target':if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
  case 'layout':layout();break
  case 'quiet':quietUntil=Date.now()+350;break
@@ -265,17 +305,47 @@ window.signal=(name,data)=>{
  let q=Engine.norm(data)
  if(/^(hey glide |glide )?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
- if(Date.now()<quietUntil)return
- if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
- if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
- if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
+ if(Date.now()<quietUntil||sharing)return
  if(pending?.code&&q===pending.code){approve();return}
  if(q==='glide approve'){if(pending?.voiceOK)approve();return}
  if(config.wake&&!/^hey glide[ ,]/.test(q))return
+ q=q.replace(/^hey glide[, ]+/,'')
+ if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
+ if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
+ if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
  submit(data.replace(/^hey glide[, ]+/i,''),true);break
  }
  }
 }
+function openCommands(){
+ if(busy)stop(true)
+ compact=false;view('commands')
+ $('filter').value='';renderCommands()
+}
+function renderCommands(){
+ const list=$('catalog'),filter=$('filter').value.trim().toLowerCase()
+ list.replaceChildren()
+ for(const [category,phrases] of Object.entries({
+ 'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
+ 'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
+ 'Apps & folders':['Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],
+ 'Browsing':['Scroll down','Scroll up','Previous tab','Next tab','Zoom in','Zoom out','Find'],
+ 'Audio':['Volume up','Volume down','Play pause','Next track']})){
+ const options=phrases.filter(q=>(category+' '+q).toLowerCase().includes(filter))
+ if(!options.length)continue
+ const heading=document.createElement('h3');heading.textContent=category;list.append(heading)
+ for(const phrase of options){
+ const b=document.createElement('button');b.textContent=phrase
+ b.onclick=()=>{view('main');$('text').value=phrase;$('text').focus();draw()}
+ list.append(b)
+ }
+ }
+ if(!list.children.length)list.textContent='No matches. Try “snap” or “tab”.'
+ list.scrollTop=0
+}
+$('commandsBtn').onclick=openCommands
+$('filter').oninput=renderCommands
+$('closeCommands').onclick=()=>view('main')
 $('hands').onclick=()=>{
  if(hands){setMic(false);return}
  stop(true);mode='assist';hands=true;compact=true;view('main')
@@ -303,13 +373,13 @@ function applyConfig(c,startup){
  quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
  $('shell').classList.toggle('reduce',quietMotion)
  compact=true;view('main')
- show(startup?'GlideCue · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='cloud'?'OpenAI vision':c.provider==='local'?'Ollama vision':'Windows controls')
+ show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='cloud'?'OpenAI vision':c.provider==='local'?'Ollama vision':'Windows controls')
 }
 function settings(){
  let p=$('provider').value
  $('modelFields').hidden=p==='basic';$('keyLabel').hidden=$('voiceLabel').hidden=p!=='cloud'
  $('model').value=p===config.provider?config.model:p==='local'?'qwen2.5vl:7b':'gpt-5-mini'
- $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the current window image, open window titles, labels, request and recent turns for vision tasks and follow-up steps. Hide private content first.'
+ $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the image, request and current task steps. OpenAI images require separate approval. Hide private content first.'
 }
 $('provider').onchange=settings
 $('prefs').onclick=async()=>{
