@@ -2,13 +2,13 @@
 
 **Your voice. Your desktop. Your control.**
 
-SkyGlide is an open-source Windows assistant. Use the floating bar to arrange apps, find a control, highlight part of the screen or ask a question. Built-in commands work without an API key. The microphone starts muted.
+SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted.
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.6.1 preview
+## Download the 0.6.2 preview
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access. The clip below shows the older 0.5 interface.
 
@@ -28,7 +28,17 @@ This accelerated clip uses [a real Windows test session](https://github.com/siva
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
 | “Organize my downloads” | Preview suggested folders for up to 100 visible files. No files are moved. |
 | “Ask how TCP works” then “Follow up with an example” | Review a text-only request to your model. See the reply as it arrives. Only an explicit follow-up includes up to three completed exchanges from the last five minutes. Start fresh with “Ask”. |
-| “Explain this error” | Use Live Guide or review a masked snapshot. Explanation requests are limited to answers and pointers. |
+| “Explain this error” | Use Live Guide or review a masked snapshot. Explanation requests can return answers, pointers and annotations. |
+
+### Draw over a window
+
+With the compact mic listening, move the mouse over the active window. A small paper plane floats beside the pointer. You can switch it off in **Tools** or enable reduced motion in settings.
+
+1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. The plane traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
+2. Say **“Show grid”** to see the 60 numbered cells. Try **“Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45”**. Named controls also work when Windows reports a unique label, for example **“Underline Save”**.
+3. Say **“Clear annotations”** to erase the marks. A new command replaces the drawing. It also disappears after 20 seconds, on Escape twice or when the target loses focus, changes title or moves.
+
+Built-in drawing works locally without an image or key. To ask a vision model to choose the targets, try **“Annotate this chart”** with Live Guide. A model can suggest up to five marks with short labels. Verify the result visually. The marks refer to one view and may be outdated after scrolling or editing.
 
 ### Tools
 
@@ -124,11 +134,11 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.6.1 preview | Current boundary |
+| Interaction | SkyGlide 0.6.2 preview | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
-| Show where to click | Named controls, a grid, a plane, arrows, circles and boxes | No freehand drawing or arbitrary overlay graphics |
+| Show where to click | Named controls, a grid, a hovering plane, arrows, circles, highlights, underlines and numbered notes | Up to five marks with 48 UTF-16 units per label. No freehand pen input |
 | Respond to screen changes | Local control changes, Live Guide and one-time image review | Active window snapshots, up to six steps, no continuous video feed |
 | Interrupt or redirect | Say Cancel to interrupt a sequence. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
