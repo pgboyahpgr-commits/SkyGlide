@@ -287,7 +287,7 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  SetTimer(bar,2,click?330:4500,nullptr);
 }
 bool speechPreview=false;
-void unmark(){speechPreview=false;Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
+void unmark(){namedPreview=speechPreview=false;Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 DWORD boundPid=0;
 vector<COLORREF> pixels;
@@ -615,12 +615,19 @@ void bridge(const char* id,const char* raw,void*){
   if(arg!="off"&&listening&&compactNative&&!dockBusy&&!armed&&!Ink::active()&&
      !IsWindowVisible(marker)&&!IsWindowVisible(grid)&&target==GetForegroundWindow()&&
      region(target,frame)&&!sensitiveApp(target)&&!protectedFocus()){
-   int x=atoi(arg.c_str()),y=atoi(a[3].c_str());
-   if(x>=0&&x<1000&&y>=0&&y<1000&&(a[4]=="circle"||a[4]=="arrow"||a[4]=="highlight")){
-    POINT p{frame.left+(frame.right-frame.left)*x/1000,frame.top+(frame.bottom-frame.top)*y/1000};
-    if(GetAncestor(WindowFromPoint(p),GA_ROOT)==target){
-     speechPreview=true;mark(p,a[4],"Preview",120);SetTimer(bar,2,1600,nullptr);
-    }
+   POINT p{};
+   bool named=arg=="named",found=false;
+   if(named){
+    found=approved(watch)&&watch.hwnd==target&&hints.find(wide(a[3]),frame,p);
+   }else{
+    int x=atoi(arg.c_str()),y=atoi(a[3].c_str());
+    found=x>=0&&x<1000&&y>=0&&y<1000;
+    if(found)p={frame.left+(frame.right-frame.left)*x/1000,frame.top+(frame.bottom-frame.top)*y/1000};
+   }
+   if(found&&(a[4]=="circle"||a[4]=="arrow"||a[4]=="highlight")&&
+      GetAncestor(WindowFromPoint(p),GA_ROOT)==target){
+    namedPreview=named;speechPreview=true;
+    mark(p,a[4],"Preview",120);SetTimer(bar,2,1600,nullptr);
    }
   }
   done(speechPreview?"true":"false");return;
@@ -847,7 +854,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
- if(speechPreview&&(current!=target||!compactNative||!listening))unmark();
+ if(speechPreview&&(current!=target||!compactNative||!listening||(namedPreview&&!hints.fresh())))unmark();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
  POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}

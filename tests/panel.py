@@ -346,6 +346,21 @@ with sync_playwright() as pw:
  fire('partial','Circle number 23 and')
  assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
  assert (count('look'),count('act'),count('ask'))==before
+ fire('partial','Circle Details')
+ p.wait_for_timeout(220)
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
+ fire("focus");p.click("#sessionBtn");p.click("#watchStart");p.click("#hands");fire("micReady")
+ fire('partial','Click Save')
+ p.wait_for_timeout(240)
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1).slice(1)")==['named','save','circle']
+ fire('partial','Click Save then')
+ p.wait_for_timeout(220)
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
+ fire('partial','Circle Details')
+ fire('watchEnd')
+ p.wait_for_timeout(240)
+ assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
+ assert (count('look'),count('act'),count('ask'))==before
  fire('heard','snap right then maximize')
  p.wait_for_timeout(560)
  assert count('placed')==placed+4 and count('act')==12

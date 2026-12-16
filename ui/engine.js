@@ -331,8 +331,13 @@ function sideNotes(text){
 function wantsNotes(text){
  return /^(?:please )?(?:summari[sz]e|recap|prioriti[sz]e|brief me|what should i prioritize|show (?:me )?(?:the )?(?:key points|side notes)|summary (?:cheyi|batao)|సారాంశం చెప్పు|सारांश बताओ)(?:\s|[?.!]|$)/iu.test(text)
 }
-// A preview may only point into the grid. No model, capture or input ticket.
-function previewPoint(text){
+// A preview can use a grid cell or a locally watched control. No input ticket.
+function previewPoint(text,watching=false){
+ if(watching&&/^(?:point to|circle|highlight|draw an arrow to|activate button|click) [\p{L}\p{N}][\p{L}\p{N}\p{M} '-]{0,63}[.!?]?$/iu.test(text)){
+  const a=direct(text)
+  if(a?.label&&!/^(?:number|cell|button)\b|\b(?:and|then|or|instead|except)\b/i.test(a.label))
+   return ['named',a.label,a.shape||'circle']
+ }
  if(!/^(?:point to|circle|highlight|draw an arrow to) (?:number|cell) [a-z0-9 -]+[.!?]?$/i.test(text))return null
  const a=direct(text)
  return a?.kind==='point'&&Number.isInteger(a.x)?[a.x,a.y,a.shape||'circle']:null

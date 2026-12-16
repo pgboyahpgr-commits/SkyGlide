@@ -260,3 +260,16 @@ test('activation needs one exact button name',()=>{
  assert.throws(()=>E.locate(a,[['Save',5,7],['Save',8,12]]))
  assert.ok(!E.quick(a))
 })
+test('only a local watch can preview an exact spoken label',()=>{
+ for(const [phrase,label,shape] of [
+  ['Circle Details','details','circle'],['Click Search','search','circle'],
+  ['Activate button Save','save','circle'],['Draw an arrow to Help','help','arrow'],
+  ['Highlight विवरण','विवरण','highlight'],['Point to వివరాలు','వివరాలు','circle']
+ ]){
+  assert.equal(E.previewPoint(phrase),null)
+  assert.deepEqual(E.previewPoint(phrase,true),['named',label,shape])
+ }
+ for(const phrase of ['click number 23','circle number 23 and','circle Save then','click button two',
+  'type click Save','send email','circle \u202eSecret','circle Save; click OK'])
+  assert.equal(E.previewPoint(phrase,true),null)
+})
