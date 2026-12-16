@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 if (os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted'
-    or os.getenv('GITHUB_WORKFLOW')!='Windows desktop walkthrough'):
+    or os.getenv('GITHUB_WORKFLOW') not in ('Windows desktop walkthrough','Build and check')):
     raise SystemExit('Only run this on a disposable Windows Actions runner.')
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageGrab

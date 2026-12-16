@@ -1,6 +1,7 @@
 name: Build and check
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -9,6 +10,8 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  desktop:
+    uses: ./.github/workflows/desktop.yml
   windows:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -104,16 +107,17 @@ jobs:
           foreach ($name in 'SkyGlide.exe','webview.dll') {
             if ((Get-FileHash "$dest/$name").Hash -ne (Get-FileHash "dist/Windows/$name").Hash) { throw "Installed file mismatch for $name" }
           }
+          (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() + "  SkyGlide-Setup-x64-unsigned.exe" | Set-Content "$setup.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: SkyGlide-Installer-unsigned
           if-no-files-found: error
-          path: dist/SkyGlide-Setup-x64-unsigned.exe
+          path: dist/SkyGlide-Setup-x64-unsigned.exe*
 
   preview:
     name: Publish direct preview downloads
     if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [android, installer]
+    needs: [android, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -121,12 +125,12 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.6.2-preview
+      TAG: v0.7.0-preview
     steps:
       - name: Check whether this preview is already published
         id: version
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/download-artifact@v4
@@ -146,9 +150,9 @@ jobs:
           set -euo pipefail
           test -s SkyGlide-Setup-x64-unsigned.exe
           test -s SkyGlide-debug.apk
-          sha256sum --check SkyGlide-debug.apk.sha256
+          sha256sum --check SkyGlide-debug.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.6.2 preview" \
-            --notes "The Windows plane follows the pointer while listening. Try “Write Check units here” or “Circle number 22 and underline number 35”. Say “Clear annotations” to erase. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
+            --title "SkyGlide 0.7.0 preview" \
+            --notes "New companions, local speech options, multilingual commands and safer guided workflows. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt
