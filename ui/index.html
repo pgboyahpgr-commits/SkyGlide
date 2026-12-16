@@ -219,7 +219,9 @@ body{background:#0e1117}
 <div class="row"><button class="chip" id="phones">Paired devices</button><button class="primary" id="receive" disabled>Receive once</button></div>
 <label><input type="checkbox" id="allowPhone"> Offer phone review for individual window moves</label>
 <p class="small">Select a paired device. On your phone tap Review a window move. Then request a placement here and choose Review on phone. Only the move name and a one-time code are sent.</p>
-<select id="device" aria-label="Paired phone" hidden></select><p id="transfer" class="small" role="status"></p>
+<select id="device" aria-label="Paired phone" hidden></select><details class="extras" id="handoff" hidden><summary>Send last chat reply</summary><p class="small">Tap Receive reply on your paired phone. Only the text below will be sent.</p>
+<p id="replyPreview" dir="auto" style="max-height:130px;overflow:auto;overflow-wrap:anywhere"></p><button id="sendReply" class="chip">Send once</button></details>
+<p id="transfer" class="small" role="status"></p>
 <h3>Session timings</h3><div id="timings" class="small"></div>
 </div>
 <div id="settings" hidden><h2>Preferences</h2>

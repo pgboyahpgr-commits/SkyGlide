@@ -462,7 +462,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  done(list+"]");return;
  }
- if(op=="receiveDraft"||op=="reviewMove"){
+ if(op=="receiveDraft"||op=="reviewMove"||op=="sendReply"){
  string request;
  if(op=="reviewMove"){
   if(!armed||a[5]!=to_string(ticket)||!same()||a[3].size()!=32||
@@ -472,8 +472,12 @@ void bridge(const char* id,const char* raw,void*){
   }
   request=a[3]+"|"+a[4];
  }
- thread([seq=string(id),address=arg,gen=int(epoch),request](){
- auto draft=exchangePhone(address,gen,request);
+ if(op=="sendReply"){
+  if(a[3].empty()||a[3].size()>2400){bad("Select a short reply.");return;}
+  request=a[3];
+ }
+ thread([seq=string(id),address=arg,gen=int(epoch),request,handoff=op=="sendReply"](){
+ auto draft=exchangePhone(address,gen,request,handoff);
  reply(web,seq.c_str(),0,quote(gen==epoch?draft:"").c_str());
  }).detach();return;
  }

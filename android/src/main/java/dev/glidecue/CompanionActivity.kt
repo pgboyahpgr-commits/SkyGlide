@@ -45,6 +45,7 @@ class CompanionActivity : ComponentActivity() {
     private var draft by mutableStateOf("")
     private var status by mutableStateOf("Pair your PC in Bluetooth settings first.")
     private var waiting by mutableStateOf(false)
+    private var received by mutableStateOf("")
     private var language by mutableStateOf("en-IN")
     private var review by mutableStateOf<Pair<String, ArrayBlockingQueue<Boolean>>?>(null)
     @Volatile private var peer: BluetoothSocket? = null
@@ -73,17 +74,18 @@ class CompanionActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun offer(address: String, approval: Boolean) {
-        val frame = if (approval) null else (draftFrame(draft) ?: return)
+    private fun offer(address: String, approval: Boolean, handoff: Boolean = false) {
+        val frame = if (approval || handoff) null else (draftFrame(draft) ?: return)
         if (!permitted() || waiting) return
         val id = version.incrementAndGet()
         waiting = true
-        status = if (approval) "On your PC choose Review on phone within 45 seconds. Check the target on your PC."
+        status = if (handoff) "Use Send last chat reply on your PC within 45 seconds."
+            else if (approval) "On your PC choose Review on phone within 45 seconds. Check the target on your PC."
             else "On Windows choose Tools → Paired devices → Receive once within 45 seconds."
         thread {
             val sent = runCatching {
                 val radio = checkNotNull(adapter)
-                val uuid = UUID.fromString(if (approval) "fd398a78-b984-4edd-8e81-318361da5903" else "fd398a77-b984-4edd-8e81-318361da5903")
+                val uuid = UUID.fromString(if (handoff) "fd398a79-b984-4edd-8e81-318361da5903" else if (approval) "fd398a78-b984-4edd-8e81-318361da5903" else "fd398a77-b984-4edd-8e81-318361da5903")
                 radio.listenUsingRfcommWithServiceRecord("SkyGlide", uuid).use { listener ->
                     server = listener
                     check(id == version.get())
@@ -92,14 +94,21 @@ class CompanionActivity : ComponentActivity() {
                         check(!getSystemService(KeyguardManager::class.java).isDeviceLocked && id == version.get())
                         peer = socket
                         check(id == version.get())
-                        val payload = frame ?: run {
+                        val payload = frame ?: run read@{
                             // Limit both the frame read and the human decision.
                             Handler(Looper.getMainLooper()).postDelayed({ runCatching { socket.close() } }, 25000)
                             val input = DataInputStream(socket.inputStream)
                             val length = input.readUnsignedShort()
-                            require(length in 39..43)
+                            require(if (handoff) length in 1..2400 else length in 39..43)
                             val bytes = ByteArray(length)
                             input.readFully(bytes)
+                            if (handoff) {
+                                val text = bytes.decodeToString(throwOnInvalidSequence = true)
+                                require(draftFrame(text) != null)
+                                check(!getSystemService(KeyguardManager::class.java).isDeviceLocked && id == version.get())
+                                runOnUiThread { if (id == version.get()) received = text }
+                                return@read checkNotNull(draftFrame("received"))
+                            }
                             val proposal = checkNotNull(placement(bytes.toString(Charsets.UTF_8)))
                             val decision = ArrayBlockingQueue<Boolean>(1)
                             runOnUiThread {
@@ -124,7 +133,7 @@ class CompanionActivity : ComponentActivity() {
                     server = null
                     peer = null
                     review = null
-                    status = if (sent && approval) "Decision sent. Check your PC." else if (sent) "Draft sent. Check it on your PC." else "Transfer failed or expired. Check the device and try again."
+                    status = if (sent && handoff) "Reply received." else if (sent && approval) "Decision sent. Check your PC." else if (sent) "Draft sent. Check it on your PC." else "Transfer failed or expired. Check the device and try again."
                 }
             }
         }
@@ -143,6 +152,7 @@ class CompanionActivity : ComponentActivity() {
     }
     override fun onStop() {
         cancel()
+        received = ""
         super.onStop()
     }
 
@@ -158,6 +168,11 @@ class CompanionActivity : ComponentActivity() {
                     Button({ decision.offer(false); review = null }) { Text("Decline") }
                     OutlinedButton({ decision.offer(true); review = null }) { Text("Allow this move") }
                     return@Screen
+                }
+                if (received.isNotBlank()) {
+                    Text("Reply from your PC", style = MaterialTheme.typography.titleLarge)
+                    Text(received)
+                    OutlinedButton({ received = "" }) { Text("Dismiss reply") }
                 }
                 Text("Only this text is offered. Your PC reviews the command before it runs. Your speech provider may process audio online.")
                 OutlinedTextField(draft, { if (it.length <= 800) draft = it },
@@ -182,6 +197,7 @@ class CompanionActivity : ComponentActivity() {
                         FilledTonalButton({ offer(address, false) }, Modifier.fillMaxWidth(), enabled = draftFrame(draft) != null) {
                             Text("Offer draft to $name")
                         }
+                        OutlinedButton({ offer(address, false, true) }, Modifier.fillMaxWidth()) { Text("Receive reply from $name") }
                         OutlinedButton({ offer(address, true) }, Modifier.fillMaxWidth()) { Text("Review a window move from $name") }
                     }
                 }

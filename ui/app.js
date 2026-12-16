@@ -259,12 +259,34 @@ $('sessionBtn').onclick=async()=>{
  }catch{$('watchApp').textContent='Select an application first.'}
 }
 $('phones').onclick=async()=>{
- $('allowPhone').checked=false
+ const id=gen
+ $('allowPhone').checked=false;resetHandoff()
  const devices=await call('phones')
+ if(id!==gen||$('session').hidden)return
  $('device').replaceChildren()
  for(const [id,name] of devices)$('device').append(new Option(name,id))
  $('device').hidden=$('receive').disabled=!devices.length
+ const reply=lastChat.at(-1)
+ if(devices.length&&reply&&Date.now()-reply.time<300000){
+ const text=reply.answer.replace(/\s+/gu,' ').trim()
+ if(text.length<=800&&!/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(text)){
+ $('replyPreview').textContent=text
+ $('handoff').hidden=false
+ }
+ }
  $('transfer').textContent=devices.length?'Select your phone.':'No paired devices found.'
+}
+function resetHandoff(){
+ $('handoff').open=false;$('handoff').hidden=true;$('replyPreview').textContent=''
+ $('sendReply').disabled=false
+}
+$('sendReply').onclick=async()=>{
+ const g=gen,device=$('device').value,text=$('replyPreview').textContent
+ if(!device||!text||$('handoff').hidden||!lastChat.length||Date.now()-lastChat.at(-1).time>=300000)return resetHandoff()
+ $('sendReply').disabled=true
+ $('transfer').textContent='Connecting to '+$('device').selectedOptions[0].text
+ const ok=await call('sendReply',device,text).catch(()=>false)
+ if(g===gen){resetHandoff();$('transfer').textContent=ok==='received'?'Reply delivered.':'Could not confirm delivery.'}
 }
 $('receive').onclick=async()=>{
  if($('text').value){$('transfer').textContent='Clear the current draft first.';return}
@@ -589,7 +611,7 @@ function closeFiles(){
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
- scanning=false;stream=null;closeFiles();releaseChat(false)
+ resetHandoff();scanning=false;stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
  if(!silent){lesson=null;teachingStatus();$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}

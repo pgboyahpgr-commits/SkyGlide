@@ -26,6 +26,7 @@ with sync_playwright() as pw:
  }
  if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
  if(op==='phones')return [['007','Demo phone']]
+ if(op==='sendReply')return 'received'
  if(op==='reviewMove')return window.badNonce?'deny':args[1]
  if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
@@ -85,7 +86,9 @@ with sync_playwright() as pw:
  fire('heard','Glide approve');p.wait_for_timeout(470)
  assert count('act')==4
  fire('heard','cancel');assert p.is_hidden('#review')
- fire('heard','Show desktop');fire('move');p.wait_for_timeout(440)
+ # Deliver takeover while arm is pending, without a second browser round trip.
+ p.evaluate("()=>{signal('heard','Show desktop');signal('move','')}")
+ p.wait_for_timeout(440)
  assert count('act')==4
  fire('heard','Switch to Atlas');p.wait_for_timeout(480)
  assert count('act')==5
@@ -266,6 +269,12 @@ with sync_playwright() as pw:
  assert count('chat')==0 and count('look')==looks
  p.click('#sendChat')
  assert p.inner_text('#message')=='Open Chrome' and count('act')==10
+ p.click('#sessionBtn');p.click('#phones')
+ p.locator('summary:text("Send last chat reply")').click()
+ assert count('sendReply')==0 and p.text_content('#replyPreview')=='Open Chrome'
+ p.click('#sendReply')
+ assert p.evaluate("calls.filter(x=>x[0]==='sendReply').at(-1).slice(1)")==['007','Open Chrome']
+ p.click('#sessionBack')
  cmd('Follow up with examples')
  assert 'Open Chrome' in p.inner_text('#outgoing') and count('look')==looks
  p.click('#discardChat')

@@ -23,7 +23,7 @@ map<string,string> bonded(){
  close(handle);
  return devices;
 }
-string exchangePhone(string address,int generation,const string& request){
+string exchangePhone(string address,int generation,const string& request,bool handoff){
  bool review=!request.empty();
  static bool ready=[](){WSADATA data;return WSAStartup(MAKEWORD(2,2),&data)==0;}();
  if(!ready||!bonded().count(address)||epoch!=generation)return "";
@@ -37,12 +37,12 @@ string exchangePhone(string address,int generation,const string& request){
  SOCKADDR_BTH peer{};
  peer.addressFamily=AF_BTH;peer.btAddr=strtoull(address.c_str(),nullptr,16);
  peer.serviceClassId={0xfd398a77,0xb984,0x4edd,{0x8e,0x81,0x31,0x83,0x61,0xda,0x59,0x03}};
- if(review)peer.serviceClassId.Data1=0xfd398a78;
+ if(review)peer.serviceClassId.Data1=handoff?0xfd398a79:0xfd398a78;
  if(connect(s,(sockaddr*)&peer,sizeof peer)||epoch!=generation)return "";
  if(review){
   uint16_t length=htons((uint16_t)request.size());
   string frame=string((char*)&length,2)+request;
-  if(send(s,frame.data(),int(frame.size()),0)!=int(frame.size()))return "";
+  if(epoch!=generation||send(s,frame.data(),int(frame.size()),0)!=int(frame.size()))return "";
  }
  auto readBytes=[&](char* p,int size){
   while(size>0&&epoch==generation){
