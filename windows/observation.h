@@ -1,5 +1,5 @@
 // Watch permissions apply to exactly one foreground window for a bounded session.
-// No bitmap, title or UIA text is retained in the observation history.
+// No bitmap or UIA text is retained in the observation history.
 struct Observation {
  HWND hwnd=nullptr;
  DWORD pid=0;
@@ -7,6 +7,9 @@ struct Observation {
  ULONGLONG expires=0;
  unsigned version=0;
  string provider;
+ string pinnedTitle;
+ int remaining=0;
+ ULONGLONG nextScan=0;
 };
 Observation watch;
 bool reading=false;
@@ -19,7 +22,7 @@ bool approved(const Observation& w){
  HWND active=GetForegroundWindow();
  return !locked&&w.hwnd&&valid(w.hwnd)&&target==w.hwnd&&
    (active==bar||active==w.hwnd)&&GetTickCount64()<w.expires&&
-   processId(w.hwnd)==w.pid&&executable(w.hwnd)==w.path;
+   (w.pinnedTitle.empty()||title(w.hwnd)==w.pinnedTitle)&&processId(w.hwnd)==w.pid&&executable(w.hwnd)==w.path;
 }
 // Bound cross-process work to one in-flight query. Only the UI thread can
 // publish results, after confirming the grant still applies.

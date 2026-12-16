@@ -306,8 +306,17 @@ with sync_playwright() as pw:
  cmd('Explain this chart')
  assert p.is_visible('#share') and count('ask')==asks+1
  p.click('#denyShare')
- p.click('#sessionBtn');p.click('#liveStart')
+ p.click('#sessionBtn');p.check('#autoGuide');p.click('#liveStart')
+ fire('observation','6|0|0')
+ assert count('ask')==asks+1
+ fire('observation','6|4|0');p.wait_for_timeout(100)
+ assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]")=='changes'
+ asks+=1
+ fire('observation','6|2|0')
+ assert count('ask')==asks+1 and count('act')==10
  fire('watchEnd')
+ fire('observation','5|1|0')
+ assert count('ask')==asks+1
  assert p.is_hidden('#watchStrip')
  cmd('Explain this chart')
  assert p.is_visible('#share') and count('ask')==asks+1

@@ -35,7 +35,9 @@ function record(metric,start){
  values.push(Math.max(0,Math.round(performance.now()-start)))
  timings.set(metric,values.slice(-64))
 }
+let autoLeft=0,nextScan=0,scanning=false
 function watchOff(native=true){
+ autoLeft=0;$('autoGuide').checked=false
  watchVersion++
  if(native&&watching)call('watch','off')
  watching=live=false;$('watchStrip').hidden=true
@@ -49,13 +51,15 @@ async function beginWatch(guide){
  if(!candidate)return
  const version=++watchVersion
  const selected=candidate
+ const auto=guide&&$('autoGuide').checked
+ autoLeft=auto?3:0;nextScan=0;$('autoGuide').checked=false
  watching=true;live=guide
  $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'')
+ await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes']:[]))
  if(version!==watchVersion)return
- if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
+ if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
  view('main')
  }catch(e){
  if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);draw()}
@@ -67,7 +71,14 @@ function observation(data){
  const cells=['top left','top','top right','left','center','right','bottom left','bottom','bottom right']
  const zones=cells.filter((_,i)=>bits&(1<<i))
  $('changes').textContent=(live?'Live · '+providerName()+' · ':'Watching · ')+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
+ if(autoLeft)$('changes').textContent+=' · Auto '+autoLeft
  draw()
+ if(!bits||!live||!autoLeft||scanning||performance.now()<nextScan||mode!=='guide'||busy||
+    $('main').hidden||$('text').value||partial||pending||sharing||chatConsent||listening)return
+ // The accessibility event supplies a bitset only. Never interpolate screen text.
+ autoLeft--;nextScan=performance.now()+15000
+ $('changes').textContent='Live · '+providerName()+' · '+(autoLeft?'Auto '+autoLeft:'Ask only')
+ submit('Explain the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
  const {project='',wake='',mask='',theme='dark',speed=220,companion=true,speechInput='windows',language='auto',piper=false}=v
@@ -458,7 +469,7 @@ function closeFiles(){
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
- stream=null;closeFiles();releaseChat(false)
+ scanning=false;stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
  if(!silent){$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
@@ -468,7 +479,8 @@ function finish(state,note,hint=''){
  clearTimeout(timer);pending=null;busy=false;drive=false
  if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='On screen'&&note.length>28&&!config.speak)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
- show(state,note,hint);say(note)
+ const silent=scanning;scanning=false
+ show(state,note,hint);if(!silent)say(note)
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
@@ -559,7 +571,7 @@ async function next(task,steps,g){
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
  const captureStart=performance.now()
  const session=live?watchVersion:0
- const imageMode=live?'live':'image'
+ const imageMode=scanning?'changes':live?'live':'image'
  frame=await call('look',viaModel?imageMode:d.label?'labels':d.kind==='window'?'layout':'basic',mask,...(live?[config.provider]:[]))
  if(viaModel&&g===gen)record('Snapshot with privacy scan',captureStart)
  if(g!==gen)return
@@ -725,13 +737,13 @@ async function approve(){
  await wait(900);await next(p.task,[...p.steps,p.desc],p.g)
  }catch(e){if(gen===p.g)reject(e)}
 }
-async function submit(text,spoken=false){
+async function submit(text,spoken=false,automaticScan=false){
  text=text.trim();if(!text)return
  if(!$('tourNext').disabled)$('tour').hidden=true
  const updated=Engine.redirect(text,searchContext,Date.now())
  if(updated!==text)text=searchContext.chrome?'open chrome and '+updated:updated
  else if(!/^((open chrome and )?search|google) /i.test(text))searchContext=null
- stop(true);voiceRequest=spoken;const g=gen;busy=true
+ stop(true);scanning=automaticScan;voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:/^type /i.test(text)?'Dictation · text hidden':/\bwrite /i.test(text)?'Screen note · text hidden':text});history=history.slice(-24);view('main')
  commandStart=performance.now()

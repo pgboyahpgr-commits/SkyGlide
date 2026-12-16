@@ -534,6 +534,9 @@ void bridge(const char* id,const char* raw,void*){
   if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local"&&a[5]!="studio")){bad("Choose a model first.");return;}
  }
  watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
+ if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
+  watch.pinnedTitle=a[3];watch.remaining=3;
+ }
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
  done("true");observe();return;
  }
@@ -573,7 +576,13 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;liveTicket=0;
- if(arg=="live"){
+ if(arg=="live"||arg=="changes"){
+  if(arg=="changes"){
+   if(!watch.remaining||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
+    bad("Automatic explanation paused.");return;
+   }
+   watch.remaining--;watch.nextScan=GetTickCount64()+15000;
+  }
   if(watch.provider.empty()||!approved(watch)||watch.provider!=a[4]){
    bad("Live Guide expired. Select a window in Tools.");return;
   }
@@ -592,10 +601,16 @@ void bridge(const char* id,const char* raw,void*){
  ShowWindow(bar,SW_HIDE);DwmFlush();
  vector<RECT> masks;
  if(masksFor(bound,area,masks)&&same()&&GetForegroundWindow()==bound&&!protectedFocus()){
+  auto before=masks;
   if(a[3]=="top")masks.push_back({area.left,area.top,area.right,area.top+(area.bottom-area.top)/4});
   if(a[3]=="left")masks.push_back({area.left,area.top,area.left+(area.right-area.left)/3,area.bottom});
   if(a[3]=="right")masks.push_back({area.right-(area.right-area.left)/3,area.top,area.right,area.bottom});
   image=capture(area,masks);
+  // Drop the frame if a popup appeared, a password moved or focus changed.
+  vector<RECT> after;
+  if(!masksFor(bound,area,after)||protectedFocus()||before.size()!=after.size()||
+     !equal(before.begin(),before.end(),after.begin(),[](const RECT& x,const RECT& y){return EqualRect(&x,&y);})||
+     (liveTicket&&!approved(watch)))image.clear();
  }
  ShowWindow(bar,SW_SHOWNOACTIVATE);
  if(visible)placeDock();
