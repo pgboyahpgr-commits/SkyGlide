@@ -112,6 +112,10 @@ async function walkthrough(){
  await call('fixture','off')
  await call('trace','Stream verified')
  await call('stop')
+ // Hosted desktops often request reduced motion. Exercise both settings
+ // explicitly in this fixture, then restore the original preference.
+ const initialMotion=quietMotion
+ quietMotion=false
  $('hands').click()
  await wait(1250)
  await call('hoverFixture','left')
@@ -125,7 +129,11 @@ async function walkthrough(){
  await call('trace','HOVER VERIFIED')
  await call('trace','INK START')
  await submit('Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45',true)
- await wait(3750)
+ await wait(1250)
+ const during=await call('inkProof')
+ if(during[2]<1||during[3]>=3)throw Error('Missing staged ink animation '+JSON.stringify(during))
+ await call('trace','INK IN PROGRESS')
+ await wait(2500)
  const after=await call('inkProof')
  if(before[0]!==after[0]||before[1]!==after[1]||after[2]!==3||after[3]!==3||after[4]!==1)
   throw Error('Ink layers or pointer changed '+JSON.stringify([before,after]))
@@ -134,6 +142,13 @@ async function walkthrough(){
  await submit('Clear annotations',true)
  if((await call('inkProof'))[2]!==0)throw Error('Ink survived clear')
  await call('trace','INK CLEAR')
+ await wait(450)
+ quietMotion=true;draw()
+ await submit('Write Check units here',true)
+ if((await call('inkProof'))[3]!==1)throw Error('Reduced motion did not paint immediately')
+ await submit('Clear annotations',true)
+ await call('trace','REDUCED MOTION VERIFIED')
+ quietMotion=initialMotion;draw()
  for(let [phrase,ms,hold] of [
  ['Snap right',1050,2000],
  ['Open Pictures, then snap left',2250,4350],
