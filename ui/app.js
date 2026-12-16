@@ -463,7 +463,7 @@ function stop(silent=false){
 }
 function finish(state,note,hint=''){
  clearTimeout(timer);pending=null;busy=false;drive=false
- if(compact&&dockEnabled&&['Reply','Open windows','Routine'].includes(state)){compact=false;view('main')}
+ if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
@@ -631,7 +631,9 @@ async function settle(p,version){
  }
  await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
  if(gen!==p.g)return
- if(p.a.kind==='switch'?targetVersion-version>1:targetVersion!==(p.a.kind==='open'?arrived:version))throw Error('Focus changed again. I stopped the sequence.')
+ const expectedVersion=p.a.kind==='open'?arrived:version
+ const focusChanged=p.a.kind==='switch'?targetVersion-version>1:targetVersion!==expectedVersion
+ if(focusChanged)throw Error('Focus changed again. I stopped the sequence.')
  if(p.a.kind!=='open')return
  if(targetVersion!==version+1)throw Error('Several windows opened. Check the target before continuing.')
  if(!['pictures','downloads','documents','music','videos'].includes(p.a.value)){

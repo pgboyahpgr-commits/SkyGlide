@@ -42,7 +42,7 @@ Choose a light or dark panel, cursor speed, a mask, a VS Code project directory 
 
 ### How fast is it?
 
-A [0.6 development run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49776885709) measured **32 ms median** over nine scripted commands on a hosted Windows desktop. The range was 31–234 ms. The [0.5 run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) measured 78 ms. These are individual runs on different machines. Both measure command processing and exclude live recognition, approval, model response and rendering.
+A [0.6.1 development run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49788474106) measured **31 ms median** over nine scripted commands on a hosted Windows desktop. The range was 15–188 ms. The [0.5 run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) measured 78 ms. These are individual runs on different machines. Both measure command processing and exclude live recognition, approval, model response and rendering.
 
 Tools shows session-only timing samples from the recognizer’s sound-start event to level feedback, first partial and automatic input, plus transcript-to-input, snapshot, first reply text and complete reply times. These events exclude audio hardware delay and final display latency. No timing data is sent to a server.
 

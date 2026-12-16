@@ -616,8 +616,13 @@ void bridge(const char* id,const char* raw,void*){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
- POINT p=xy(x,y);unmark();DwmFlush();
+ POINT p=xy(x,y);
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
+ // Keyboard actions use UI Automation identity. Only pixel comparisons
+ // need to wait for a previously visible overlay to leave the compositor.
+ bool covered=IsWindowVisible(marker)||IsWindowVisible(grid);
+ unmark();
+ if(at&&covered)DwmFlush();
  if(at&&op=="mark"&&x>=0&&x<1000&&y>=0&&y<1000){
  RECT panel{};GetWindowRect(bar,&panel);
  if(PtInRect(&panel,p)){
@@ -632,7 +637,11 @@ void bridge(const char* id,const char* raw,void*){
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  if(op=="mark"){
  releaseField();
- if(at){pixels=sample(p);mark(p,a[8],value,atoi(a[9].c_str()));}
+ if(at){
+  if(kind=="point")pixels.clear();
+  else pixels=sample(p);
+  mark(p,a[8],value,atoi(a[9].c_str()));
+ }
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
  done("true");return;
  }
