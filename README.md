@@ -10,11 +10,11 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SHA256SUMS.txt)
 
-Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access. The clip below shows the older 0.5 interface.
+Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
-[![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.5.0-alpha.1)
+[![SkyGlide's paper plane follows the pointer, labels two photos and draws an underline in the gallery](desktop-ink.gif)](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626)
 
-This accelerated clip uses [a real Windows test session](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) with scripted transcripts. The social edit adds synthetic voice clips, captions, music and zooms. The Windows download uses the microphone through Windows speech recognition.
+This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626) shows the native overlay on a test gallery. The walkthrough supplies a scripted command and moves the pointer to test hovering. The plane draws without moving the mouse. [Try it on your PC](#draw-over-a-window) or [watch the earlier window-management demo](desktop.gif).
 
 ## Try it
 
@@ -44,7 +44,7 @@ Built-in drawing works locally without an image or key. To ask a vision model to
 
 Expand the bar and choose **Tools**. Select **Watch window** to check one window’s accessible controls once a second for up to five minutes. The indicator reports changed areas and possible error labels. Switching apps, a protected field detected during a scan, locking, stopping or expiry ends observation. There is no background video upload. One-off image requests are separate.
 
-**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Allow Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
+**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Start Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
 
 Choose a light or dark panel, cursor speed, a mask, a VS Code project directory or a custom wake phrase. Enable wake mode in **Voice & control**. With no override, “Hey Glide” and “Hey SkyGlide” both work. Hindi and Telugu navigation aliases include “नीचे स्क्रॉल करो”, “గ్రిడ్ చూపించు” and “Chrome kholo”. Actual transcription depends on the installed speech engine and language.
 
@@ -193,4 +193,4 @@ gradle -p android lintDebug
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/build/outputs/apk/debug/SkyGlide-debug.apk
 ```
 
-The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.
+The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. It checks that the plane follows the pointer, a three-mark scene appears in stages, the pointer stays still during the drawing and the marks disappear on request. The runner also checks immediate drawing with reduced motion. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.
