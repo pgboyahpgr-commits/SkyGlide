@@ -1,7 +1,0 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="310dp" android:layout_height="wrap_content" android:padding="22dp" android:orientation="vertical">
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="GLIDECUE   /   REVIEW" android:textColor="#9cc5ff" android:textSize="12sp" android:letterSpacing="0.1"/>
-<EditText android:id="@+id/command" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="61dp" android:hint="Tap Search" android:textSize="21sp" android:inputType="text" android:maxLength="120" android:layout_marginTop="9dp"/>
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Check the command before continuing. Use the exact name of a visible control." android:textColor="#c3cddc" android:textSize="14sp" android:layout_marginBottom="20dp"/>
-<Button android:layout_width="match_parent" android:layout_height="49dp" android:text="Allow once" android:textAllCaps="false" android:onClick="approve" android:textColor="#111d30" android:background="@drawable/button"/>
-<Button android:layout_width="match_parent" android:layout_height="49dp" android:text="Cancel" android:onClick="cancel" android:background="@android:color/transparent" android:textAllCaps="false"/>
-</LinearLayout>

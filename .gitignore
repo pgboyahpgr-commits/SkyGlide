@@ -5,3 +5,8 @@ windows/document.h
 .env
 __pycache__/
 windows/settings_page.h
+.gradle/
+android/build/
+local.properties
+.idea/
+.kotlin/

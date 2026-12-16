@@ -1,0 +1,25 @@
+package dev.glidecue
+
+data class Command(val verb: String, val label: String = "")
+
+fun parseCommand(raw: String): Command? {
+    if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }) return null
+    val text = raw.trim().trimEnd('.', '।')
+    return when (text.lowercase()) {
+        "scroll down", "नीचे स्क्रॉल करो", "కిందకి స్క్రోల్ చేయి" -> Command("down")
+        "scroll up", "ऊपर स्क्रॉल करो", "పైకి స్క్రోల్ చేయి" -> Command("up")
+        "go home", "home", "होम", "హోమ్" -> Command("home")
+        "go back", "back", "वापस", "వెనక్కి" -> Command("back")
+        "recent apps" -> Command("recent")
+        "notifications", "show notifications" -> Command("notifications")
+        else -> {
+            val label = text.substringAfter(' ', "").trim()
+            if (label.isEmpty()) return null
+            when (text.substringBefore(' ').lowercase()) {
+                "tap", "click", "टैप", "ట్యాప్" -> Command("tap", label)
+                "find", "highlight", "ढूंढो", "చూపించు" -> Command("find", label)
+                else -> null
+            }
+        }
+    }
+}
