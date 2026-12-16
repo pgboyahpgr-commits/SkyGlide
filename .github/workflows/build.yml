@@ -27,7 +27,7 @@ jobs:
       - run: python android/build.py
       - uses: actions/upload-artifact@v4
         with:
-          name: GlideCue
+          name: SkyGlide
           path: |
-            dist/GlideCue-Windows-x64.zip
+            dist/*-Windows-x64.zip
             dist/GlideCue-Android.apk
