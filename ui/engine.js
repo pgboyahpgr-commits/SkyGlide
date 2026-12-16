@@ -1,14 +1,14 @@
 const Engine=(()=>{
-const apps=['notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
+const apps=['vs code','chrome','terminal','notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
 const keys=['enter','tab','up','down','left','right','escape','space','backspace','page up','page down','find','new tab','address bar','select all','undo','copy','paste','next tab','previous tab','zoom in','zoom out','reset zoom','go back','go forward','refresh','home','end','full screen','large icons','details view','next desktop','previous desktop']
-const arrangements=['snap left','snap right','maximize','minimize','restore','center','show desktop','restore windows','task view']
+const arrangements=['snap left','snap right','maximize','minimize','restore','center','show desktop','restore windows','task view','undo layout']
 const sound=['volume up','volume down','toggle mute','play pause','next track','previous track']
 const kinds=['answer','point','click','double','key','type','scroll','open','window','switch','media','search','grid','list']
 const norm=s=>s.toLowerCase().replace(/[.?!]+$/,'').trim()
 function check(a){
  if(!a||!kinds.includes(a.kind)) throw Error('I could not identify a supported action.')
  const {kind,x,y}=a,value=a.value??'',note=a.note??''
- if(typeof value!=='string'||typeof note!=='string'||value.length>500||note.length>1400||
+ if(typeof value!=='string'||typeof note!=='string'||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value)||value.length>500||note.length>1400||
  (kind==='window'&&!arrangements.includes(value))||(kind==='media'&&!sound.includes(value))||
  (['switch','search'].includes(kind)&&(!value.trim()||value.length>160||/[\x00-\x1f]/.test(value)))||
  (kind==='key'&&!keys.includes(value))||(kind==='open'&&!apps.includes(value))||
@@ -29,8 +29,55 @@ function cellNumber(text){
  const unit=small.indexOf(parts[1])
  return parts.length===2&&base>=20&&unit>0&&unit<10?base+unit:0
 }
+// Translate only known navigation phrases. Never rewrite dictated text.
+function localize(q){
+ const phrases=new Map([
+ ['नीचे स्क्रॉल करो','scroll down'],['ऊपर स्क्रॉल करो','scroll up'],
+ ['కిందకి స్క్రోల్ చేయి','scroll down'],['పైకి స్క్రోల్ చేయి','scroll up'],
+ ['scroll down చేయి','scroll down'],['scroll up చేయి','scroll up'],
+ ['ग्रिड दिखाओ','show grid'],['గ్రిడ్ చూపించు','show grid'],
+ ['बटन दिखाओ','show buttons'],['బటన్లు చూపించు','show buttons'],
+ ['undo what you just did','undo layout'],['undo window change','undo layout']
+ ])
+ const app=q.match(/^(.+?) (?:खोलो|खोलें|kholo|ఓపెన్ చేయి|open chey|open cheyyi|తెరువు)$/)
+ if(app)return 'open '+({'क्रोम':'chrome','క్రోమ్':'chrome','नोटपैड':'notepad','నోట్‌ప్యాడ్':'notepad'}[app[1]]||app[1])
+ return phrases.get(q)||q
+}
+function speech(text,wake='',required=false){
+ let body=text.trim()
+ const prefixes=[wake||'hey glide',...(wake?[]:['hey skyglide','hey sky glide'])]
+ const prefix=prefixes.find(w=>body.toLowerCase().startsWith(w.toLowerCase())&&/[, ]/.test(body[w.length]))
+ if(prefix)body=body.slice(prefix.length).replace(/^[, ]+/,'')
+ const trigger=body.match(/^(?:hold on|wait|stop|cancel|रुको|ఆగు|ఆపు)(?=$|[ ,.!?।])[ ,.!?।]*/i)
+ const interrupt=!!trigger
+ if(trigger&&norm(body)!=='stop listening')body=body.slice(trigger[0].length)
+ return {interrupt,body:required&&!prefix?'':body,woke:!!prefix}
+}
+function redirect(text,context,now){
+ if(!context||now-context.time>90000)return text
+ const q=norm(text)
+ if(/^only .+/.test(q))return 'search for '+q.slice(5)
+ if(/^(under|below|less than|with) .+/.test(q))return 'search for '+context.query+' '+q
+ return text
+}
+const recipes={
+ 'start coding mode':['Open VS Code','Snap left','Open Chrome','Snap right','Open Terminal'],
+ 'prepare for my meeting':['Open Calendar'],
+ 'study mode':['Open Notepad','Snap left','Open Chrome','Snap right']
+}
+function routine(steps){
+ if(!Array.isArray(steps)||!steps.length||steps.length>8)throw Error('Choose one to eight steps.')
+ return steps.map(step=>{
+ if(typeof step!=='string'||step.length>100)throw Error('Invalid step.')
+ const a=check(direct(step))
+ if(!['open','window','media','key','scroll'].includes(a.kind)||
+    (a.kind==='key'&&!quick(a))||['undo layout','show desktop','task view','restore windows','snipping tool'].includes(a.value))
+ throw Error('Use app launches, window layouts, media, scrolling or navigation keys only.')
+ return step.trim()
+ })
+}
 function direct(text){
- const q=norm(text).replace(/^(please |can you )/,'')
+ const q=localize(norm(text).replace(/^(please |can you )/,''))
  const k=q.replace(/^(?:could you |please )/,'').replace(/\b(?:this|the|current|my) (?:app|window)\b/g,'').replace(/ +/g,' ').trim()
  if(/^(?:list|show|what are) (?:my |the )?(?:open |running )?(?:windows|apps)(?: are open)?$/.test(k)||k==='what is open')return {kind:'list'}
  if(/^(?:show |display |open )?(?:the )?(?:number |numbered )?grid$/.test(k))return {kind:'grid'}
@@ -52,11 +99,13 @@ function direct(text){
  if(sound.includes(music))return {kind:'media',value:music}
  const focus=q.match(/^(?:switch(?: back)? to|focus|bring up|go to) (?:the )?(.+)/)
  if(focus)return {kind:'switch',value:focus[1]}
+ const chrome=q.match(/^open chrome and (?:search for|google) (.+)$/)
+ if(chrome)return {kind:'search',value:chrome[1],chrome:true}
  const search=q.match(/^(?:search (?:the web |google )?for|google) (.+)$/)
  if(search)return {kind:'search',value:search[1]}
  if(keys.includes(k))return {kind:'key',value:k}
  let m=q.match(/^(open|launch) (?:the )?(.+)/)
- if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser')
+ if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser').replace(/^(visual studio code|vscode)$/,'vs code').replace('google chrome','chrome').replace('windows terminal','terminal')
  if(apps.includes(name))return {kind:'open',value:name}}
  if(/^type .+/i.test(text))return {kind:'type',value:text.slice(5)}
  if(/^scroll (up|down)$/.test(k))return {kind:'scroll',value:k.slice(7),x:500,y:500}
@@ -67,7 +116,7 @@ function direct(text){
 }
 // Only explicit, local, reversible navigation is eligible for unattended execution.
 function quick(a){
- return !!a&&(['window','switch','list','grid','scroll','media'].includes(a.kind)||
+ return !!a&&!['undo layout','terminal','chrome','vs code'].includes(a.value)&&(['window','switch','list','grid','scroll','media'].includes(a.kind)||
    (a.kind==='open'&&!['browser','snipping tool'].includes(a.value))||
    (a.kind==='key'&&['next tab','previous tab','zoom in','zoom out','reset zoom','home','end','page up','page down','large icons','details view','next desktop','previous desktop'].includes(a.value)))
 }
@@ -117,6 +166,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

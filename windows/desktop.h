@@ -109,12 +109,14 @@ bool openFolder(string name){
  bool ok=(INT_PTR)ShellExecuteW(bar,L"open",path,nullptr,nullptr,SW_SHOWNORMAL)>32;
  CoTaskMemFree(path);return ok;
 }
-bool searchWeb(string query){
+#include "workflows.h"
+bool searchWeb(string query,bool chrome){
  if(query.empty()||query.size()>600)return false;
  string link="https://www.google.com/search?q=";
  for(unsigned char c:query){
  if((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z'))link+=c;
  else{char hex[4];snprintf(hex,4,"%%%02X",c);link+=hex;}}
+ if(chrome)return openTool("chrome",wide(link));
  return (INT_PTR)ShellExecuteW(bar,L"open",wide(link).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
 bool showingButtons=false;

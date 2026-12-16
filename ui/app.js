@@ -18,6 +18,7 @@ icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
+let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
@@ -122,8 +123,8 @@ $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
 function stop(silent=false){
  releasePreview(false)
- clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
- if(!silent){buttonMap=null;lastPoint=null}
+ clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
+ if(!silent){buttonMap=null;lastPoint=null;partial=''}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -133,7 +134,7 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
- if(!on){hands=false;if(busy)stop(true)}
+ if(!on){interrupted=false;hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
@@ -217,19 +218,19 @@ async function next(task,steps,g){
  if(['list','grid'].includes(a.kind))throw Error('Say “list windows” or “show grid” directly.')
  a=Engine.review(a,mode)
  if(a.kind==='answer')return finish('Reply',a.note||'No further action suggested.')
- const args=[frame.id,a.kind,a.value,a.x,a.y]
+ const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'']
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
  if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'The blue ring marks the spot. No input sent.')
- const desc=Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
+ const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.length&&steps.at(-1)===desc&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
- const manual=viaModel||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
+ const manual=viaModel||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
  const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
- const automatic=!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
+ const automatic=!workflow&&!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
@@ -251,7 +252,11 @@ async function settle(p,version){
  await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
  if(gen!==p.g)return
  if(targetVersion!==arrived&&p.a.kind==='open')throw Error('Focus changed again. I stopped the sequence.')
- if(p.a.kind!=='open'||!['pictures','downloads','documents','music','videos'].includes(p.a.value))return
+ if(p.a.kind!=='open')return
+ if(!['pictures','downloads','documents','music','videos'].includes(p.a.value)){
+ if(!await call('launched',p.a.value))throw Error('I could not verify the opened app. Remaining steps cancelled.')
+ return
+ }
  // The initial foreground event can carry an empty or generic Explorer
  // title. Only continue with a fresh match on the same Explorer window.
  const deadline=performance.now()+1600
@@ -275,7 +280,7 @@ async function approve(){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- await wait(quick?45:p.automatic?100:380)
+ await wait(quick?25:p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false
@@ -284,6 +289,7 @@ async function approve(){
  await call('act',...p.args)
  if(gen!==p.g)return
  if(!p.viaModel){
+ if(p.a.kind==='search')searchContext={query:p.a.value,time:Date.now(),chrome:p.args[5]==='chrome'}
  stepsDone++
  if(queue.length){
  show('Next step',p.desc,p.a.kind==='open'?'Waiting for the new window…':'Preparing the next step…')
@@ -301,10 +307,17 @@ async function approve(){
 }
 async function submit(text,spoken=false){
  text=text.trim();if(!text)return
+ const updated=Engine.redirect(text,searchContext,Date.now())
+ if(updated!==text)text=searchContext.chrome?'open chrome and '+updated:updated
+ else if(!/^((open chrome and )?search|google) /i.test(text))searchContext=null
  stop(true);voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
- if(spoken&&hands&&mode==='assist'){
+ const recipe=Object.hasOwn(Engine.recipes,Engine.norm(text))?Engine.recipes[Engine.norm(text)]:null
+ if(recipe){
+ if(mode==='guide')return finish('Routine',recipe.join(' → '))
+ workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
+ }else if(spoken&&hands&&mode==='assist'){
  queue=Engine.sequence(text);totalSteps=queue.length
  text=queue.shift()
  }
@@ -314,7 +327,7 @@ window.signal=(name,data)=>{
  switch(name){
  case 'locked':
  stop(true);listening=hands=false;call('mic','off')
- buttonMap=lastPoint=null;history=[];current='Active window'
+ searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
@@ -328,7 +341,14 @@ window.signal=(name,data)=>{
  for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
  clearTimeout(levelTimer);levelTimer=setTimeout(()=>{for(const e of document.querySelectorAll('.wave i'))e.style.height='3px'},250)
  break}
- case 'partial':if(listening&&Date.now()>=quietUntil&&!busy){
+ case 'partial':{
+ if(!listening)break
+ const part=Engine.speech(data,wakePhrase,config.wake)
+ // A hypothesis may revoke authority. Only a final transcript can grant it.
+ if(part.interrupt&&!interrupted&&Engine.norm(data)!=='stop listening'){
+ interrupted=true;stop()
+ }
+ if(Date.now()<quietUntil||busy)break
  if(data===partial)break
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
@@ -340,21 +360,28 @@ window.signal=(name,data)=>{
  case 'focus':compact=false;view('main');$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
  case 'micError':listening=false;hands=false;stop(true);reject(data);break
- case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “Hey Glide”.':'Try “open Notepad” or “scroll down”.');break
+ case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
  case 'heard':{
  if(!listening)return
- let q=Engine.norm(data)
- if(/^(?:(?:hey )?glide[, ]+)?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
+ const turn=Engine.speech(data,wakePhrase,config.wake)
+ const q=Engine.norm(turn.body)
+ const revoked=interrupted;interrupted=false
+ if(/^(?:(?:hey )?(?:sky ?)?glide[, ]+)?stop listening$/.test(Engine.norm(data))||q==='stop listening'){stop();setMic(false);return}
+ if(turn.interrupt||revoked){
+ stop()
+ if(!turn.interrupt||!q||q.startsWith('glide '))return
+ }else{
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
  if(Date.now()<quietUntil||sharing||drive||waitingForLaunch)return
- if(pending?.code&&q===pending.code){approve();return}
- if(q==='glide approve'){if(pending?.voiceOK)approve();return}
- if(config.wake&&!/^hey glide[ ,]/.test(q))return
- q=q.replace(/^hey glide[, ]+/,'')
+ const approval=Engine.norm(data)
+ if(pending?.code&&approval===pending.code){approve();return}
+ if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
+ }
+ if(!q)return
  if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
  if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
  if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
- submit(data.replace(/^hey glide[, ]+/i,''),true);break
+ submit(turn.body,true);break
  }
  }
 }
@@ -369,7 +396,8 @@ function renderCommands(){
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
- 'Apps & folders':['Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],
+ 'Routines':['Start coding mode','Study mode','Undo what you just did'],
+ 'Apps & folders':['Open VS Code','Open Chrome','Open Terminal','Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],
  'Browsing':['Scroll down','Scroll up','Previous tab','Next tab','Zoom in','Zoom out','Find'],
  'Audio':['Volume up','Volume down','Play pause','Next track']})){
  const options=phrases.filter(q=>(category+' '+q).toLowerCase().includes(filter))
@@ -455,7 +483,7 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{searchContext=null;history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('init').then(title=>{current=title;draw();call('config').then(c=>applyConfig(c,true))})

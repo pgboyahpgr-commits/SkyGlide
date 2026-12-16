@@ -85,3 +85,38 @@ test('window placement accepts conversational phrases and stays bounded',()=>{
  }
  assert.equal(E.sequence('snap right then show grid').length,2)
 })
+test('interrupts work through wake gating, replacements respect the wake phrase',()=>{
+ for(const phrase of ['Wait','stop.','रुको','ఆగు','hold on!','Cancel']){
+  assert.deepEqual(E.speech(phrase,'',true),{body:'',interrupt:true,woke:false})
+ }
+ assert.equal(E.speech('Hey SkyGlide, wait, Type Hello','',true).body,'Type Hello')
+ assert.equal(E.speech('Pilot, open Calculator','Pilot',true).body,'open Calculator')
+ assert.equal(E.speech('pilotage, snap left','pilot',true).body,'')
+ assert.equal(E.speech('waiter').interrupt,false)
+ assert.equal(E.speech('type stop').interrupt,false)
+ assert.equal(E.speech('stop listening').body,'stop listening')
+})
+test('search refinements expire and stay local until approved',()=>{
+ const c={query:'laptops',time:100}
+ assert.equal(E.redirect('under ₹70,000',c,400),'search for laptops under ₹70,000')
+ assert.equal(E.redirect('only gaming laptops',c,400),'search for gaming laptops')
+ assert.equal(E.redirect('under ₹70,000',c,91000),'under ₹70,000')
+ assert.equal(E.redirect('type under ₹70,000',c,400),'type under ₹70,000')
+ assert.equal(E.direct('open Chrome and search for laptops').chrome,true)
+})
+test('local commands handle mixed languages without changing dictation',()=>{
+ for(const cmd of ['Chrome खोलो','क्रोम खोलो','Chrome open cheyyi','క్రోమ్ తెరువు'])
+  assert.equal(E.direct(cmd).value,'chrome')
+ assert.equal(E.direct('type Chrome खोलो').value,'Chrome खोलो')
+ assert.equal(E.direct('नीचे स्क्रॉल करो').value,'down')
+ assert.equal(E.direct('గ్రిడ్ చూపించు').kind,'grid')
+})
+test('routines cannot store arbitrary commands, credentials or hidden control characters',()=>{
+ for(const steps of Object.values(E.recipes))assert.deepEqual(E.routine(steps),steps)
+ for(const text of ['type password','click send','enter','open cmd','search for test','show desktop','press paste','undo layout'])
+  assert.throws(()=>E.routine([text]))
+ assert.throws(()=>E.routine(Array(9).fill('scroll up')))
+ assert.throws(()=>E.check({kind:'type',value:'hidden\u202Etxt'}))
+ assert.equal(E.quick(E.direct('Open Terminal')),false)
+ assert.equal(E.direct('undo what you just did').value,'undo layout')
+})

@@ -46,7 +46,7 @@ HWND bar,target,marker;
 WNDPROC oldproc;
 string token;
 atomic<int> epoch{1},micEpoch{0};
-bool listening=false;
+bool listening=false,locked=false;
 ISpVoice* voice;
 IUIAutomation* ua;
 IUIAutomationElement* proposedField;
@@ -115,10 +115,13 @@ void mic(int id){
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
- if(!ok)post("micError","Install an English Windows Speech pack and allow desktop microphone access.",id);
+ // Endpointing remains with the installed speech engine. Unsupported properties
+ // leave the recognizer's own silence timeouts intact.
+ if(ok){rec->SetPropertyNum(L"ResponseSpeed",350);rec->SetPropertyNum(L"ComplexResponseSpeed",600);}
+ if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
  while(ok&&id==micEpoch){
- if(ctx->WaitForNotifyEvent(125)!=S_OK)continue;
+ if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
@@ -273,6 +276,7 @@ bool sendText(wstring t){
  return SendInput(a.size(),a.data(),sizeof(INPUT))==a.size();
 }
 bool launch(string name){
+ if(name=="chrome"||name=="vs code"||name=="terminal")return openTool(name);
  wstring path;wchar_t sys[MAX_PATH];GetSystemDirectory(sys,MAX_PATH);
  if(name=="notepad"||name=="calculator"||name=="paint")path=wstring(sys)+L"\\"+(name=="notepad"?L"notepad.exe":name=="paint"?L"mspaint.exe":L"calc.exe");
  else if(name=="sound settings")path=L"ms-settings:sound";
@@ -360,6 +364,9 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
+ if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
+ bad("Windows is locked.");return;
+ }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
@@ -395,6 +402,9 @@ void bridge(const char* id,const char* raw,void*){
  string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
+ }
+ if(op=="launched"){
+ done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
  }
  if(op=="folderTitle"){
  // Explorer can take focus before its first folder has loaded.
@@ -441,14 +451,14 @@ void bridge(const char* id,const char* raw,void*){
  armed=false;
  }
  if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
- bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value):globalMove(value);
+ bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
  if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
- if(kind=="window"){if(op=="mark"||arrange(bound,value))done("true");else bad("This window cannot be arranged.");return;}
+ if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
  POINT p=xy(x,y);unmark();DwmFlush();
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
@@ -468,7 +478,9 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
- if(GetForegroundWindow()!=bound){bad("Another window took focus.");return;}
+ LASTINPUTINFO finalInput{sizeof finalInput};
+ if(!GetLastInputInfo(&finalInput)||finalInput.dwTime!=armedAt||GetForegroundWindow()!=bound){
+ bad("Input or focus changed. Nothing sent.");return;}
  bool ok=false;
  if(kind=="type")ok=sendText(wide(value));
  else if(kind=="key")ok=keyInput(value);
@@ -486,8 +498,13 @@ void bridge(const char* id,const char* raw,void*){
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
+ locked=true;layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
  ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
  }
+ if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){
+ locked=false;return 0;
+ }
+ if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER))return 0;
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
@@ -508,6 +525,16 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}
  return 0;}
+ if(msg==WM_MOVING){
+ RECT& r=*reinterpret_cast<RECT*>(l);
+ MONITORINFO info{sizeof info};
+ if(GetMonitorInfo(MonitorFromRect(&r,MONITOR_DEFAULTTONEAREST),&info)){
+ auto d=info.rcWork;int margin=MulDiv(16,GetDpiForWindow(bar),96);
+ auto snap=[&](LONG a,LONG b){return abs(a)<margin?a:abs(b)<margin?b:0L;};
+ OffsetRect(&r,snap(d.left-r.left,d.right-r.right),snap(d.top-r.top,d.bottom-r.bottom));
+ }
+ return TRUE;
+ }
  if(msg==WM_DPICHANGED){event("layout");}
  return CallWindowProc(oldproc,h,msg,w,l);
 }
@@ -540,7 +567,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  createDock(inst);
  WTSRegisterSessionNotification(bar,NOTIFY_FOR_THIS_SESSION);
  hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
- GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
+ GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,30,nullptr);
  hotkeys[0]=RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
  hotkeys[2]=RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
  hotkeys[1]=RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
