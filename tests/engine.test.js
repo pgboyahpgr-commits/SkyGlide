@@ -120,3 +120,12 @@ test('routines cannot store arbitrary commands, credentials or hidden control ch
  assert.equal(E.quick(E.direct('Open Terminal')),false)
  assert.equal(E.direct('undo what you just did').value,'undo layout')
 })
+test('teaching commands are strictly read-only even with actionable labels',()=>{
+ for(const [text,shape] of [['circle number 12','circle'],['draw an arrow to save','arrow'],['highlight button two','highlight']]){
+  const aim=E.direct(text)
+  assert.equal(aim.kind,'point')
+  assert.equal(aim.shape,shape)
+  assert.ok(!E.quick(aim))
+ }
+ assert.equal(E.check({kind:'point',x:1,y:2,shape:'click'}).shape,'')
+})

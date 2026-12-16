@@ -27,7 +27,7 @@ private val colors = darkColorScheme(
 )
 
 @Composable
-private fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit) {
     MaterialTheme(colorScheme = colors) {
         Surface(Modifier.fillMaxSize(), color = colors.background) {
             Column(
@@ -54,6 +54,9 @@ class Main : ComponentActivity() {
         setContent {
             Screen("SkyGlide") {
                 Text(if (connected) "Voice button active" else "Set up voice control", color = colors.primary)
+                FilledTonalButton({ startActivity(Intent(this@Main, CompanionActivity::class.java)) }, Modifier.fillMaxWidth()) {
+                    Text("Send a draft to Windows")
+                }
                 ElevatedCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Try your first command", style = MaterialTheme.typography.titleLarge)

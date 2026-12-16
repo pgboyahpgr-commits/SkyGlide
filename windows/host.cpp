@@ -334,6 +334,7 @@ string http(bool local,string key,string body,int gen,bool speech=false){
 void halt();
 #include "dock.h"
 #include "settings.h"
+#include "phone.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
 // WebView on every animation frame would trigger repeated browser layouts.
 struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
@@ -383,6 +384,20 @@ void bridge(const char* id,const char* raw,void*){
  bad("Windows is locked.");return;
  }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="phones"){
+ string list="[";
+ for(auto& entry:bonded()){
+ if(list.size()>1)list+=",";
+ list+="["+quote(entry.first)+","+quote(entry.second)+"]";
+ }
+ done(list+"]");return;
+ }
+ if(op=="receiveDraft"){
+ thread([seq=string(id),address=arg,gen=int(epoch)](){
+ auto draft=receiveDraft(address,gen);
+ reply(web,seq.c_str(),0,quote(gen==epoch?draft:"").c_str());
+ }).detach();return;
+ }
  if(op=="personal"){done(quote(personal()));return;}
  if(op=="savePersonal"){done(savePersonal(arg)?"true":"false");return;}
  if(op=="config"){done(configJSON());return;}

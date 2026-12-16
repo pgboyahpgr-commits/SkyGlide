@@ -23,3 +23,12 @@ fun parseCommand(raw: String): Command? {
         }
     }
 }
+
+fun draftFrame(text: String): ByteArray? {
+    if (text.isBlank() || text.length > 800 || text.any {
+        it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
+    }) return null
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    if (bytes.size > 2400) return null
+    return byteArrayOf((bytes.size shr 8).toByte(), bytes.size.toByte()) + bytes
+}

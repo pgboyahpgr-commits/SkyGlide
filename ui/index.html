@@ -148,6 +148,10 @@ body{background:#0e1117}
 <button id="useRecent" class="chip">Use recent navigation</button>
 <p id="sessionNote" role="status" class="small">Only saved choices persist, encrypted for this Windows account.</p>
 <div class="row"><button id="forgetPersonal" class="chip">Forget choices</button><button class="primary fill" id="savePersonal">Save locally</button></div>
+<h3>Android companion</h3>
+<p class="small">Pair in Bluetooth settings first. Offer a draft on your phone, then receive it here. You review it before sending.</p>
+<div class="row"><button class="chip" id="phones">Paired devices</button><button class="primary" id="receive" disabled>Receive once</button></div>
+<select id="device" aria-label="Paired phone" hidden></select><p id="transfer" class="small" role="status"></p>
 <h3>Session timings</h3><div id="timings" class="small"></div>
 </div>
 <div id="settings" hidden><h2>Preferences</h2>

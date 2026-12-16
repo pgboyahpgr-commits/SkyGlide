@@ -98,7 +98,28 @@ $('sessionBtn').onclick=async()=>{
  $('watchStart').disabled=false
  }catch{$('watchApp').textContent='Select an application first.'}
 }
-$('sessionBack').onclick=()=>view('main')
+$('phones').onclick=async()=>{
+ const devices=await call('phones')
+ $('device').replaceChildren()
+ for(const [id,name] of devices)$('device').append(new Option(name,id))
+ $('device').hidden=$('receive').disabled=!devices.length
+ $('transfer').textContent=devices.length?'Select your phone.':'No paired devices found.'
+}
+$('receive').onclick=async()=>{
+ if($('text').value){$('transfer').textContent='Clear the current draft first.';return}
+ const g=gen
+ $('receive').disabled=true;$('transfer').textContent='Waiting for your phone…'
+ try{
+ const draft=await call('receiveDraft',$('device').value)
+ if(g!==gen||$('session').hidden)return
+ if(typeof draft!=='string'||!draft.trim()||draft.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(draft)){
+ $('transfer').textContent='No usable draft. Offer it on the selected phone and retry.';return
+ }
+ $('text').value=draft
+ view('main');show('Phone draft','Check your request.','Nothing has run. Press Send when ready.')
+ }finally{$('receive').disabled=!$('device').value}
+}
+$('sessionBack').onclick=()=>{stop(true);view('main')}
 $('useRecent').onclick=()=>{$('steps').value=recent.join('\n')}
 async function savePersonal(forget){
  try{
@@ -429,7 +450,7 @@ window.signal=(name,data)=>{
  case 'watchEnd':watchOff(false);draw();break
  case 'soundStart':speechStart=performance.now();firstPartial=false;break
  case 'locked':
- watchOff(false);recent=[];timings.clear();candidate=null;speechStart=commandStart=0
+ watchOff(false);$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
  
  stop(true);listening=hands=false;call('mic','off')
