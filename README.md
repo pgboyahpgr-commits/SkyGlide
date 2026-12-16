@@ -4,16 +4,29 @@
 
 [Download Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Windows-x64.zip) · [Watch the 0.3 demo](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Demo.mp4) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
 
-[![GlideCue arranging Explorer and Chrome, pointing at a photo, and opening it with approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.2.0-alpha.1)
+[![GlideCue snapping Explorer and Chrome, numbering controls, pointing to a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.3.0-alpha.1)
 
-The earlier 0.2 clip is an accelerated excerpt from a [Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49647917314). File Explorer, Chrome, the numbered overlay and the click are real. The test injects scripted speech events. The full video adds synthetic audio and captions.
+This accelerated excerpt comes from a [Windows desktop test](https://github.com/sivasaiboggu/GlideCue/actions/runs/49749822353). The Win32 bar, Explorer, Chrome and input events are real. The test injects scripted transcripts into a temporary build. The full demo adds captions, synthetic audio and a settings preview. The distributed app uses Windows speech recognition.
 
-GlideCue is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). It has no affiliation with those projects.
+<details>
+<summary>How fast did the Windows test run?</summary>
+
+On a GitHub-hosted Windows runner the median for nine direct navigation commands was **125 ms** (range 125–234 ms). The [earlier build](https://github.com/sivasaiboggu/GlideCue/actions/runs/49714510171) measured 359 ms in its desktop recording before its settings test failed on a refused connection. The updated test accepts both ways Windows refuses the request.
+
+For each command we timed the interval between the “Working” event and the next “Listening” or “Next step” event. The commands were Snap right, Open Pictures, Large icons, Switch to Atlas, Maximize, Scroll down, Show desktop, Restore windows and Center this window. The follow-up Snap left in the Pictures sequence took 109 ms to dispatch separately. The video uses the time from the scripted final transcript to Windows returning from the input request, which can differ by a timer tick or more.
+
+These are single runs. They exclude microphone recognition, model calls, human approvals and time for a destination app to finish rendering. Windows can accept a request before it is displayed. The test checks Explorer’s final position separately.
+</details>
+
+GlideCue is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). The local control path and PC checks also draw on [DeskDive](https://github.com/lymvista/DeskDive). GlideCue has no affiliation with those projects.
 
 ## What's new in 0.3
 
 GlideCue starts as an always-on-top Win32 bar above your real Windows apps. The compact microphone, live meter, action count and stop button are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
 
+- Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
+- Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
+- Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
 - Click the microphone on the compact bar to enter Hands-free. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
 - Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move GlideCue to another display, right-click its tray icon on that display and select **Move to this monitor**.
 - Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama** or **OpenAI**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
@@ -44,6 +57,8 @@ For hands-free mode, allow desktop microphone access and install the English spe
 | Navigate | Next tab, previous tab, page down, scroll up, zoom in, reset zoom, next desktop, large icons | Uses the active app. Shortcuts can behave differently outside the intended app. |
 | Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
 | Interact | Click File, double click number 24, type Hello, press Enter, search for sunset photos | Requires review. Approved web searches send the query to Google in your browser. |
+
+The cancellation delay for direct hands-free navigation is 100 ms. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
 
 Chain up to four supported navigation commands with **then**. After an app launch, the sequence pauses until a new foreground target appears. Keep other apps from stealing focus. Check the target if the result looks unexpected. Say **Cancel** to interrupt. Commands from people nearby or from speakers can be misheard. Turn off listening when you step away.
 
