@@ -29,6 +29,7 @@ with sync_playwright() as pw:
  if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='ask'&&window.holdInk)await new Promise(resolve=>window.releaseInk=resolve)
  if(op==='ask'&&window.inkResponse)return {message:{content:JSON.stringify(window.inkResponse)}}
  if(op==='ask'&&window.liveFixture)return {message:{content:JSON.stringify({kind:'click',x:200,y:120,value:'Home'})}}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
@@ -196,8 +197,11 @@ with sync_playwright() as pw:
  p.fill('#steps','Open Notepad\nSnap right')
  p.select_option('#speed','100');p.select_option('#mask','left')
  p.select_option('#theme','light')
+ assert p.is_checked('#companion')
+ p.uncheck('#companion')
  p.click('#savePersonal')
  assert count('savePersonal')==1
+ assert p.evaluate("JSON.parse(calls.find(x=>x[0]==='savePersonal')[1]).companion") is False
  assert 'private' not in p.evaluate("calls.find(x=>x[0]==='savePersonal')[1]")
  p.select_option('#routineList','-1')
  p.fill('#shortcut','My MORNING');p.fill('#steps','Snap left');p.click('#savePersonal')
@@ -339,6 +343,13 @@ with sync_playwright() as pw:
  p.evaluate("window.inkResponse.marks[0].action='click'")
  cmd('Annotate this chart')
  assert count('ink')==2 and count('act')==13 and p.text_content('#state')=='Paused'
+ p.evaluate("delete window.inkResponse.marks[0].action;window.holdInk=true")
+ cmd('Annotate this chart')
+ p.wait_for_function("typeof window.releaseInk==='function'")
+ fire('target','Different app')
+ p.evaluate("window.releaseInk()")
+ p.wait_for_timeout(100)
+ assert count('ink')==2 and count('act')==13 and p.is_hidden('#watchStrip')
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

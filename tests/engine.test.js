@@ -190,7 +190,7 @@ test('screen ink resolves grid cells, pointer and unique controls locally',()=>{
  assert.deepEqual(E.inkRequest('Clear annotations.'),[])
  assert.equal(E.inkRequest('Type a new line'),null)
  assert.equal(E.inkRequest('Circle number 22'),null)
- assert.equal(E.inkRequest('Write Click Send on screen')[0].text,'Click Send')
+ assert.equal(E.inkRequest('Please write Click Send on screen')[0].text,'Click Send')
  assert.throws(()=>E.placeInk(E.inkRequest('Write Note here'),{}))
  assert.throws(()=>E.placeInk(E.inkRequest('Underline Save'),{labels:[['Save',1,3],['Save',55,32]]}))
  assert.throws(()=>E.inkRequest('Write Cost at number 61'))

@@ -246,6 +246,7 @@ function checkInk(marks){
  })
 }
 function inkRequest(text){
+ text=text.trim().replace(/^(?:please|can you|could you) +/i,'')
  if(/^(?:clear|erase|hide) (?:the |all )?(?:ink|drawings|annotations|screen notes)$/i.test(norm(text)))return []
  if(!/^(write |underline |circle |highlight |draw an arrow to )/i.test(text))return null
  const parts=text.split(/\s*;\s*|,?\s+(?:and then |then |and )(?=(?:circle|highlight|underline|draw an arrow to|write) )/i)

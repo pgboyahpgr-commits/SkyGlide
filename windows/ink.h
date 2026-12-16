@@ -9,6 +9,7 @@ struct Item {
  string shape;
  wstring text;
  RECT card{},tile{};
+ float fontSize{};
  vector<PointF> path;
  DWORD start{},writeTime{};
 };
@@ -132,9 +133,24 @@ void layout(Item& m,int index){
  int x=m.at.x,y=m.at.y;
  m.tile={x-u(85),y-u(58),x+u(85),y+u(58)};
  if(!m.text.empty()){
-  int w=u(clamp(int(m.text.size())*11+55,128,288));
-  int h=u(m.text.size()>20?76:48);
-  if(w>area.right-area.left-8||h>area.bottom-area.top-8)return;
+  // Measure with the same font used to paint. In particular, wide letters
+  // in short handwritten labels should not wrap into a single-line card.
+  int maxWidth=min(u(320),int(area.right-area.left-8));
+  if(maxWidth<u(118))return;
+  Bitmap probe(1,1,PixelFormat32bppPARGB);
+  Graphics measure(&probe);measure.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+  FontFamily ui(L"Segoe UI"),hand(L"Segoe Print");
+  m.fontSize=(m.text.size()>20?15.f:17.f)*scale;
+  Font font(hand.IsAvailable()?&hand:&ui,m.fontSize,FontStyleRegular,UnitPixel);
+  RectF bounds{};
+  if(measure.MeasureString(m.text.c_str(),-1,&font,PointF(0.f,0.f),&bounds)!=Ok)return;
+  int w=clamp(int(ceil(bounds.Width))+u(60),u(118),maxWidth);
+  RectF box(0,0,float(w-u(48)),float(u(180)));
+  INT fit=0,lines=0;
+  if(measure.MeasureString(m.text.c_str(),-1,&font,box,nullptr,&bounds,&fit,&lines)!=Ok||
+     fit<int(m.text.size()))return;
+  int h=max(u(48),int(ceil(bounds.Height))+u(12));
+  if(h>area.bottom-area.top-8)return;
   RECT panel{};GetWindowRect(bar,&panel);
   int best=INT_MAX;
   for(auto delta:vector<POINT>{{-w/2,u(46)},{-w/2,-h-u(46)},{u(86),-h/2},{-w-u(86),-h/2}}){
@@ -149,7 +165,7 @@ void layout(Item& m,int index){
    }
    if(score<best){best=score;m.card=r;}
   }
-  RECT bounds{};UnionRect(&bounds,&m.card,&m.tile);m.tile=bounds;
+  RECT extents{};UnionRect(&extents,&m.card,&m.tile);m.tile=extents;
  }
  auto point=[&](float dx,float dy){m.path.emplace_back(x+dx*scale,y+dy*scale);};
  for(int i=0;i<=72;i++){
@@ -211,7 +227,7 @@ bool paint(Item& m,int index,float trace,float write){
    StringFormat fmt;fmt.SetLineAlignment(StringAlignmentCenter);fmt.SetTrimming(StringTrimmingEllipsisCharacter);
    // Clip the shaped text so partial frames never split a character cluster in the string.
    if(write<1)g.SetClip(RectF(box.X,box.Y,box.Width*write,box.Height),CombineModeIntersect);
-   Font font(hand.IsAvailable()?&hand:&ui,(m.text.size()>20?15.f:17.f)*scale,FontStyleRegular,UnitPixel);
+   Font font(hand.IsAvailable()?&hand:&ui,m.fontSize,FontStyleRegular,UnitPixel);
    g.DrawString(m.text.c_str(),-1,&font,box,&fmt,&paper);
   }
  }
