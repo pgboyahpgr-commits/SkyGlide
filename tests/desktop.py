@@ -34,6 +34,7 @@ settings.write_text(settings.read_text(encoding='utf-8').replace(
 ),encoding='utf-8')
 panel=work/'ui/app.js'
 script=panel.read_text(encoding='utf-8').replace("partial='';$('state')","call('trace',state+' | '+msg);partial='';$('state')")
+script=script.replace("await call('act',...p.args)","await call('act',...p.args);await call('trace','SENT '+p.desc)")
 demo="""
 async function walkthrough(){
  await call('trace','ready')
@@ -47,6 +48,7 @@ async function walkthrough(){
  ['Switch to Atlas',1450,1700],
  ['Maximize',1050,1800],
  ['Scroll down',1000,3250],
+ ['Show buttons',1100,3000],
  ['Show grid',980,2100],
  ['Point to number 33',1520,2450],
  ['Click that',950,2400],
@@ -62,6 +64,7 @@ async function walkthrough(){
  signal('level',30+45*Math.abs(Math.sin(performance.now()/130)))
  await wait(70)
  }
+ await call('trace','FINAL '+phrase)
  signal('heard',phrase)
  await wait(hold)
  if(phrase==='Click that' && pending?.code && pending.a.kind==='click' && pending.a.x===250 && current.startsWith('Atlas')){
@@ -115,7 +118,7 @@ for i,name in enumerate(['Vesper','Tide','Luna','Rust','Dawn','Sound','Lilac','M
         wallpaper=str(work/'wall.bmp')
         im.save(wallpaper)
         user.SystemParametersInfoW(20,0,wallpaper,3)
-    tiles+=f'<article><img src="{(pics/(name+".jpg")).as_uri()}"><p>{name}<small>0{i+1}</small></p></article>'
+    tiles+=f'<article><img role="button" tabindex="0" aria-label="{name}" src="{(pics/(name+".jpg")).as_uri()}"><p>{name}<small>0{i+1}</small></p></article>'
 page=work/'Atlas.html'
 page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style>
 body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
@@ -172,16 +175,18 @@ def check_companion():
     assert url.hostname=='127.0.0.1' and url.fragment
     def post(body,origin=None,token=None):
         conn=http.client.HTTPConnection(url.hostname,url.port,timeout=8)
-        conn.request('POST','/settings',body=body,headers={'Origin':origin or 'http://'+url.netloc,'X-Glide':token or url.fragment})
         try:
+            conn.request('POST','/settings',body=body,headers={'Origin':origin or 'http://'+url.netloc,'X-Glide':token or url.fragment})
             return json.loads(conn.getresponse().read())
-        except http.client.RemoteDisconnected:
+        except ConnectionResetError:  # Includes RemoteDisconnected on a clean refusal
             return None
         finally:
             conn.close()
     assert post('read',token='invalid') is None
     assert post('read',origin='https://example.org') is None
     assert post('read')['provider']=='basic'
+    health=post('health')
+    assert health['automation'] and health['dock'] and len(health['keys'])==4
     assert 'Offline' in post('test|basic||000000||keep')
     assert isinstance(post('act|click|33'),str)
     checked=post('save|cloud|test-model|000001|dummy-token|keep')
@@ -225,4 +230,5 @@ print(log)
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
+assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
 assert native_visible, "The native bar did not appear"

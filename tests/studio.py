@@ -18,6 +18,7 @@ with sync_playwright() as pw:
     fields=[unquote(x) for x in req.post_data.split('|')]
     calls.append(fields)
     content={'provider':'basic','model':'','flags':'000000','hasKey':False}
+    if fields[0]=='health':content=dict(dock=True,automation=True,audio=False,voice=True,keys=[True,True,True,False])
     if fields[0]=='test':content="Model found. Vision support was not tested."
     if fields[0]=='save':content={'provider':fields[1],'model':fields[2],'flags':fields[3],'hasKey':fields[1]=='cloud'}
     route.fulfill(json=content)
@@ -47,6 +48,10 @@ with sync_playwright() as pw:
  page.click('#forget')
  page.wait_for_function("document.getElementById('save').disabled===false")
  assert calls[-1][1]=='basic' and calls[-1][4]==''
+ page.click('text=PC check')
+ page.wait_for_selector('.check')
+ assert page.locator('.check').count()==8 and page.locator('b.missing').count()==2
+ assert page.is_hidden('#save') and calls[-1]==['health']
  for width in (360,768,1280):
     page.set_viewport_size({'width':width,'height':780})
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width

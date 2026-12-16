@@ -52,3 +52,18 @@ test('spoken cell numbers support English dictation and numeric output',()=>{
  assert.equal(E.direct('click number sixty one').x,undefined)
  assert.equal(E.direct('click File').label,'file')
 })
+test('numbered buttons are distinct from grid cells and require fresh Windows labels',()=>{
+ const action=E.direct('Click button one.')
+ const map={windowId:'42',title:'Explorer',labels:[['Downloads',150,220]],expires:800}
+ assert.equal(E.direct('show buttons').kind,'buttons')
+ assert.equal(E.direct('Point to target number twenty four').button,24)
+ assert.equal(E.direct('click number one').x,50)
+ assert.equal(E.resolveButton(action,map,map,700).value,'Downloads')
+ assert.equal(E.quick(action),false)
+ for(const change of [{windowId:'43'},{title:'New'},{labels:[['Delete',150,220]]},{labels:[['Downloads',140,220]]},{labels:[]}]){
+  assert.throws(()=>E.resolveButton(action,map,{...map,...change},700))
+ }
+ assert.throws(()=>E.resolveButton(action,map,map,800))
+ assert.throws(()=>E.resolveButton(action,null,map,700))
+ assert.throws(()=>E.resolveButton(E.direct('click button 65'),map,map,700))
+})

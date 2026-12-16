@@ -12,7 +12,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='init')return 'Untitled — Notepad'
- if(op==='look')return {id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:'fixture'}
+ if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:'fixture'}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
  return true
  }""")
@@ -36,6 +36,17 @@ with sync_playwright() as pw:
  p.click('#prefs');p.select_option('#provider','local');snap('settings');p.click('#save')
  cmd('open the format menu for me');p.click('#allow');p.wait_for_timeout(1450)
  assert count('ask')==2 and count('act')==2 and p.inner_text('#message')=='The menu is open.'
+ cmd('point to Save')
+ assert count('ask')==2 and p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]==='labels'")
+ cmd('Show buttons')
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[2]==='buttons'")
+ cmd('point to button one')
+ assert p.inner_text('#message')=='Here’s Save.'
+ cmd('Click that')
+ assert p.is_visible('#review') and count('ask')==2 and count('act')==2
+ p.click('#cancel')
+ cmd('Click button one')
+ assert p.text_content('#state')=='Paused' and count('ask')==2
  p.click('#collapse');snap('mini');p.click('#expand')
  p.click('#historyBtn');snap('history');p.click('#back')
  p.click('#prefs');p.select_option('#provider','basic');p.click('#save')
