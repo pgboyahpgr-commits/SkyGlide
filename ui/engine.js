@@ -77,6 +77,20 @@ function routine(steps){
  return step.trim()
  })
 }
+function routineLibrary(value){
+ // Migrate the original single shortcut on the next explicit save.
+ const entries=value.routines??(value.name||value.steps?.length?[value]:[])
+ if(!Array.isArray(entries)||entries.length>8)throw Error('Keep up to eight routines. Remove one to make room.')
+ const used=new Set()
+ return entries.map(entry=>{
+ if(typeof entry?.name!=='string'||!/^[\p{L}\p{M}0-9 ]{2,36}$/u.test(entry.name))throw Error('Use 2–36 letters, spaces or numbers for a routine name.')
+ const name=entry.name.trim().toLowerCase().normalize().replace(/ +/g,' ')
+ if(name.length<2||!/\p{L}|[0-9]/u.test(name))throw Error('Choose a longer routine name.')
+ if(used.has(name)||Object.hasOwn(recipes,'start '+name))throw Error('That shortcut is already in use. Choose another name.')
+ used.add(name)
+ return {name,steps:routine(entry.steps)}
+ })
+}
 function downloadCategory(name){
  const ext=name.toLowerCase().split('.').pop()
  const groups={
@@ -238,6 +252,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

@@ -32,7 +32,7 @@ Expand the bar and choose **Tools**. Select **Watch window** to check one window
 
 Choose a light or dark panel, cursor speed, a mask, a VS Code project directory or a custom wake phrase. Enable wake mode in **Voice & control**. With no override, “Hey Glide” and “Hey SkyGlide” both work. Hindi and Telugu navigation aliases include “नीचे स्क्रॉल करो”, “గ్రిడ్ చూపించు” and “Chrome kholo”. Actual transcription depends on the installed speech engine and language.
 
-**My routine** stores one shortcut. Enter a name, then select **Use recent navigation** or enter up to eight supported steps. Review the list before saving. Say “Start” followed by the name. Each step needs manual approval. Typing, clicks, searches and arbitrary programs are excluded. **Forget choices** removes these preferences. Replay the first-use tour from **?**.
+**My routines** stores up to eight shortcuts. Choose **New routine** to add one or select a name to edit it. Use **Remove** and **Save locally** to delete only that routine. Enter a name, then select **Use recent navigation** or enter up to eight supported steps. Review the list before saving. Say “Start” followed by the name. Each step needs manual approval. Typing, clicks, searches and arbitrary programs are excluded. **Forget choices** removes these preferences. Replay the first-use tour from **?**.
 
 ### How fast is it?
 

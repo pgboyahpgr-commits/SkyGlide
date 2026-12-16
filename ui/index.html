@@ -108,6 +108,9 @@ body{background:#0e1117}
 #session{padding:12px 5px;max-height:555px;overflow:auto;scrollbar-width:thin}
 #session label,#session h3{margin:16px 0 0}
 #session h3{font-size:15px}
+#routineList{min-width:0}
+#removeRoutine[aria-pressed=true]{border-color:#eeb972}
+#session :disabled{opacity:.55;cursor:default}
 #session textarea{font:14px/1.5 "Segoe UI",sans-serif;color:inherit;resize:vertical}
 #watchApp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 #watchStrip{background:#16453e;color:#b8fae6;border-radius:12px;font-size:12px;padding:4px 8px;margin-top:8px}
@@ -161,10 +164,11 @@ body{background:#0e1117}
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
 <label>VS Code project folder<input class="field" id="project" maxlength="240" placeholder="C:\Users\me\work\project" autocomplete="off"></label>
-<h3>My routine</h3>
-<p class="small">Say “Start” and your shortcut. Review each step as it runs. Use up to eight navigation commands, one per line.</p>
+<h3>My routines</h3>
+<p class="small">Save up to eight shortcuts. Say “Start” and a name. Review each step as it runs.</p>
+<div class="row"><select id="routineList" aria-label="Choose a routine" class="fill"></select><button id="removeRoutine" class="chip" aria-pressed="false">Remove</button></div>
 <input class="field" id="shortcut" maxlength="36" placeholder="Daily setup" aria-label="Routine name">
-<textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Routine steps"></textarea>
+<textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Up to eight navigation steps, one per line"></textarea>
 <button id="useRecent" class="chip">Use recent navigation</button>
 <p id="sessionNote" role="status" class="small">Only saved choices persist, encrypted for this Windows account.</p>
 <div class="row"><button id="forgetPersonal" class="chip">Forget choices</button><button class="primary fill" id="savePersonal">Save locally</button></div>

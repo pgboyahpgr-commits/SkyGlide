@@ -168,3 +168,15 @@ test('streaming parses only visible text and requires a complete reply',()=>{
  }
  assert.throws(()=>E.replyStream(false)('data: {"choices":[{"delta":{"content":"oops"}}]}\n',true))
 })
+test('routine library upgrades old choices and rejects ambiguous or unsafe shortcuts',()=>{
+ const first={name:'My morning',steps:['Snap left']}
+ const item={name:'పని మొదలు',steps:['Open Notepad']}
+ assert.deepEqual(E.routineLibrary(first),[{...first,name:'my morning'}])
+ assert.deepEqual(E.routineLibrary({routines:[first,item]})[1],item)
+ for(const extra of [{...first,name:'MY  MORNING'}, {...first,name:'coding mode'}, {...item,steps:['type abc']}, {...item,name:'    '},null]){
+  assert.throws(()=>E.routineLibrary({routines:[first,extra]}))
+ }
+ const routines=Array.from({length:8},(_,i)=>({...first,name:'setup '+i}))
+ assert.equal(E.routineLibrary({routines}).length,8)
+ assert.throws(()=>E.routineLibrary({routines:[...routines,item]}))
+})

@@ -193,7 +193,23 @@ with sync_playwright() as pw:
  p.click('#savePersonal')
  assert count('savePersonal')==1
  assert 'private' not in p.evaluate("calls.find(x=>x[0]==='savePersonal')[1]")
+ p.select_option('#routineList','-1')
+ p.fill('#shortcut','My MORNING');p.fill('#steps','Snap left');p.click('#savePersonal')
+ assert count('savePersonal')==1 and 'already' in p.inner_text('#sessionNote')
+ p.fill('#shortcut','Reading time');p.click('#savePersonal')
+ assert count('savePersonal')==2
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='savePersonal').at(-1)[1]).routines.map(r=>r.name)")==['my morning','reading time']
+ p.select_option('#routineList','0')
+ assert p.input_value('#steps')=='Open Notepad\nSnap right'
  snap('tools')
+ p.select_option('#routineList','1')
+ p.click('#removeRoutine')
+ assert p.is_disabled('#steps') and count('savePersonal')==2
+ p.click('#removeRoutine')
+ assert p.input_value('#steps')=='Snap left' and p.is_enabled('#steps')
+ p.click('#removeRoutine');p.click('#savePersonal')
+ assert count('savePersonal')==3 and p.input_value('#shortcut')=='my morning'
+ assert p.locator('#routineList option').count()==2
  p.click('#watchStart')
  fire('observation','20|1|0')
  assert 'top left' in p.inner_text('#changes')

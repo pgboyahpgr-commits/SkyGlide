@@ -30,7 +30,7 @@ The Bluetooth draft feature works without enabling Accessibility. Choose an alre
 
 The local settings service uses a random loopback port, an expiring link, a session token, and host and origin checks. Keep the link private. The page has no desktop-input route. Saved preferences stay in the Windows user profile under the original GlideCue registry key. Saving an API key is optional. Windows DPAPI protects the saved data for that user. A process running as that same user may still access it.
 
-Tools stores the selected mask, wake phrase, panel appearance, project directory and reviewed routine separately under Personal using Windows DPAPI. **Forget choices** deletes those saved choices. History, timing samples, recent navigation and undo records are session data. A separate tour flag remembers dismissal. Removing the program does not remove user settings. Clear choices and disconnect before uninstalling if you want these removed.
+Tools stores the selected mask, wake phrase, panel appearance, project directory and reviewed routines separately under Personal using Windows DPAPI. **Forget choices** deletes those saved choices. History, timing samples, recent navigation and undo records are session data. A separate tour flag remembers dismissal. Removing the program does not remove user settings. Clear choices and disconnect before uninstalling if you want these removed.
 
 **Disconnect OpenAI** switches to Windows controls and removes the configured key. Quitting clears session-only keys. Locking clears recent commands and pauses work but does not disconnect the provider or erase a remembered key. Direct dictation is masked in session history. The active request and review can still show text.
 

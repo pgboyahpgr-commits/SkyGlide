@@ -61,24 +61,41 @@ function observation(data){
  draw()
 }
 function validatePersonal(v){
- const {project='',wake='',name='',steps=[],mask='',theme='dark',speed=220}=v
+ const {project='',wake='',mask='',theme='dark',speed=220}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
-    typeof wake!=='string'||typeof name!=='string'||!Array.isArray(steps)||
-    (wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake))||
-    (!!name!==!!steps.length)||(name&&!/^[\p{L}\p{M}0-9 ]{2,36}$/u.test(name))||
-    Object.hasOwn(Engine.recipes,'start '+name))throw Error('Check the wake phrase, routine name and steps.')
+    typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,name,steps:name?Engine.routine(steps):[],mask,theme,speed}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
  wakePhrase=saved.wake;mask=saved.mask;speed=saved.speed
  $('shell').classList.toggle('light',saved.theme==='light')
 }
-function fillPersonal(){
+function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
- $('speed').value=String(speed);$('shortcut').value=saved.name||'';$('steps').value=(saved.steps||[]).join('\n')
+ $('speed').value=String(speed)
+ const list=$('routineList')
+ list.replaceChildren(new Option('New routine','-1'))
+ for(const [i,item] of (saved.routines||[]).entries())list.add(new Option('Start '+item.name,String(i)))
+ list.value=saved.routines?.[index]?String(index):'-1'
+ editRoutine()
 }
+function markRemoval(remove){
+ for(const id of ['shortcut','steps','useRecent'])$(id).disabled=remove
+ $('removeRoutine').setAttribute('aria-pressed',String(remove))
+ $('removeRoutine').textContent=remove?'Undo':'Remove'
+ $('sessionNote').textContent=remove?'Save locally to remove this routine.':'Up to eight navigation commands, one per line.'
+}
+function editRoutine(){
+ const item=saved.routines?.[$('routineList').value]
+ $('shortcut').value=item?.name||''
+ $('steps').value=item?.steps.join('\n')||''
+ $('removeRoutine').hidden=!item
+ markRemoval(false)
+}
+$('routineList').onchange=editRoutine
+$('removeRoutine').onclick=()=>markRemoval(!$('steps').disabled)
 $('sessionBtn').onclick=async()=>{
  stop(true);if(listening)setMic(false)
  view('session');fillPersonal()
@@ -124,14 +141,28 @@ $('sessionBack').onclick=()=>{stop(true);view('main')}
 $('useRecent').onclick=()=>{$('steps').value=recent.join('\n')}
 async function savePersonal(forget){
  try{
+ const routines=[...(saved.routines||[])]
+ let index=Number($('routineList').value)
+ const remove=$('steps').disabled
+ if(!forget){
+ const name=$('shortcut').value.trim()
+ const steps=$('steps').value.split('\n').map(s=>s.trim()).filter(Boolean)
+ if(remove&&index>=0)routines.splice(index,1)
+ else if(index>=0||name||steps.length){
+ if(index<0)index=routines.length
+ routines[index]={name,steps}
+ }
+ }
  const value=validatePersonal(forget?{}:{
- project:$('project').value.trim(),wake:$('customWake').value.trim(),name:Engine.norm($('shortcut').value),
- steps:$('steps').value.split('\n').map(s=>s.trim()).filter(Boolean),
+ project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
  mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
- if(!await call('savePersonal',forget?'':JSON.stringify(value)))throw Error('Windows could not save these choices.')
- applyPersonal(value);fillPersonal()
+ const data=forget?'':JSON.stringify(value)
+ if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
+ if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
+ applyPersonal(value);fillPersonal(remove?0:index)
  if(forget)recent=[]
- $('sessionNote').textContent=forget?'Saved choices removed.':'Saved on this PC.'+(value.name?' Say “Start '+value.name+'”.':'')
+ const item=value.routines[index]
+ $('sessionNote').textContent=forget?'Saved choices removed.':remove?'Routine removed.':'Saved on this PC.'+(item?' Say “Start '+item.name+'”.':'')
  }catch(e){$('sessionNote').textContent=e.message||String(e)}
 }
 $('savePersonal').onclick=()=>savePersonal(false)
@@ -550,7 +581,7 @@ async function next(task,steps,g){
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
- show('Review · '+(steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
+ show('Review · '+(workflow?(stepsDone+1)+' of '+totalSteps:steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','That request timed out.','Ask again to refresh the target.')}},30000)
 }
 // A launch can change focus before act() resolves, including to a
@@ -638,8 +669,10 @@ async function submit(text,spoken=false){
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
  commandStart=performance.now()
- let recipe=saved.name&&Engine.norm(text)==='start '+saved.name?saved.steps:Object.hasOwn(Engine.recipes,Engine.norm(text))?Engine.recipes[Engine.norm(text)]:null
- if(Engine.norm(text)==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
+ const shortcut=Engine.norm(text).normalize().replace(/ +/g,' ')
+ let recipe=saved.routines?.find(r=>'start '+r.name===shortcut)?.steps
+ if(Object.hasOwn(Engine.recipes,shortcut))recipe=Engine.recipes[shortcut]
+ if(shortcut==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
  if(recipe){
  if(mode==='guide')return finish('Routine',recipe.join(' → '))
  workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
@@ -735,6 +768,7 @@ function renderCommands(){
  'Text only':['Ask how a binary search works','Follow up with an example'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
+ 'My routines':(saved.routines||[]).map(r=>'Start '+r.name),
  'Routines':['Organize my downloads','What am I pointing at?','Open my project in VS Code','Start coding mode','Study mode','Undo what you just did'],
  'Apps & folders':['Open VS Code','Open Chrome','Open Terminal','Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],
  'Browsing':['Scroll down','Scroll up','Previous tab','Next tab','Zoom in','Zoom out','Find'],
