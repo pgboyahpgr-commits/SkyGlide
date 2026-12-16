@@ -15,7 +15,14 @@ with sync_playwright() as pw:
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
- if(op==='chat')return {message:{content:'Open Chrome'}}
+ if(op==='chat'){
+ const chunk=t=>'data: '+JSON.stringify({choices:[{delta:{content:t}}]})+'\\n\\n'
+ const first=chunk('Open')
+ signal('chatChunk',args[3]+'|'+first)
+ if(window.hold)await new Promise(resolve=>window.resumeChat=resolve)
+ signal('chatChunk',args[3]+'|'+chunk(' Chrome'))
+ return first+chunk(' Chrome')+'data: [DONE]\\n\\n'
+ }
  if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
  if(op==='phones')return [['007','Demo phone']]
  if(op==='receiveDraft')return 'Snap left'
@@ -210,6 +217,24 @@ with sync_playwright() as pw:
  fire('locked');fire('focus')
  cmd('Follow up with examples')
  assert p.is_hidden('#chatReview') and count('chat')==1
+ p.evaluate('window.hold=true')
+ cmd('Ask how engines work')
+ p.click('#sendChat')
+ assert p.inner_text('#message')=='Open' and p.text_content('#state')=='Replying'
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='chat').at(-1)[3]).stream")
+ fire('move')
+ assert p.inner_text('#message')=='Open'
+ p.click('#send')
+ p.evaluate('resumeChat()')
+ assert p.text_content('#state')=='Stopped' and count('act')==10
+ cmd('Follow up more')
+ assert p.is_hidden('#chatReview')
+ p.evaluate('window.hold=false')
+ for request in ['Ask about engines','Follow up about fuel']:
+  cmd(request);p.click('#sendChat')
+ cmd('Follow up about range')
+ assert 'about engines' in p.inner_text('#outgoing') and 'about fuel' in p.inner_text('#outgoing')
+ p.click('#discardChat')
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

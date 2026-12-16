@@ -306,7 +306,15 @@ bool launch(string name){
  return (INT_PTR)ShellExecuteW(bar,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
-string http(bool local,string key,string body,int gen,bool speech=false){
+// Only text conversations publish partial output. Never stream action JSON.
+void postChat(int gen,string payload){
+ struct Chunk{int generation;string data;};
+ dispatch(web,[](View,void* x){
+  unique_ptr<Chunk> c((Chunk*)x);
+  if(c->generation==epoch)event("chatChunk",c->data);
+ },new Chunk{gen,std::move(payload)});
+}
+string http(bool local,string key,string body,int gen,bool speech=false,string stream=""){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
  Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
@@ -318,16 +326,26 @@ string http(bool local,string key,string body,int gen,bool speech=false){
  wstring headers=L"Content-Type: application/json\r\n";
  if(!local)headers+=L"Authorization: Bearer "+wide(key)+L"\r\n";
  if(gen!=epoch||!req.h||!WinHttpSendRequest(req.h,headers.c_str(),-1,body.data(),body.size(),body.size(),0)||!WinHttpReceiveResponse(req.h,0))
- return local?"Start Ollama with a vision model on port 11434.":"Check your internet connection.";
+ return local?"Start Ollama on port 11434.":"Check your internet connection.";
  DWORD status=0,len=sizeof status;
  WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr);
  if(status!=200)return "Provider returned HTTP "+to_string(status)+". Check the model, key and quota.";
  string result;DWORD n;char buf[8192];
+ size_t emitted=0,complete=0;ULONGLONG last=0;
  while(gen==epoch){
  if(!WinHttpReadData(req.h,buf,sizeof buf,&n))return "Provider response interrupted.";
  if(!n)break;
  if(result.size()+n>(speech?12000000u:1000000u))return "Provider response too large.";
  result.append(buf,n);
+ if(!stream.empty()){
+  // Delimit on the wire to avoid splitting UTF-8 across WebView messages.
+  for(size_t i=result.size()-n;i<result.size();i++)if(result[i]=='\n')complete=i+1;
+  auto now=GetTickCount64();
+  if(complete>emitted&&(!last||now-last>=40)){
+   postChat(gen,stream+"|"+result.substr(emitted,complete-emitted));
+   emitted=complete;last=now;
+  }
+ }
  }
  return gen==epoch?result:"Stopped";
 }
@@ -452,8 +470,10 @@ void bridge(const char* id,const char* raw,void*){
  if(prefs.provider!="cloud"||a[3]!="@windows"||prefs.key.empty()){
  bad("Reconnect OpenAI in Settings.");return;}
  }
- thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch)](){
- string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
+ thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
+ string result=http(local,key,body,gen,false,stream);
+ auto first=result.find_first_not_of(" \t\r\n");
+ bool ok=first!=string::npos&&(result[first]=='{'||(!stream.empty()&&(result[first]==':'||result.compare(first,5,"data:")==0)));
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
  }

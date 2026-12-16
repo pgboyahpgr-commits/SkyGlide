@@ -9,7 +9,7 @@ The app starts muted. Use **Windows controls** for built-in navigation without a
 | Built-in commands | Windows speech and desktop APIs | Turn the microphone on or off. Opening apps or web searches can make their own connections. |
 | OpenAI vision | The approved image, request and previous actions for that task go to api.openai.com | Each preview expires in 30 seconds. Share once or discard. |
 | Ollama vision | The same inputs go directly to the local Ollama service on port 11434 | Use a local model and check how your server handles data. Approve each image before it goes to Ollama. |
-| Ask and Follow up | Only the text in the review and a fixed assistant instruction go to the selected model | Each turn requires a click. Follow up can include one prior exchange for five minutes. No screenshot or desktop action is attached. |
+| Ask and Follow up | Only the text in the review and a fixed assistant instruction go to the selected model | Each turn requires a click. Follow up can include up to three completed exchanges from the last five minutes. No screenshot or desktop action is attached. |
 | Watch window | Local UI Automation queries on one foreground window, with names and positions summarized by region | Start explicitly in Tools. Stop at any time. No periodic screenshot or model request. |
 | Downloads preview | Local filenames only | Up to 100 ordinary file names are categorized in memory. No file content is read and nothing is moved. |
 | Optional Marin speech | Spoken reply text goes to OpenAI separately | Turn off Marin in Voice & control for Windows speech output. |

@@ -23,7 +23,7 @@ This accelerated clip uses [a real Windows test session](https://github.com/siva
 | “Start coding mode” | Review opening VS Code, snapping it left, opening Chrome, snapping it right and opening Terminal. Save an optional local project folder under Tools. |
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
 | “Organize my downloads” | Preview suggested folders for up to 100 visible files. No files are moved. |
-| “Ask how TCP works” then “Follow up with an example” | Review a text-only request to your model. Only an explicit follow-up includes the previous question and reply, for up to five minutes. |
+| “Ask how TCP works” then “Follow up with an example” | Review a text-only request to your model. See the reply as it arrives. Only an explicit follow-up includes up to three completed exchanges from the last five minutes. Start fresh with “Ask”. |
 | “Explain this error” | With a vision model, review a masked snapshot. Explanation requests are limited to answers and pointers. |
 
 ### Tools

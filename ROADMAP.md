@@ -4,7 +4,7 @@ The current source is a development preview. The version numbers below describe 
 
 | Milestone | Available for testing | Next acceptance check |
 | --- | --- | --- |
-| 0.6 · Conversation | Windows speech hypotheses, silence endpointing, interruption and replacement, local navigation aliases, text-only follow-ups, optional OpenAI speech | Test with real microphones, speakers and code-switching. Add a multilingual local recognizer and a low-latency duplex provider with echo cancellation. |
+| 0.6 · Conversation | Windows speech hypotheses, silence endpointing, interruption and replacement, local navigation aliases, streamed text replies and reviewed follow-ups, optional OpenAI speech | Test with real microphones, speakers and code-switching. Add a multilingual local recognizer and a low-latency duplex provider with echo cancellation. |
 | 0.7 · Vision | Time-limited window observation via UI Automation, control changes in nine areas, error hints, pointer labels, redacted image review | Add opt-in window-only pixel capture with reliable occlusion handling, user-drawn masks and verified postconditions for more actions. |
 | 0.8 · Guidance | Curved plane overlay, click ripples, target captions, arrows, circles, rectangular highlights, tour, edge docking, speed and panel theme | Test mixed-DPI displays, multiple annotations, pen input, optional sounds and low-power rendering. |
 | 0.9 · Memory and routines | One encrypted custom routine, a project folder, built-in layouts, Downloads preview, window placement undo | Add a reviewed library of routines and meetings. Build reversible file operations, cited research, PDF-to-slide export and an approved code-diff workflow with tests. |

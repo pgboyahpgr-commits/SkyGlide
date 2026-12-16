@@ -271,7 +271,7 @@ function previewImage(frame,steps){
 }
 $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
-let lastChat=null,chatConsent=null
+let lastChat=[],chatConsent=null,stream=null
 function releaseChat(allow){
  const pending=chatConsent
  chatConsent=null;$('outgoing').textContent='';$('chatReview').hidden=true
@@ -293,22 +293,43 @@ async function chat(messages,g){
  })
  if(g!==gen)return
  if(!allowed){stop(true);return show('Private','Question discarded.')}
- show('Thinking',question,'Text only · no desktop actions')
- let raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:false}))
+ show('Waiting for reply',question,'Text only · no desktop actions')
+ const started=performance.now()
+ stream={g,started,read:Engine.replyStream(local)}
+ try{
+ const raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:true}),String(g))
  if(g!==gen)return
- if(typeof raw==='string')raw=JSON.parse(raw)
- const result=raw.message?.content??raw.choices?.[0]?.message?.content
- if(typeof result!=='string'||!result.trim())throw Error('The model did not return text.')
- const answer=result.trim().slice(0,2400)
- lastChat={question,answer,time:Date.now()}
+ const answer=Engine.replyStream(local)(raw,true)
+ if(stream.started)record('First reply text',started)
+ record('Full reply',started)
+ const retained=(messages.length-2)/2
+ lastChat=retained?lastChat.slice(-retained):[]
+ lastChat.push({question,answer,time:Date.now()})
+ lastChat=lastChat.slice(-3)
  finish('Reply',answer,'Say “Follow up” and your next question within five minutes.')
+ }finally{if(stream?.g===g)stream=null}
+}
+function chatChunk(data){
+ if(!stream||stream.g!==gen||!data.startsWith(gen+'|'))return
+ let text
+ try{text=stream.read(data.slice(data.indexOf('|')+1))}
+ catch{stop(true);show('Paused','Could not read the reply. Please ask again.');return}
+ if(!text||text===$('message').textContent)return
+ if(stream.started){
+ record('First reply text',stream.started);stream.started=0
+ show('Replying',text,'Text only · Stop to interrupt')
+ }else{
+ $('message').textContent=text
+ $('message').classList.toggle('long',text.length>54)
+ $('miniText').textContent=text
+ }
 }
 function closeFiles(){
  $('downloads').hidden=true;$('files').replaceChildren()
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
- closeFiles();releaseChat(false)
+ stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
  if(!silent){$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
@@ -547,6 +568,7 @@ async function submit(text,spoken=false){
 }
 window.signal=(name,data)=>{
  switch(name){
+ case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
  case 'watchEnd':watchOff(false);draw();break
  case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
@@ -555,7 +577,7 @@ window.signal=(name,data)=>{
  watchOff(false);$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
  stop(true);listening=hands=false;call('mic','off')
- lastChat=null;searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
+ lastChat=[];searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
@@ -669,7 +691,7 @@ for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.text
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return
  dockEnabled=true
- if(!startup){lastChat=null;searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
+ if(!startup){lastChat=[];searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
  if(config.provider!==c.provider){history=[];$('heard').textContent=''}
  config.provider=c.provider;config.model=c.model;config.key=c.hasKey?'@windows':''
  ;['wake','challenge','speak','neural'].forEach((k,i)=>config[k]=c.flags[i]==='1')
@@ -701,7 +723,7 @@ $('prefs').onclick=async()=>{
  settings();view('settings')
 }
 $('save').onclick=()=>{
- lastChat=null
+ lastChat=[]
  if(config.provider!==$("provider").value){history=[];$("heard").textContent=""}
  for(const k of ['provider','key','model'])config[k]=$(k).value.trim()
  if(config.provider!=='cloud')config.key=''
@@ -719,7 +741,7 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{lastChat=null;searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{lastChat=[];searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})
