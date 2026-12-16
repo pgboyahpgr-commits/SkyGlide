@@ -1,34 +1,40 @@
-# GlideCue
+# SkyGlide
 
-**Control Windows by voice.** Say “Open Pictures, then snap left.” Ask GlideCue to point at a control, check the blue ring, and say “Click that.”
+**Control Windows with your voice.** Say “Open Pictures, then snap left.” To select a photograph, say “Show buttons”, “Point to button six” and “Click that”. Check the highlighted target before approving.
 
-[Download Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Windows-x64.zip) · [Watch the 0.3 demo](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Demo.mp4) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
+[Download for Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.4.0-alpha.1/SkyGlide-0.4-Windows-x64.zip) · [Watch the 26-second reel](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.4.0-alpha.1/SkyGlide-Reel.mp4) · [Privacy and security](PRIVACY.md) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
 
-[![GlideCue snapping Explorer and Chrome, numbering controls, pointing to a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.3.0-alpha.1)
+[![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.4.0-alpha.1)
 
-This accelerated excerpt comes from a [Windows desktop test](https://github.com/sivasaiboggu/GlideCue/actions/runs/49749822353). The Win32 bar, Explorer, Chrome and input events are real. The test injects scripted transcripts into a temporary build. The full demo adds captions, synthetic audio and a settings preview. The distributed app uses Windows speech recognition.
+This accelerated clip uses [a real Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207047) with scripted transcripts. The social edit adds synthetic voice clips, captions, music and zooms. The Windows download uses the microphone through Windows speech recognition.
+
+## New in 0.4
+
+SkyGlide is the new Windows name for GlideCue. The repository, saved preferences and “Hey Glide” wake phrase stay compatible. Close the earlier app before launching SkyGlide.exe from a fresh folder.
+
+- Ask **What can I say?** or choose **?** to search the command list. Selecting a phrase puts it in the composer for review.
+- Inspect the exact screenshot before sending it to OpenAI. Choose **Share once** or **Discard**. Each image needs its own approval. Model actions need a separate manual review.
+- The footer shows the selected provider. Vision requests omit unrelated window titles, local accessibility labels and past conversations.
+- When Windows reports a lock or remote session disconnect, SkyGlide mutes, cancels pending input, clears recent commands and invalidates the settings link.
 
 <details>
-<summary>How fast did the Windows test run?</summary>
+<summary>Windows test timings</summary>
 
-On a GitHub-hosted Windows runner the median for nine direct navigation commands was **125 ms** (range 125–234 ms). The [earlier build](https://github.com/sivasaiboggu/GlideCue/actions/runs/49714510171) measured 359 ms in its desktop recording before its settings test failed on a refused connection. The updated test accepts both ways Windows refuses the request.
+The median processing time was **125 ms** (range 110–219 ms) in one [Windows test](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207047). We measured from “Working” to “Listening” or “Next step” for Snap right, Open Pictures, Large icons, Switch to Atlas, Maximize, Scroll down, Show desktop, Restore windows and Center this window. This excludes speech recognition, model calls, manual approvals and app rendering. The test separately checked Explorer’s position and the selected photo.
 
-For each command we timed the interval between the “Working” event and the next “Listening” or “Next step” event. The commands were Snap right, Open Pictures, Large icons, Switch to Atlas, Maximize, Scroll down, Show desktop, Restore windows and Center this window. The follow-up Snap left in the Pictures sequence took 109 ms to dispatch separately. The video uses the time from the scripted final transcript to Windows returning from the input request, which can differ by a timer tick or more.
-
-These are single runs. They exclude microphone recognition, model calls, human approvals and time for a destination app to finish rendering. Windows can accept a request before it is displayed. The test checks Explorer’s final position separately.
 </details>
 
-GlideCue is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). The local control path and PC checks also draw on [DeskDive](https://github.com/lymvista/DeskDive). GlideCue has no affiliation with those projects.
+SkyGlide is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). The local control path and PC checks also draw on [DeskDive](https://github.com/lymvista/DeskDive). SkyGlide has no affiliation with those projects.
 
-## What's new in 0.3
+## Desktop controls
 
-GlideCue starts as an always-on-top Win32 bar above your real Windows apps. The compact microphone, live meter, action count and stop button are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
+SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The compact microphone, live meter, action count and stop button are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
 
 - Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
 - Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
 - Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
 - Click the microphone on the compact bar to enter Hands-free. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
-- Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move GlideCue to another display, right-click its tray icon on that display and select **Move to this monitor**.
+- Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move SkyGlide to another display, right-click its tray icon on that display and select **Move to this monitor**.
 - Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama** or **OpenAI**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
 - Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
 
@@ -40,7 +46,7 @@ Settings persist in the current Windows account under `HKCU\Software\GlideCue`. 
 
 ## Start on Windows
 
-1. Extract the entire Windows ZIP to a writable folder. Keep webview.dll beside GlideCue.exe. Run GlideCue.exe as a standard user. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Extract the entire Windows ZIP to a writable folder. Keep webview.dll beside SkyGlide.exe. Run SkyGlide.exe as a standard user. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. Start Chrome or another app. Click the compact microphone once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
 3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
 4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. In Assist, **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
@@ -52,7 +58,7 @@ For hands-free mode, allow desktop microphone access and install the English spe
 
 | Scope | Examples | Behavior |
 | --- | --- | --- |
-| Arrange windows | Snap left, center, maximize, minimize, restore, switch to Paint, show desktop, restore windows, task view | Direct in hands-free mode. Restore windows applies to the last group minimized by GlideCue. |
+| Arrange windows | Snap left, center, maximize, minimize, restore, switch to Paint, show desktop, restore windows, task view | Direct in hands-free mode. Restore windows applies to the last group minimized by SkyGlide. |
 | Open apps and folders | Open Calculator, Paint, Notepad, Explorer, Downloads, Pictures, Documents, Music, Videos, display settings or sound settings | Predefined destinations only. Installed handlers vary by PC. |
 | Navigate | Next tab, previous tab, page down, scroll up, zoom in, reset zoom, next desktop, large icons | Uses the active app. Shortcuts can behave differently outside the intended app. |
 | Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
@@ -69,18 +75,18 @@ Chain up to four supported navigation commands with **then**. After an app launc
 | Esc twice within 800 ms | Cancel the session and mute |
 | Ctrl + Shift + period | Emergency stop and mute |
 
-Hotkeys can conflict with other software. The stop button cancels the task and keeps the mic state. Stopping cannot reverse an action already sent or recall a provider request. A new instruction supersedes the last one.
+Hotkeys can conflict with other software. The square button on the native bar stops the task and mutes the microphone. Say “Cancel” to stop a task and keep listening. Stopping cannot reverse an action already sent or recall a provider request. A new instruction supersedes the last one.
 
 ## How the Windows version compares with Skydive
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | GlideCue 0.3 | Current boundary |
+| Interaction | SkyGlide 0.4 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Live transcription in a draggable bar, plus a text composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
 | Show where to click | Named controls, a numbered grid and a pulsing marker | No freehand drawing or arbitrary overlay graphics |
-| Respond to screen changes | Optional vision model receives a fresh image after each approved step | Active window snapshots, up to six steps, no continuous video feed |
+| Respond to screen changes | A fresh image can be captured after each step. OpenAI images need approval | Active window snapshots, up to six steps, no continuous video feed |
 | Interrupt or redirect | A new request supersedes the last. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
 ## Choose how it sees
@@ -93,11 +99,11 @@ Use the sliders icon for settings. Only enable a vision provider if you are comf
 | Ollama | Ask about an error, locate a control on a canvas, or request a short sequence of actions. | Sends images and text to the local Ollama server at 127.0.0.1 port 11434. Install a vision-capable model first, e.g. run `ollama pull qwen2.5vl:7b`. Use local weights for offline processing. |
 | OpenAI | Ask **What is wrong with this formula?** or **Open the formatting menu and show me the font options.** | A paid API key and image-capable Chat Completions model are needed. Requests go to api.openai.com. Optional Marin speech also sends reply text and may incur charges. The voice is AI-generated. |
 
-Vision tasks include the visible rectangle of the active window, its title, other open window titles, visible labels, the current task, recent turns and previous steps. Overlapping windows inside that rectangle can be captured. A new image can be taken after each approved model step, including when an action opens a different app. Hide private windows first. A protected focus check cannot detect every secret in an image. Direct local commands bypass vision. Closing the app clears in-memory history. No screen or voice recording files are created by GlideCue.
+Vision sends the visible rectangle of the active window, the request and steps from the same task. Overlapping windows, titles and notifications can appear in the image. Choose **Discard** if you see anything private. The Ollama path sends directly to your local server. The OpenAI path shows a preview and requires a click each time. The optional cloud voice sends response text separately. See [Privacy and security](PRIVACY.md) before enabling either feature.
 
 Guide converts proposed actions into explanations or pointers. Standard Assist proposes one input at a time. Hands-free runs eligible spoken navigation directly. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
 
-The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Some requests still require a button press.
+The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs and cloud images require manual approval. Always review the target, especially when using the grid.
 
 ## Android
 
