@@ -260,7 +260,7 @@ assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have contr
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
 assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
 assert 'Guide | Here’s Luna.' in log, 'The map did not locate the image by number'
-assert snapped, 'Explorer did not reach the left side'
+assert snapped and 'SENT Snap left' in log, 'Explorer did not reach the left side'
 assert native_visible, "The native bar did not appear"
 
 # Keep the same boundaries as the 0.4 walkthrough. Never time live user data.

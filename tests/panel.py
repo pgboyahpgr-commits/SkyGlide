@@ -12,6 +12,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
+ if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
@@ -109,11 +110,12 @@ with sync_playwright() as pw:
  p.wait_for_timeout(260)
  assert count('act')==7 and p.text_content('#state')=='Stopped'
  # The launch event may precede the host promise and repeat a title.
- p.evaluate("window.earlyTarget='Pictures'")
+ p.evaluate("window.earlyTarget='Pictures'; window.folderTitles=['','File Explorer','Pictures - File Explorer']")
  fire('heard','Hey Glide, open Pictures then snap left')
  p.locator('#state').get_by_text('Listening',exact=True).wait_for(state='attached');assert count('act')==9
  assert p.evaluate("calls.filter(x=>x[0]==='act').at(-1)[3]")== 'snap left'
- p.evaluate("window.earlyTarget='Inbox'")
+ assert p.evaluate('window.folderTitles.length')==0
+ p.evaluate("window.earlyTarget='Inbox';window.folderTitles=[false]")
  fire('heard','Hey Glide, open Pictures then snap right')
  p.locator('#state').get_by_text('Paused',exact=True).wait_for(state='attached')
  assert count('act')==10 and 'verify the folder' in p.text_content('#message')
