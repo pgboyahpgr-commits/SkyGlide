@@ -6,7 +6,11 @@ SkyGlide is an open-source Windows assistant. Use the floating bar to arrange ap
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-**0.6 development preview.** Open a successful main build and choose the Windows ZIP, unsigned installer or Android debug APK under Artifacts. The [older 0.5 download](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.5.0-alpha.1) and clip below predate these changes.
+## Download the 0.6.1 preview
+
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SHA256SUMS.txt)
+
+Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access. The clip below shows the older 0.5 interface.
 
 [![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.5.0-alpha.1)
 
@@ -24,11 +28,13 @@ This accelerated clip uses [a real Windows test session](https://github.com/siva
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
 | “Organize my downloads” | Preview suggested folders for up to 100 visible files. No files are moved. |
 | “Ask how TCP works” then “Follow up with an example” | Review a text-only request to your model. See the reply as it arrives. Only an explicit follow-up includes up to three completed exchanges from the last five minutes. Start fresh with “Ask”. |
-| “Explain this error” | With a vision model, review a masked snapshot. Explanation requests are limited to answers and pointers. |
+| “Explain this error” | Use Live Guide or review a masked snapshot. Explanation requests are limited to answers and pointers. |
 
 ### Tools
 
 Expand the bar and choose **Tools**. Select **Watch window** to check one window’s accessible controls once a second for up to five minutes. The indicator reports changed areas and possible error labels. Switching apps, a protected field detected during a scan, locking, stopping or expiry ends observation. There is no background video upload. One-off image requests are separate.
+
+**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Allow Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
 
 Choose a light or dark panel, cursor speed, a mask, a VS Code project directory or a custom wake phrase. Enable wake mode in **Voice & control**. With no override, “Hey Glide” and “Hey SkyGlide” both work. Hindi and Telugu navigation aliases include “नीचे स्क्रॉल करो”, “గ్రిడ్ చూపించు” and “Chrome kholo”. Actual transcription depends on the installed speech engine and language.
 
@@ -38,7 +44,7 @@ Choose a light or dark panel, cursor speed, a mask, a VS Code project directory 
 
 A [0.6 development run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49776885709) measured **32 ms median** over nine scripted commands on a hosted Windows desktop. The range was 31–234 ms. The [0.5 run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) measured 78 ms. These are individual runs on different machines. Both measure command processing and exclude live recognition, approval, model response and rendering.
 
-Tools shows session-only timing samples from the recognizer’s sound-start event to level feedback, first partial and automatic input, plus transcript-to-input and snapshot times. These events exclude audio hardware delay and final display latency. No timing data is sent to a server.
+Tools shows session-only timing samples from the recognizer’s sound-start event to level feedback, first partial and automatic input, plus transcript-to-input, snapshot, first reply text and complete reply times. These events exclude audio hardware delay and final display latency. No timing data is sent to a server.
 
 <details>
 <summary>Earlier 0.5 Windows test timings</summary>
@@ -65,31 +71,31 @@ SkyGlide is an independent Windows controller with a separate Android accessibil
 
 ## Desktop controls
 
-SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The compact microphone, live meter, action count and stop button are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
+SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The microphone, live level meter, watch indicator and stop control are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
 
 - Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
 - Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
 - Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
-- Click the microphone on the compact bar to enter Hands-free. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
+- Click the plane on the 154 × 52 overlay to listen. In Assist this starts Hands-free. In Guide you keep read-only control. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
 - Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move SkyGlide to another display, right-click its tray icon on that display and select **Move to this monitor**.
-- Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama** or **OpenAI**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
+- Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama**, **OpenAI** or **Gemini**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
 - Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
 
 ### Privacy and storage
 
 The local settings service starts on demand at a random port on 127.0.0.1. Each private link expires after 15 minutes or when you request another. Keep this link private. The page has no desktop control or capture endpoint. The app checks the local host, origin and a session token on settings requests. Close the settings page before using vision. Avoid entering API keys on a shared machine.
 
-Settings persist in the current Windows account under `HKCU\Software\GlideCue`. Saving the OpenAI key is optional. The app uses Windows DPAPI for saved preferences. With **Remember key** off the key stays in memory until exit and Windows controls are selected on the next launch. Use **Disconnect OpenAI** to switch back to Windows controls and remove the stored key. The settings page can replace a key but never reads it back. A program already running as you may access your data.
+Settings persist in the current Windows account under `HKCU\Software\GlideCue`. Saving the active provider key is optional. The app uses Windows DPAPI for saved preferences. With **Remember key** off the key stays in memory until exit and Windows controls are selected on the next launch. Use **Disconnect OpenAI** or **Disconnect Gemini** to switch back to Windows controls and remove the stored key. The settings page can replace a key but never reads it back. A program already running as you may access your data.
 
 ## Start on Windows
 
-1. Extract the entire Windows ZIP to a writable folder. Keep webview.dll beside SkyGlide.exe. Run SkyGlide.exe as a standard user. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Start Chrome or another app. Click the compact microphone once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
+1. Run the preview installer from the download link above as a standard user. Start SkyGlide from the Start menu. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+2. Start Chrome or another app. Click the floating plane once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
 3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
 4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. In Assist, **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
-5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or compact text to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
+5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or waveform to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
 
-For hands-free mode, allow desktop microphone access and install the English speech recognition pack. If the microphone is unavailable, type a single request in the panel. A tap on the expanded panel microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
+For hands-free mode, select the correct default input device in Windows Sound settings, allow desktop microphone access and install the English speech recognition pack. SkyGlide runs a short navigation vocabulary alongside dictation. Low-confidence transcripts are offered for editing when the panel is free. They cannot approve actions. If the microphone is unavailable, type a single request in the panel. A tap on the expanded panel microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
 
 ### What can run by voice?
 
@@ -118,35 +124,36 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.6 preview | Current boundary |
+| Interaction | SkyGlide 0.6.1 preview | Current boundary |
 | --- | --- | --- |
-| Speak or type in one session | Live transcription in a draggable bar, plus a text composer | Waits for a final transcript before starting a command |
+| Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
 | Show where to click | Named controls, a grid, a plane, arrows, circles and boxes | No freehand drawing or arbitrary overlay graphics |
-| Respond to screen changes | Local control changes and individually approved snapshots | Active window snapshots, up to six steps, no continuous video feed |
+| Respond to screen changes | Local control changes, Live Guide and one-time image review | Active window snapshots, up to six steps, no continuous video feed |
 | Interrupt or redirect | Say Cancel to interrupt a sequence. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
 ## Choose how it sees
 
-Use the sliders icon for settings. Only enable a vision provider if you are comfortable with the data it receives.
+Use the sliders icon for settings. For chat and screen help without a paid API, install [Ollama](https://ollama.com/download/windows) and download local weights with `ollama pull qwen2.5vl:7b`. Choose Ollama and test the connection. The model runs on your hardware and needs sufficient disk space and memory. Only enable a vision provider if you are comfortable with the data it receives.
 
 | Mode | What you can try | Data sent |
 | --- | --- | --- |
 | Windows controls | Open Notepad, Calculator, Settings, Paint, browser or Explorer. Find a label, click, double click, type, scroll, press Tab, use arrows, undo, find or copy. | Uses local UI Automation and Windows speech. No model or API key needed. |
 | Ollama | Ask about an error, locate a control on a canvas, or request a short sequence of actions. | Sends images and text to the local Ollama server at 127.0.0.1 port 11434. Install a vision-capable model first, e.g. run `ollama pull qwen2.5vl:7b`. Use local weights for offline processing. |
+| Gemini | Select Gemini and provide a Gemini API key. Choose an image-capable Gemini model. | Requests go to generativelanguage.googleapis.com. API charges may apply. Use Windows speech output. |
 | OpenAI | Ask **What is wrong with this formula?** or **Open the formatting menu and show me the font options.** | A paid API key and image-capable Chat Completions model are needed. Requests go to api.openai.com. Optional Marin speech also sends reply text and may incur charges. The voice is AI-generated. |
 
-Vision sends the visible rectangle of the active window, the request and steps from the same task. Overlapping windows, titles and notifications can appear in the image. Choose **Discard** if you see anything private. Both Ollama and OpenAI require approval for each image. Drag on the preview to cover details, or use **Undo mask**. A hand-masked image is limited to guidance. Check the exact preview, since custom controls and rapidly changing content can defeat masking. The optional cloud voice sends response text separately. See [Privacy and security](PRIVACY.md) before enabling either feature.
+Vision sends the visible rectangle of the active window, the request and steps from the same task. Overlapping windows, titles and notifications can appear in the image. Choose **Discard** if you see anything private. All providers require approval for each image outside Live Guide. Drag on the preview to cover details, or use **Undo mask**. A hand-masked image is limited to guidance. Check the exact preview, since custom controls and rapidly changing content can defeat masking. The optional cloud voice sends response text separately. See [Privacy and security](PRIVACY.md) before enabling either feature.
 
 Guide converts proposed actions into explanations or pointers. Standard Assist proposes one input at a time. Hands-free runs eligible spoken navigation directly. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
 
-The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs and cloud images require manual approval. Always review the target, especially when using the grid.
+The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs always require manual approval. Live Guide permits model images for the selected window but cannot act. Always review the target, especially when using the grid.
 
 ## Android
 
 The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID remains `dev.glidecue` for compatibility. Use a test device. CI builds use a development key. A different key requires uninstalling the previous build.
 
-- **On the phone** — Read the disclosure before enabling SkyGlide in Accessibility. Open another app and tap the plane. Speak or type “Find Search” to highlight an exact label or “Tap Search” to activate it. Choose English, Hindi or Telugu for speech. Verify the app and command, then choose **Allow once** within a minute. The service checks the original package and window before acting. Long-press the plane to disable it.
+- **On the phone** — Read the disclosure before enabling SkyGlide in Accessibility. Choose Plane, Ember, Pip or Luna. Drag your companion away from controls. Open another app and tap the companion. Speak or type “Find Search” to highlight an exact label or “Tap Search” to activate it. Choose English, Hindi or Telugu for speech. If the recognizer provides alternatives, tap a transcript to correct it. Verify the app and command, then choose **Allow once** within a minute. The service checks the original package and window before acting. Long-press the companion to disable it.
 - **To Windows** — Pair the devices in system Bluetooth settings. In SkyGlide on Android choose **Send a draft to Windows**, speak or paste text and select the paired PC. Within 45 seconds, use **Tools → Paired devices → Receive once** on the PC. The text lands in the composer. The PC retains final control. This feature works independently of the accessibility service and requires Bluetooth Classic on both devices.
 
 The phone’s speech provider may use a network even when offline recognition is requested. The app itself requests no Internet permission. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.
