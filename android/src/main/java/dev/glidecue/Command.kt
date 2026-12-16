@@ -2,16 +2,30 @@ package dev.glidecue
 
 data class Command(val verb: String, val label: String = "")
 
+// Splitting a spoken note must never route its text back into the command parser.
+private val nextCard = Regex(""" *; *| +(?:and +)?(?:next +note|अगला +नोट|తర్వాతి +నోట్) +""", RegexOption.IGNORE_CASE)
+private val spokenMark = Regex("""^(.+?) +(circle karo|circle cheyi|सर्कल करो|సర్కిల్ చేయి|underline karo|underline cheyi|अंडरलाइन करो|అండర్లైన్ చేయి)$""", RegexOption.IGNORE_CASE)
+
 fun parseCommand(raw: String): Command? {
     if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return null
     val note = Regex("""^(?:note|write|नोट लिखो|నోట్ రాయి) +(.+)$""", RegexOption.IGNORE_CASE)
         .matchEntire(raw.trim())?.groupValues?.get(1)
     if (note != null) {
-        val cards = note.split(';').map { it.trim() }
+        val cards = note.split(nextCard).map { it.trim() }
         if (cards.size > 3 || cards.any { it.isBlank() }) return null
         return Command("note", cards.joinToString(";"))
     }
     val text = raw.trim().trimEnd('.', '।')
+    // A leading command takes priority over phrases inside its label.
+    if (text.substringBefore(' ').lowercase() !in setOf("tap","click","find","highlight","circle","underline","टैप","ట్యాప్","ढूंढो","చూపించు")) {
+        spokenMark.matchEntire(text)?.let { match ->
+            val shape = when (match.groupValues[2].substringBefore(' ').lowercase()) {
+                "circle", "सर्कल", "సర్కిల్" -> "circle"
+                else -> "underline"
+            }
+            return Command(shape, match.groupValues[1].trim())
+        }
+    }
     return when (text.lowercase()) {
         "show headings", "read headings", "हेडिंग दिखाओ", "హెడ్డింగ్స్ చూపించు" -> Command("headings")
         "scroll down", "kinda scroll cheyi", "neeche scroll karo", "नीचे स्क्रॉल करो", "కిందకి స్క్రోల్ చేయి" -> Command("down")

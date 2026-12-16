@@ -105,7 +105,7 @@ class Main : ComponentActivity() {
                         Text("Try your first command", style = MaterialTheme.typography.titleLarge)
                         Text("1   Enable SkyGlide in Accessibility, then open another app.")
                         Text("2   Tap the floating companion. Type or speak “Find Search” to highlight the control.")
-                        Text("3   Try “Note Check the dates; Confirm venue” or “Underline Search”. Tap the companion to clear.")
+                        Text("3   Try “Note Check dates next note Confirm venue” or “Underline Search”. Tap the companion to clear.")
                         Text("4   Use “Show headings” on Android 9+ to display up to three visible headings locally.")
                     }
                 }
@@ -173,6 +173,17 @@ class Request : ComponentActivity() {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (phrase in pair) {
                             FilledTonalButton({ command = phrase }, Modifier.weight(1f)) { Text(phrase) }
+                        }
+                    }
+                }
+                if (action?.verb == "note") {
+                    action.label.split(';').forEachIndexed { index, line ->
+                        Surface(shape = MaterialTheme.shapes.medium, color = colors.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("NOTE ${index + 1}", style = MaterialTheme.typography.labelMedium)
+                                Text(line, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }

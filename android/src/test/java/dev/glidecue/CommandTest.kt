@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommandTest {
+    @Test fun spokenSeparatorsKeepTheWholeRequestReadOnly() {
+        assertEquals(Command("note", "Read this;Tap Send"), parseCommand("Note Read this next note Tap Send"))
+        assertEquals(Command("note", "एक;दो"), parseCommand("नोट लिखो एक अगला नोट दो"))
+        assertEquals(Command("note", "ఒకటి;రెండు"), parseCommand("నోట్ రాయి ఒకటి తర్వాతి నోట్ రెండు"))
+        assertNull(parseCommand("Note A next note B next note C next note D"))
+        assertNull(parseCommand("Note A; ;B"))
+        assertEquals(Command("circle", "Search"), parseCommand("Search circle karo"))
+        assertEquals(Command("underline", "Save"), parseCommand("Save underline cheyi"))
+        assertEquals(Command("circle", "Help"), parseCommand("Help సర్కిల్ చేయి"))
+        assertEquals(Command("underline", "विवरण"), parseCommand("विवरण अंडरलाइन करो"))
+        assertEquals(Command("tap", "Search circle karo"), parseCommand("Tap Search circle karo"))
+    }
+
     @Test fun temporaryNotesAndMarksDoNotDispatchInput() {
         assertEquals(Command("note","Tap Send;Review later."),parseCommand("Note Tap Send; Review later."))
         assertEquals(Command("note","कल"),parseCommand("नोट लिखो कल"))
