@@ -350,6 +350,20 @@ with sync_playwright() as pw:
  p.evaluate("window.releaseInk()")
  p.wait_for_timeout(100)
  assert count('ink')==2 and count('act')==13 and p.is_hidden('#watchStrip')
+ fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
+ fire('focus');p.click('#sessionBtn')
+ p.locator('summary:text("Offline speech")').click()
+ p.select_option('#speechInput','whisper');p.select_option('#language','te');p.check('#piper')
+ p.click('#savePersonal');p.click('#sessionBack')
+ p.fill('#text','');p.click('#hands');fire('micReady')
+ assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1).slice(-2)")==['whisper','te']
+ fire('whisper','{"text":"Snap right"}')
+ p.wait_for_timeout(140)
+ assert p.input_value('#text')=='Snap right' and count('act')==13
+ fire('whisper','{"text":"ఆపు"}')
+ assert p.text_content('#state')=='Stopped'
+ fire('locked');fire('whisper','{"text":"stale"}')
+ assert p.input_value('#text')==''
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -213,3 +213,13 @@ test('Claude and LM Studio receive only the reviewed image and task',()=>{
   if(provider==='claude')assert.equal(plan.max_tokens,1300)
  }
 })
+test('mixed-language control and context stay explicit',()=>{
+ assert.equal(E.direct('Chrome open cheyi').value,'chrome')
+ assert.equal(E.direct('बाईं ओर लगाओ').value,'snap left')
+ assert.equal(E.direct('grid chupinchu').kind,'grid')
+ assert.equal(E.speech('ఆగు, Chrome open cheyi').redirect,true)
+ assert.equal(E.speech('रुको', 'Hi Sky',true).interrupt,true)
+ const last=[{time:100,question:'A',answer:'B'}]
+ assert.match(E.conversation('telugu lo cheppu',last,140).at(-1).content,/Telugu/)
+ assert.throws(()=>E.conversation('hindi mein batao',last,400100))
+})

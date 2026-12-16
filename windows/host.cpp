@@ -381,6 +381,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  return gen==epoch?result:"Stopped";
 }
 void halt();
+#include "speech.h"
 #include "dock.h"
 #include "settings.h"
 #include "phone.h"
@@ -481,11 +482,18 @@ void bridge(const char* id,const char* raw,void*){
  done("true");return;
  }
  if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();startMeter();done("true");return;}
+ if(op=="piper"){
+  if(arg.empty()||arg.size()>6000){bad("Invalid speech request");return;}
+  thread([seq=string(id),message=arg,gen=int(epoch)](){
+   string wave=Speech::request(false,"{\"text\":"+quote(message)+"}",gen);
+   bool ok=Speech::play(wave,gen);
+   reply(web,seq.c_str(),0,ok?"true":"false");
+  }).detach();return;
+ }
  if(op=="voice"){
  thread([seq=string(id),key=providerKey("cloud"),body=a[3],gen=int(epoch)](){
  string wave=http(false,key,body,gen,true);
- bool ok=wave.size()>44&&wave.substr(0,4)=="RIFF"&&wave.substr(8,4)=="WAVE"&&gen==epoch;
- if(ok)ok=PlaySoundA(wave.data(),nullptr,SND_MEMORY|SND_SYNC|SND_NODEFAULT);
+ bool ok=Speech::play(wave,gen);
  reply(web,seq.c_str(),0,ok?"true":"false");
  }).detach();return;
  }
@@ -554,7 +562,10 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
- if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(listening)thread(mic,id).detach();}
+ if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(listening){
+  if(a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
+  else thread(mic,id).detach();
+ }}
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}

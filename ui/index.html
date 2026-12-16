@@ -130,6 +130,10 @@ body{background:#0e1117}
 #tour strong{font-size:15px}#tourNext{font-size:13px;padding:7px 12px}
 #outgoing{max-height:165px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#7aa9fa12;padding:12px;border-radius:12px;margin-bottom:12px}
 #chatReview{margin-bottom:16px}
+.extras{margin-top:13px;border-radius:14px;background:#6796d512;border:1px solid #6895d339;padding:12px}
+.extras summary{font-weight:600;cursor:pointer}
+.extras p{margin:9px 0 0}#session label{color:inherit}
+#timings div{font-variant-numeric:tabular-nums;padding:6px;border-bottom:1px solid #8297b333}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -165,6 +169,12 @@ body{background:#0e1117}
 <div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
 <button class="chip" id="liveStart">Start Live Guide</button></div>
 <label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
+<details class="extras"><summary>Offline speech</summary>
+<label>Recognition<select id="speechInput"><option value="windows">Windows · live hypotheses</option><option value="whisper">whisper.cpp · local server</option></select></label>
+<label>Whisper language<select id="language"><option value="auto">Detect automatically</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label>
+<label><input type="checkbox" id="piper"> Use Piper for spoken replies</label>
+<p class="small">Start your trusted whisper-server on 127.0.0.1:8080 or Piper on port 5000 first. Whisper receives microphone clips of up to 15 seconds. Review transcripts before use. Piper receives reply text when spoken replies are on.</p>
+</details>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
 <label><input type="checkbox" id="companion" checked> Float a plane near the pointer while listening</label>

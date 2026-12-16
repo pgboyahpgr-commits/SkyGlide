@@ -70,11 +70,12 @@ function observation(data){
  draw()
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,speechInput='windows',language='auto',piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
+ if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,speechInput,language,piper}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -84,6 +85,7 @@ function applyPersonal(value){
 function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
  $('companion').checked=saved.companion!==false
+ $('speechInput').value=saved.speechInput||'windows';$('language').value=saved.language||'auto';$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
  const list=$('routineList')
  list.replaceChildren(new Option('New routine','-1'))
@@ -112,9 +114,9 @@ $('sessionBtn').onclick=async()=>{
  $('sessionNote').textContent='Save only what you want to keep on this PC.'
  $('timings').replaceChildren()
  for(const [name,values] of timings){
- const sorted=values.slice().sort((a,b)=>a-b)
+ const sorted=values.slice().sort((a,b)=>a-b),middle=Math.floor(sorted.length/2)
  const metric=document.createElement('div')
- metric.textContent=name+' · median '+sorted[Math.floor((values.length-1)/2)]+' ms · '+values.length+' samples'
+ metric.textContent=name+' · median '+((sorted[middle]+sorted[Math.floor((sorted.length-1)/2)])/2)+' ms · p95 '+sorted[Math.ceil(.95*sorted.length)-1]+' ms · '+values.length+' samples'
  $('timings').append(metric)
  }
  if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
@@ -168,7 +170,7 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -268,9 +270,9 @@ function draw(){
 function say(note){
  if(!config.speak||!note||/^Type /i.test(note))return
  quietUntil=Date.now()+Math.max(3500,note.length*100)
- if(config.neural&&config.provider==='cloud'&&config.key){
- const g=gen;quietUntil=Infinity
- call('voice',config.key,JSON.stringify({model:'gpt-4o-mini-tts',input:note.slice(0,1400),voice:'marin',response_format:'wav'})).then(ok=>{
+ if(saved.piper||(config.neural&&config.provider==='cloud'&&config.key)){
+ const g=gen;quietUntil=Infinity;
+ (saved.piper?call('piper',note.slice(0,1400)):call('voice',config.key,JSON.stringify({model:'gpt-4o-mini-tts',input:note.slice(0,1400),voice:'marin',response_format:'wav'}))).catch(()=>false).then(ok=>{
  if(g!==gen||!config.speak)return
  quietUntil=Date.now()+(ok?400:Math.max(4000,note.length*100))
  if(!ok)call('say',note)
@@ -472,7 +474,7 @@ function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('mai
 function setMic(on){
  if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
- listening=on;call('mic',on?'on':'off')
+ listening=on;call('mic',on?'on':'off',saved.speechInput||'windows',saved.language||'auto')
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }
@@ -691,7 +693,7 @@ async function approve(){
  // The native arm still rejects any intervening input. Only shorten
  // reversible, hands-free placements and local launches with no review.
  const fast=quick&&(p.a.kind==='open'||(p.a.kind==='window'&&p.args[0]))
- await wait(fast?10:quick?20:p.automatic?100:380)
+ await wait(fast&&p.a.kind==='window'?4:fast?10:quick?20:p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false
@@ -800,10 +802,19 @@ window.signal=(name,data)=>{
  compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
  }
  break
+ case 'whisper':{
+ if(!listening||saved.speechInput!=='whisper')return
+ let text
+ try{text=JSON.parse(data).text}catch{}
+ if(typeof text!=='string'||!text.trim()||text.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(text.trim()))return signal('unclear','')
+ record('Whisper to draft',speechStart)
+ // Offline transcripts may interrupt but cannot approve or dispatch input.
+ return signal('uncertain',text.trim())
+ }
  case 'uncertain':{
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)
- if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening'))setMic(false);return}
+ if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}
  if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
  compact=false;view('main');$('text').value=turn.body.slice(0,800)
  show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
