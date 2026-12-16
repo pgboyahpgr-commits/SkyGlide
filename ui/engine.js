@@ -46,7 +46,7 @@ function direct(text){
  const i=cell-1
  return {kind:number[1]==='point to'?'point':number[1]==='double click'?'double':'click',x:i%10*100+50,y:Math.floor((Math.floor(i/10)+0.5)*1000/6),value:'cell '+cell}
  }
- const nav=k.replace(/^(?:move|put|dock|tile|snap) (?:it )?(?:to )?(?:the )?(left|right)(?: half| side)?$/,'snap $1').replace(/^(maximize|minimize|restore|center) it$/,'$1').replace(/^(show|restore) (my |the )?desktop$/,'$1 desktop').replace('restore desktop','restore windows').replace('show task view','task view').replace('maximise','maximize').replace('minimise','minimize')
+ const nav=k.replace(/^(?:move|put|dock|tile|snap|place|send) (?:it )?(?:over )?(?:to |on )?(?:the )?(left|right)(?: half| side)?(?: of (?:the |my )?(?:display|screen))?$/,'snap $1').replace(/^(maximize|minimize|restore|center) it$/,'$1').replace(/^(show|restore) (my |the )?desktop$/,'$1 desktop').replace('restore desktop','restore windows').replace('show task view','task view').replace('maximise','maximize').replace('minimise','minimize')
  if(arrangements.includes(nav))return {kind:'window',value:nav}
  const music=k.replace(/^(?:turn |raise |increase )(?:the )?volume(?: up)?$/,'volume up').replace(/^(?:lower |decrease )(?:the )?volume$/,'volume down').replace(/^(?:mute|unmute|toggle mute)(?: audio| sound)?$/,'toggle mute').replace(/^(?:pause|play|resume)(?: music| media| playback)?$/,'play pause')
  if(sound.includes(music))return {kind:'media',value:music}
@@ -74,7 +74,10 @@ function quick(a){
 function sequence(text){
  if(/^type /i.test(text)||/^(?:search|google) /i.test(text))return [text]
  const parts=text.split(/,? (?:and then|then|and) /i).map(t=>t.trim())
- if(parts.length>1&&parts.length<=4&&parts.every(t=>quick(direct(t))))return parts
+ if(parts.length>1&&parts.length<=4&&parts.every((t,i)=>{
+ const a=direct(t)
+ return quick(a)&&(i===parts.length-1||!['list','grid'].includes(a.kind))
+ }))return parts
  return [text]
 }
 function locate(a,labels){

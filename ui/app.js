@@ -21,7 +21,14 @@ let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let sharing=null,buttonMap=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
-function layout(){requestAnimationFrame(()=>call('size',Math.ceil($('shell').getBoundingClientRect().height)))}
+let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
+function layout(){
+ if(layoutFrame)return
+ layoutFrame=requestAnimationFrame(()=>{
+ layoutFrame=0
+ if(!compact||!dockEnabled)call('size',Math.ceil($('shell').getBoundingClientRect().height))
+ })
+}
 new ResizeObserver(layout).observe($('shell'))
 function draw(){
  $('shell').classList.toggle('active',listening||busy)
@@ -49,7 +56,11 @@ function draw(){
  $('app').title=current
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent+=progress
- if(dockEnabled)call('dock',compact?1:0,$('miniStatus').textContent.toUpperCase(),$('miniText').textContent,busy?1:0,quietMotion?1:0)
+ if(dockEnabled){
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0]
+ const key=JSON.stringify(payload)
+ if(key!==lastDock){lastDock=key;call('dock',...payload)}
+ }
  $('journey').hidden=totalSteps<2||(!busy&&stepsDone===0)
  if(!$('journey').hidden){
  $('journey').replaceChildren()
@@ -61,7 +72,7 @@ function draw(){
  $('journey').title=stepsDone+' of '+totalSteps+' steps completed'
  }
  for(const m of ['guide','assist'])$(m).classList.toggle('on',m===mode)
- layout()
+ if(!compact||!dockEnabled)layout()
 }
 function say(note){
  if(!config.speak||!note||/^Type /i.test(note))return
@@ -79,7 +90,7 @@ function show(state,msg,hint=''){
  partial='';$('state').textContent=state;$('message').textContent=msg
  $('message').classList.toggle('long',msg.length>54)
  $('hint').textContent=hint;draw()
- if(!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
+ if(!(compact&&dockEnabled)&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
  for(const name of ['main','settings','archive','commands'])$(name).hidden=name!==id
@@ -111,7 +122,7 @@ $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
 function stop(silent=false){
  releasePreview(false)
- clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
+ clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
  if(!silent){buttonMap=null;lastPoint=null}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
@@ -120,7 +131,7 @@ function finish(state,note,hint=''){
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
-function reject(e){queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
+function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
  if(!on){hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
@@ -225,29 +236,44 @@ async function next(task,steps,g){
  show('Review · '+(steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','That request timed out.','Ask again to refresh the target.')}},30000)
 }
+// A launch can change focus before act() resolves, including to a
+// second window with the same title. Count foreground events, not titles.
+async function settle(p,version){
+ if(p.a.kind==='open'&&targetVersion===version){
+ await new Promise(resolve=>{
+ const timeout=setTimeout(()=>wakeLaunch?.(),3200)
+ wakeLaunch=()=>{clearTimeout(timeout);wakeLaunch=null;resolve()}
+ })
+ if(gen!==p.g)return
+ if(targetVersion===version)throw Error('No new window was detected. I stopped the sequence.')
+ }
+ const arrived=targetVersion
+ await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
+ if(gen!==p.g)return
+ if(targetVersion!==arrived&&p.a.kind==='open')throw Error('Focus changed again. I stopped the sequence.')
+ if(p.a.kind==='open'&&['pictures','downloads','documents','music','videos'].includes(p.a.value)
+   &&!Engine.norm(current).includes(p.a.value))throw Error('I could not verify the folder. I stopped the sequence.')
+}
 async function approve(){
  const p=pending;if(!p||p.g!==gen||mode!=='assist')return
  pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
  try{await call('arm')}catch(e){if(p.g===gen)reject(e);return}
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
- await wait(p.automatic?100:380)
  if(gen!==p.g)return
+ const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
+ await wait(quick?45:p.automatic?100:380)
+ if(gen!==p.g)return
+ const version=targetVersion
  drive=false
+ waitingForLaunch=queue.length>0
  try{
  await call('act',...p.args)
  if(gen!==p.g)return
  if(!p.viaModel){
  stepsDone++
  if(queue.length){
- const prior=current
- waitingForLaunch=true
- show('Next step',p.desc,'Waiting for the new window…')
- if(p.a.kind==='open'){
- for(let i=0;i<32&&gen===p.g&&current===prior;i++)await wait(100)
- if(gen!==p.g)return
- if(current===prior)throw Error('No new window was detected. I stopped the sequence.')
- }
- await wait(180)
+ show('Next step',p.desc,p.a.kind==='open'?'Waiting for the new window…':'Preparing the next step…')
+ await settle(p,version)
  if(gen!==p.g)return
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
@@ -283,18 +309,19 @@ window.signal=(name,data)=>{
  case 'configured':applyConfig(JSON.parse(data),false);break
  case 'level':{
  if(quietMotion)break
- if(dockEnabled&&compact)call('meter',data)
+ if(dockEnabled&&compact){call('meter',data);break}
  const level=Math.max(0,Math.min(1,Number(data)/78))
  for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
  clearTimeout(levelTimer);levelTimer=setTimeout(()=>{for(const e of document.querySelectorAll('.wave i'))e.style.height='3px'},250)
  break}
  case 'partial':if(listening&&Date.now()>=quietUntil&&!busy){
+ if(data===partial)break
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'target':targetVersion++;wakeLaunch?.();if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&$('state').textContent==='Thinking'))stop();break
- case 'layout':layout();break
+ case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
@@ -303,9 +330,9 @@ window.signal=(name,data)=>{
  case 'heard':{
  if(!listening)return
  let q=Engine.norm(data)
- if(/^(hey glide |glide )?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
+ if(/^(?:(?:hey )?glide[, ]+)?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
- if(Date.now()<quietUntil||sharing)return
+ if(Date.now()<quietUntil||sharing||drive||waitingForLaunch)return
  if(pending?.code&&q===pending.code){approve();return}
  if(q==='glide approve'){if(pending?.voiceOK)approve();return}
  if(config.wake&&!/^hey glide[ ,]/.test(q))return

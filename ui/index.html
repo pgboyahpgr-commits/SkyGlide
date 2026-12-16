@@ -78,6 +78,9 @@ body{background:#0e1117}
 #settings label{color:#d5deea}
 #settings small{color:#9aaaba}
 @keyframes halo{50%{box-shadow:0 0 0 5px #61ffd817,0 0 23px #5ad5cc2b}}
+@keyframes appear{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:none}}
+#main:not([hidden]),#archive:not([hidden]),#commands:not([hidden]),#review:not([hidden]),#share:not([hidden]){animation:appear .18s cubic-bezier(.2,.75,.2,1)}
+#status:before,#connection,#status{transition:background-color .18s,color .18s}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #journey{display:flex;gap:5px;margin:4px 4px 14px}#journey span{height:3px;flex:1;border-radius:4px;background:#394354;transition:background .2s}#journey .complete{background:#83efd1}#journey .now{background:#a0c3ff}
 .reduce *{transition:none!important;animation:none!important}
