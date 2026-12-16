@@ -175,6 +175,18 @@ function quick(a){
    (a.kind==='open'&&!['browser','snipping tool'].includes(a.value))||
    (a.kind==='key'&&['next tab','previous tab','zoom in','zoom out','reset zoom','home','end','page up','page down','large icons','details view','next desktop','previous desktop'].includes(a.value)))
 }
+// Whisper has no calibrated Windows confidence score. Hands-free use is
+// opt-in and limited to one wake-prefixed, reversible navigation command.
+function offlineNavigation(text,wake){
+ const turn=speech(text,wake,true)
+ if(!turn.woke||turn.interrupt||!turn.body||turn.body.length>90)return ''
+ const action=direct(turn.body)
+ if(!action||!quick(action))return ''
+ if(action.kind==='window'&&['center','maximize','snap left','snap right','restore'].includes(action.value))return action.value
+ if(action.kind==='scroll')return 'scroll '+action.value
+ if(action.kind==='grid')return 'show grid'
+ return ''
+}
 function sequence(text){
  if(/^type /i.test(text)||/^(?:search|google) /i.test(text))return [text]
  const parts=text.split(/,? (?:and then|then|and) /i).map(t=>t.trim())
@@ -322,6 +334,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

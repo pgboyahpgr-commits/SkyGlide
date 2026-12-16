@@ -81,12 +81,12 @@ function observation(data){
  submit('Explain the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
- if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean')throw Error('Select a supported voice option.')
+ if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper,offlineNav}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -101,6 +101,7 @@ function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
  chooseAvatar(saved.avatar||'plane')
  $('companion').checked=saved.companion!==false
+ $('offlineNav').checked=!!saved.offlineNav
  $('speechInput').value=saved.speechInput||'windows';$('language').value=saved.language||'auto';$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
  const list=$('routineList')
@@ -320,7 +321,7 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ offlineNav:$('offlineNav').checked,speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -971,7 +972,13 @@ window.signal=(name,data)=>{
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
  case 'micError':listening=false;hands=false;stop(true);reject(data);break
- case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
+ case 'micReady':
+ if(listening&&!busy&&saved.speechInput==='whisper'){
+ const quick=hands&&saved.offlineNav
+ show('Whisper · local',quick?'Say “'+(wakePhrase||'Hey SkyGlide')+', snap left”':'Speak to draft a request.',quick?'Layouts, scrolling and grid only.':'Review the transcript before sending.')
+ break
+ }
+ if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
  case 'unclear':
  if(listening&&!busy&&Date.now()>=quietUntil&&!config.wake){
  compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
@@ -983,7 +990,10 @@ window.signal=(name,data)=>{
  try{text=JSON.parse(data).text}catch{}
  if(typeof text!=='string'||!text.trim()||text.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(text.trim()))return signal('unclear','')
  record('Whisper to draft',speechStart)
- // Offline transcripts may interrupt but cannot approve or dispatch input.
+ if(saved.offlineNav&&hands&&mode==='assist'&&!busy&&!pending&&!live&&!$('text').value&&Date.now()>=quietUntil){
+ const command=Engine.offlineNavigation(text.trim(),wakePhrase)
+ if(command)return submit(command,true)
+ }
  return signal('uncertain',text.trim())
  }
  case 'uncertain':{

@@ -399,12 +399,17 @@ with sync_playwright() as pw:
  p.click('#sessionBtn')
  p.locator('summary:text("Offline speech")').click()
  p.select_option('#speechInput','whisper');p.select_option('#language','te');p.check('#piper')
+ p.check('#offlineNav');p.fill('#customWake','Hey Pilot')
  p.click('#savePersonal');p.click('#sessionBack')
  p.fill('#text','');p.click('#hands');fire('micReady')
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1).slice(-2)")==['whisper','te']
  fire('whisper','{"text":"Snap right"}')
  p.wait_for_timeout(140)
  assert p.input_value('#text')=='Snap right' and count('act')==15
+ p.fill('#text','')
+ fire('whisper','{"text":"Hey Pilot, ఎడమ వైపు పెట్టు"}')
+ p.wait_for_function("calls.filter(x=>x[0]==='act').length===16")
+ assert p.evaluate("calls.filter(x=>x[0]==='act').at(-1)[3]")=='snap left'
  fire('whisper','{"text":"ఆపు"}')
  assert p.text_content('#state')=='Stopped'
  fire('locked');fire('whisper','{"text":"stale"}')

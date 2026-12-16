@@ -44,7 +44,7 @@ string multipart(const string& pcm,const string& language){
  return part+"language\"\r\n\r\n"+language+"\r\n"+part+"response_format\"\r\n\r\njson\r\n"+
    part+"file\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n"+wav+"\r\n--SkyGlideAudioBoundary--\r\n";
 }
-// Sixteen 20 ms buffers leave room for scheduling jitter. Allow one
+// Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
 void listen(int id,string language){
  if(language!="te"&&language!="hi"&&language!="en")language="auto";
@@ -55,8 +55,8 @@ void listen(int id,string language){
   if(signal)CloseHandle(signal);
   post("micError","Allow microphone access and select a 16 kHz compatible input.",id);return;
  }
- constexpr int count=16;
- short raw[count][320]{};WAVEHDR buffers[count]{};
+ constexpr int count=32;
+ short raw[count][160]{};WAVEHDR buffers[count]{};
  int prepared=0;
  for(int i=0;i<count;i++){
   auto& b=buffers[i];b.lpData=(char*)raw[i];b.dwBufferLength=sizeof raw[i];
@@ -74,8 +74,8 @@ void listen(int id,string language){
   if(!(b.dwFlags&WHDR_DONE))continue;
   int volume=0;
   for(DWORD j=0;j<b.dwBytesRecorded/2;j++)volume+=abs(int(raw[index][j]));
-  volume/=320;
-  if(index%2==0)post("level",to_string(min(100,volume/15)),id);
+  volume/=160;
+  if(index%4==0||(clip.empty()&&volume>340))post("level",to_string(min(100,volume/15)),id);
   if(!*decoding){
    if(clip.empty()){
     if(volume>340){clip.swap(pre);post("soundStart","",id);}
@@ -84,8 +84,8 @@ void listen(int id,string language){
    if(!clip.empty()||volume>340){
     clip.append(b.lpData,b.dwBytesRecorded);
     if(volume>230){silence=0;voiced++;}else ++silence;
-    if(silence>=17||clip.size()>=480000){
-     if(voiced>=7){
+    if(silence>=27||clip.size()>=480000){
+     if(voiced>=14){
       *decoding=true;
       thread([pcm=std::move(clip),id,language,decoding](){
        string result=request(true,multipart(pcm,language),id);

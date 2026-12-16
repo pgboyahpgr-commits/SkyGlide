@@ -189,8 +189,10 @@ body{background:#0e1117}
 <details class="extras"><summary>Offline speech</summary>
 <label>Recognition<select id="speechInput"><option value="windows">Windows · live hypotheses</option><option value="whisper">whisper.cpp · local server</option></select></label>
 <label>Whisper language<select id="language"><option value="auto">Detect automatically</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label>
+<label><input type="checkbox" id="offlineNav"> Allow wake-prefixed Whisper navigation in Hands-free</label>
+<p class="small">Say “Hey SkyGlide, snap left” or use your custom wake phrase. Only placement, scrolling and Show grid can run directly. Nearby speakers can trigger these commands.</p>
 <label><input type="checkbox" id="piper"> Use Piper for spoken replies</label>
-<p class="small">Start your trusted whisper-server on 127.0.0.1:8080 or Piper on port 5000 first. Whisper receives microphone clips of up to 15 seconds. Review transcripts before use. Piper receives reply text when spoken replies are on.</p>
+<p class="small">Start your trusted whisper-server on 127.0.0.1:8080 or Piper on port 5000 first. Whisper receives microphone clips of up to 15 seconds. Other requests stay as drafts. Piper receives reply text when spoken replies are on.</p>
 </details>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>

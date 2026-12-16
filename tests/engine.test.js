@@ -230,3 +230,8 @@ test('shared routines load as navigation data only',()=>{
  for(const extra of [{script:'run'},{steps:['type my password']},{steps:['Snap left\n']},{steps:['click Save']},{steps:['Open Notepad\u202e']},{format:'custom'}])assert.throws(()=>read(extra))
  assert.throws(()=>E.check({kind:'answer',note:'safe\u202etext'}))
 })
+test('offline navigation requires a wake phrase and a single low-risk command',()=>{
+ assert.equal(E.offlineNavigation('Hey SkyGlide, नीचे स्क्रॉल करो'),'scroll down')
+ assert.equal(E.offlineNavigation('Hey Pilot, ఎడమ వైపు పెట్టు','Hey Pilot'),'snap left')
+ for(const text of ['Snap left','Hey Glide, open chrome','Hey Glide, click 5','Hey Glide, Glide approve','Hey Glide, snap right then maximize','Hey Glide, type hi','Hey Glide, wait, show grid','Hey Glide, undo layout'])assert.equal(E.offlineNavigation(text),'')
+})
