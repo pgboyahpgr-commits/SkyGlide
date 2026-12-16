@@ -139,3 +139,10 @@ test('project directories reject network paths, option injection and alternate d
  assert.equal(E.speech('cancel and open Chrome').redirect,undefined)
  assert.equal(E.speech('wait, open Chrome').redirect,true)
 })
+test('text context is deliberate, time limited and separate from desktop history',()=>{
+ const old={question:'Q',answer:'A',time:5}
+ assert.equal(E.conversation('Ask a new question',old,50).length,2)
+ assert.deepEqual(E.conversation('Follow up, why?',old,50).slice(1).map(m=>m.content),['Q','A','why?'])
+ assert.throws(()=>E.conversation('Follow up, why?',old,300006))
+ assert.equal(E.conversation('type ask hello',old,50),null)
+})

@@ -384,6 +384,15 @@ void bridge(const char* id,const char* raw,void*){
  bad("Windows is locked.");return;
  }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="tour"){
+ DWORD flag=0,n=sizeof flag;
+ auto status=RegGetValueW(HKEY_CURRENT_USER,reg,L"Tour",RRF_RT_REG_DWORD,nullptr,&flag,&n);
+ done(quote(status||!flag?"new":"done"));return;
+ }
+ if(op=="tourDone"){
+ DWORD flag=1;RegSetKeyValueW(HKEY_CURRENT_USER,reg,L"Tour",REG_DWORD,&flag,sizeof flag);
+ done("true");return;
+ }
  if(op=="downloads"){
  thread([seq=string(id),gen=int(epoch)](){
  string result=downloads();
@@ -429,9 +438,13 @@ void bridge(const char* id,const char* raw,void*){
  reply(web,seq.c_str(),0,ok?"true":"false");
  }).detach();return;
  }
- if(op=="ask"){
+ if(op=="ask"||op=="chat"){
+ if(op=="chat"){
+ lock_guard<mutex> lock(prefsMutex);
+ if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
+ }
  if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
- if(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same()){
+ if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
  visionTicket=-1;
  if(arg=="cloud"){
@@ -504,7 +517,7 @@ void bridge(const char* id,const char* raw,void*){
  if(visible)placeDock();
  if(image.empty()){bad("Could not capture this window.");return;}
  }
- if(!same()||GetForegroundWindow()!=bound){bad("Window changed. Try again.");return;}
+ if(!same()||GetForegroundWindow()!=bound||locked){bad("Window changed. Try again.");return;}
  if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
  done("{\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
@@ -512,7 +525,7 @@ void bridge(const char* id,const char* raw,void*){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
  LASTINPUTINFO info{sizeof info};
- if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){bad("User input detected. Action cancelled.");return;}
+ if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
  }
  if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
@@ -595,7 +608,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){
  locked=false;return 0;
  }
- if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER))return 0;
+ if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER||msg==WM_APP+44||msg==WM_APP+45))return 0;
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}

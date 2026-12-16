@@ -15,6 +15,7 @@ with sync_playwright() as pw:
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
+ if(op==='chat')return {message:{content:'Open Chrome'}}
  if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
  if(op==='phones')return [['007','Demo phone']]
  if(op==='receiveDraft')return 'Snap left'
@@ -133,6 +134,12 @@ with sync_playwright() as pw:
  meters=count('meter')
  fire('level','70')
  assert count('meter')==meters and p.locator('#shell.reduce').count()==1
+ fire('focus');p.click('#commandsBtn');p.click('#tourReplay')
+ for label in ('Show grid','Circle number 23','Finish tour'):
+  assert p.inner_text('#tourNext')==label
+  p.click('#tourNext')
+  p.wait_for_timeout(80)
+ assert count('act')==10 and p.is_hidden('#tour')
  # A partial can cancel an armed action, never run a replacement on its own.
  fire('focus')
  p.click('#mic');fire('micReady')
@@ -190,6 +197,19 @@ with sync_playwright() as pw:
  assert p.is_visible('#review')
  fire('locked')
  assert p.is_hidden('#review') and not p.input_value('#text')
+ fire('focus')
+ looks=count('look')
+ cmd('Ask what a heap is')
+ assert count('chat')==0 and count('look')==looks
+ p.click('#sendChat')
+ assert p.inner_text('#message')=='Open Chrome' and count('act')==10
+ cmd('Follow up with examples')
+ assert 'Open Chrome' in p.inner_text('#outgoing') and count('look')==looks
+ p.click('#discardChat')
+ assert count('chat')==1 and p.inner_text('#outgoing')==''
+ fire('locked');fire('focus')
+ cmd('Follow up with examples')
+ assert p.is_hidden('#chatReview') and count('chat')==1
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

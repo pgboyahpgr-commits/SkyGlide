@@ -137,6 +137,38 @@ async function savePersonal(forget){
 $('savePersonal').onclick=()=>savePersonal(false)
 $('forgetPersonal').onclick=()=>savePersonal(true)
 
+let tourIndex=0,offerTour=false
+const tour=[
+ ['Find a control','Focus an app, then try “Show grid”. It numbers the window without clicking.','Show grid'],
+ ['Guide without clicking','Try a circle on a numbered cell. Use Guide for explanations without sending input.','Circle number 23'],
+ ['Keep control','Stop with Ctrl + Shift + period or press Escape twice. In Tools you can review saved steps and choose a window to watch.','Finish tour']
+]
+function showTour(){
+ if(!offerTour||busy||listening||compact)return
+ const [title,note,action]=tour[tourIndex]
+ $('tourTitle').textContent=title
+ $('tourNote').textContent=note
+ $('tourNext').textContent=action
+ $('tour').hidden=false
+}
+function endTour(){
+ offerTour=false;$('tour').hidden=true
+ call('tourDone')
+}
+$('tourSkip').onclick=endTour
+$('tourNext').onclick=async()=>{
+ if(tourIndex===tour.length-1){endTour();return}
+ const command=tour[tourIndex][2]
+ $('tourNext').disabled=true
+ await submit(command)
+ $('tourNext').disabled=false
+ if($('state').textContent!=='Paused'&&offerTour)tourIndex++
+ showTour()
+}
+$('tourReplay').onclick=()=>{
+ if(listening)setMic(false)
+ view('main');tourIndex=0;offerTour=true;showTour()
+}
 function layout(){
  if(layoutFrame)return
  layoutFrame=requestAnimationFrame(()=>{
@@ -239,15 +271,47 @@ function previewImage(frame,steps){
 }
 $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
+let lastChat=null,chatConsent=null
+function releaseChat(allow){
+ const pending=chatConsent
+ chatConsent=null;$('outgoing').textContent='';$('chatReview').hidden=true
+ if(pending){clearTimeout(timer);pending.resolve(allow&&Date.now()<pending.expires)}
+}
+$('sendChat').onclick=()=>releaseChat(true)
+$('discardChat').onclick=()=>releaseChat(false)
+async function chat(messages,g){
+ if(config.provider==='basic')throw Error('Connect Ollama or OpenAI in Preferences for text questions.')
+ compact=false;view('main')
+ const local=config.provider==='local'
+ const question=messages.at(-1).content
+ $('outgoing').textContent=messages.slice(1).map(m=>(m.role==='user'?'You · ':'Assistant · ')+m.content).join('\n\n')
+ $('chatReview').hidden=false
+ show('Text only · '+(local?'Ollama':'OpenAI'),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
+ const allowed=await new Promise(resolve=>{
+ chatConsent={resolve,expires:Date.now()+30000}
+ timer=setTimeout(()=>releaseChat(false),30000)
+ })
+ if(g!==gen)return
+ if(!allowed){stop(true);return show('Private','Question discarded.')}
+ show('Thinking',question,'Text only · no desktop actions')
+ let raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:false}))
+ if(g!==gen)return
+ if(typeof raw==='string')raw=JSON.parse(raw)
+ const result=raw.message?.content??raw.choices?.[0]?.message?.content
+ if(typeof result!=='string'||!result.trim())throw Error('The model did not return text.')
+ const answer=result.trim().slice(0,2400)
+ lastChat={question,answer,time:Date.now()}
+ finish('Reply',answer,'Say “Follow up” and your next question within five minutes.')
+}
 function closeFiles(){
  $('downloads').hidden=true;$('files').replaceChildren()
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
- closeFiles()
+ closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
- if(!silent){watchOff(false);buttonMap=null;lastPoint=null;partial=''}
+ if(!silent){$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -257,6 +321,7 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ if(on)$('tour').hidden=true
  if(!on){speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
@@ -271,6 +336,8 @@ async function next(task,steps,g){
  finish('Commands','Choose a command to try.');openCommands();return
  }
  let d=steps.length?null:Engine.direct(task)
+ const messages=steps.length?null:Engine.conversation(task,lastChat,Date.now())
+ if(messages)return chat(messages,g)
  const repeat=/^(?:click|tap|press) (?:it|that|there)(?: please)?$/.test(Engine.norm(task))
  if(repeat){
  if(!lastPoint||Date.now()-lastPoint.time>=16000||lastPoint.title!==current)throw Error('Point to a target first.')
@@ -366,12 +433,12 @@ async function next(task,steps,g){
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
- if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,time:Date.now()}
+ if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.includes(desc)&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
- const manual=workflow||viaModel||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
+ const manual=workflow||viaModel||(repeat&&lastPoint?.model)||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
  const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
@@ -437,9 +504,9 @@ async function approve(){
  if(!workflow&&!p.steps.length){
  try{Engine.routine([p.task]);recent=[...recent,p.task].slice(-8)}catch{}
  }
- if(p.automatic){
+ if(p.automatic&&stepsDone===0){
  record('Transcript to input',commandStart)
- if(stepsDone===0&&speechStart)record('Speech onset to input',speechStart)
+ if(speechStart)record('Speech onset to input',speechStart)
  }
  if(p.a.kind==='search')searchContext={query:p.a.value,time:Date.now(),chrome:p.args[5]==='chrome'}
  stepsDone++
@@ -459,6 +526,7 @@ async function approve(){
 }
 async function submit(text,spoken=false){
  text=text.trim();if(!text)return
+ if(!$('tourNext').disabled)$('tour').hidden=true
  const updated=Engine.redirect(text,searchContext,Date.now())
  if(updated!==text)text=searchContext.chrome?'open chrome and '+updated:updated
  else if(!/^((open chrome and )?search|google) /i.test(text))searchContext=null
@@ -481,12 +549,13 @@ window.signal=(name,data)=>{
  switch(name){
  case 'observation':observation(data);break
  case 'watchEnd':watchOff(false);draw();break
- case 'soundStart':speechStart=performance.now();firstPartial=firstLevel=false;break
+ case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
+ $('tour').hidden=true
  watchOff(false);$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
  stop(true);listening=hands=false;call('mic','off')
- searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
+ lastChat=null;searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
@@ -514,11 +583,12 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':watchOff();candidate=null;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing)stop();buttonMap=null;lastPoint=null;current=data;if((pending&&pending.a.kind!=='open')||drive||(busy&&$('state').textContent==='Thinking'))stop();draw();break
+ case 'target':watchOff();candidate=null;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
  case 'quiet':quietUntil=Date.now()+350;break
- case 'focus':compact=false;view('main');$('text').focus();break
+ case 'focus':compact=false;view('main');showTour();$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
  case 'micError':listening=false;hands=false;stop(true);reject(data);break
  case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
@@ -534,7 +604,7 @@ window.signal=(name,data)=>{
  return submit(turn.body,false)
  }else{
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
- if(Date.now()<quietUntil||sharing||drive||waitingForLaunch)return
+ if(Date.now()<quietUntil||chatConsent||sharing||drive||waitingForLaunch)return
  const approval=Engine.norm(data)
  if(pending?.code&&approval===pending.code){approve();return}
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
@@ -557,6 +627,7 @@ function renderCommands(){
  list.replaceChildren()
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
+ 'Text only':['Ask how a binary search works','Follow up with an example'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
  'Routines':['Organize my downloads','What am I pointing at?','Open my project in VS Code','Start coding mode','Study mode','Undo what you just did'],
@@ -591,14 +662,14 @@ $('quit').onclick=()=>call('quit')
 $('mic').onclick=$('miniMic').onclick=()=>setMic(!listening)
 $('miniStop').onclick=()=>stop()
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
-$('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main')}
+$('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main');showTour()}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
 for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
 for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return
  dockEnabled=true
- if(!startup){searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
+ if(!startup){lastChat=null;searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
  if(config.provider!==c.provider){history=[];$('heard').textContent=''}
  config.provider=c.provider;config.model=c.model;config.key=c.hasKey?'@windows':''
  ;['wake','challenge','speak','neural'].forEach((k,i)=>config[k]=c.flags[i]==='1')
@@ -630,6 +701,7 @@ $('prefs').onclick=async()=>{
  settings();view('settings')
 }
 $('save').onclick=()=>{
+ lastChat=null
  if(config.provider!==$("provider").value){history=[];$("heard").textContent=""}
  for(const k of ['provider','key','model'])config[k]=$(k).value.trim()
  if(config.provider!=='cloud')config.key=''
@@ -647,9 +719,10 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{lastChat=null;searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
+call('tour').then(value=>{offerTour=value==='new'})
 call('personal').then(data=>{
  if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
  }).catch(()=>show('Paused','Saved choices could not be read.'))
