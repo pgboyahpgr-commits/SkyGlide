@@ -16,11 +16,12 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import android.widget.ImageButton
 import android.widget.Toast
+import java.lang.ref.WeakReference
 
 class Cue : AccessibilityService() {
     companion object {
-        var active: Cue? = null
-            private set
+        private var service = WeakReference<Cue>(null)
+        val active: Cue? get() = service.get()
     }
 
     private val manager by lazy { getSystemService(WindowManager::class.java) }
@@ -41,7 +42,7 @@ class Cue : AccessibilityService() {
     )
 
     override fun onServiceConnected() {
-        active = this
+        service = WeakReference(this)
         if (button != null) return
         button = ImageButton(this).apply {
             setImageResource(R.drawable.icon)
@@ -154,6 +155,7 @@ class Cue : AccessibilityService() {
         }
         highlight = ring
         manager.addView(ring, layout(bounds.width(), bounds.height()).apply {
+            // Accessibility screen bounds use physical coordinates in every locale.
             gravity = Gravity.TOP or Gravity.LEFT
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             x = bounds.left
@@ -177,7 +179,7 @@ class Cue : AccessibilityService() {
     override fun onInterrupt() = cancel()
     override fun onDestroy() {
         cancel()
-        if (active === this) active = null
+        if (active === this) service.clear()
         button?.let { manager.removeView(it) }
         button = null
         super.onDestroy()

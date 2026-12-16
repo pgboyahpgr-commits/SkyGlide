@@ -2,7 +2,7 @@
  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
- <application android:usesCleartextTraffic="false" android:allowBackup="false" android:label="SkyGlide" android:theme="@style/Glide" android:icon="@drawable/icon">
+ <application android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false" android:allowBackup="false" android:label="SkyGlide" android:theme="@style/Glide" android:icon="@drawable/icon">
   <activity android:name=".Main" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
