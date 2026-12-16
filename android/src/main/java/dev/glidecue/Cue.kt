@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -41,16 +43,72 @@ class Cue : AccessibilityService() {
         PixelFormat.TRANSLUCENT
     )
 
+    internal fun refreshAvatar() {
+        val icon = button as? ImageButton ?: return
+        icon.setImageResource(avatar().drawable)
+        icon.scaleX = .84f
+        icon.scaleY = .84f
+        icon.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+    }
+
+    private fun enableDrag(icon: ImageButton, params: WindowManager.LayoutParams) {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var initialX = 0
+        var initialY = 0
+        var dragging = false
+        icon.setOnTouchListener { view, event ->
+            val dx = event.rawX - downX
+            val dy = event.rawY - downY
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = false
+                    downX = event.rawX
+                    downY = event.rawY
+                    initialX = params.x
+                    initialY = params.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && dx * dx + dy * dy > slop * slop) {
+                        dragging = true
+                        view.cancelLongPress()
+                        view.isPressed = false
+                    }
+                    if (dragging && view.isAttachedToWindow) {
+                        val screen = resources.displayMetrics
+                        val limit = ((screen.heightPixels - view.height) / 2).coerceAtLeast(0)
+                        val sign = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+                        params.x = (initialX + sign * dx.toInt()).coerceIn(0, (screen.widthPixels - view.width).coerceAtLeast(0))
+                        params.y = (initialY + dy.toInt()).coerceIn(-limit, limit)
+                        manager.updateViewLayout(icon, params)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        val cancel = MotionEvent.obtain(event)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        view.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                }
+            }
+            dragging
+        }
+    }
+
     override fun onServiceConnected() {
         service = WeakReference(this)
         if (button != null) return
         button = ImageButton(this).apply {
-            setImageResource(R.drawable.icon)
+            setImageResource(avatar().drawable)
             contentDescription = "Review a SkyGlide command"
             setBackgroundColor(0)
             setOnClickListener { begin() }
             setOnLongClickListener { disableSelf(); true }
-            manager.addView(this, layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
+            val params = layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+            enableDrag(this, params)
+            manager.addView(this, params)
         }
     }
 
@@ -74,7 +132,7 @@ class Cue : AccessibilityService() {
 
     fun allow(id: Long, command: Command) {
         if (id != session || locked() || SystemClock.elapsedRealtime() - started > 60_000) {
-            message("Review expired. Open the arrow again.")
+            message("Review expired. Tap your companion again.")
             return
         }
         val token = ++session
