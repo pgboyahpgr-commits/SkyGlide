@@ -106,6 +106,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
+     L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -257,6 +258,7 @@ POINT xy(int x,int y){
 bool reduced=false;
 #include "desktop.h"
 void mark(POINT,string,string,int,bool);
+namespace Ink {void clear();bool active();}
 #include "observation.h"
 void mark(POINT p,string style,string label,int duration,bool click=false){
  ping=GetTickCount();markPoint=p;ripple=click;
@@ -268,7 +270,6 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  if(!reduced)SetTimer(bar,3,16,nullptr);
  SetTimer(bar,2,click?330:4500,nullptr);
 }
-namespace Ink {void clear();}
 void unmark(){Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 DWORD boundPid=0;

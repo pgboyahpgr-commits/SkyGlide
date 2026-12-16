@@ -180,3 +180,28 @@ test('routine library upgrades old choices and rejects ambiguous or unsafe short
  assert.equal(E.routineLibrary({routines}).length,8)
  assert.throws(()=>E.routineLibrary({routines:[...routines,item]}))
 })
+test('screen ink resolves grid cells, pointer and unique controls locally',()=>{
+ const frame={pointer:{x:190,y:223},labels:[['Save',423,191]]}
+ assert.deepEqual(E.placeInk(E.inkRequest('Write Cost, tax at number 23 and underline Save then write Start here.'),frame),[
+  {shape:'write',text:'Cost, tax',x:250,y:416},
+  {shape:'underline',text:'',x:423,y:191},
+  {shape:'write',text:'Start',...frame.pointer}
+ ])
+ assert.deepEqual(E.inkRequest('Clear annotations.'),[])
+ assert.equal(E.inkRequest('Type a new line'),null)
+ assert.equal(E.inkRequest('Circle number 22'),null)
+ assert.equal(E.inkRequest('Write Click Send on screen')[0].text,'Click Send')
+ assert.throws(()=>E.placeInk(E.inkRequest('Write Note here'),{}))
+ assert.throws(()=>E.placeInk(E.inkRequest('Underline Save'),{labels:[['Save',1,3],['Save',55,32]]}))
+ assert.throws(()=>E.inkRequest('Write Cost at number 61'))
+ assert.throws(()=>E.inkRequest('Write '+'A'.repeat(49)))
+})
+test('model annotations have bounded positions and no executable fields',()=>{
+ const mark={shape:'circle',x:0,y:999,text:'ఉదాహరణ'}
+ assert.deepEqual(E.checkInk([mark]),[mark])
+ for(const m of [{shape:'click'},{x:0.1},{x:-1},{x:'2'},{y:1000},{text:'ab\ncd'},{text:'\u202e'},{text:'\ud800'},{kind:'type'},{shape:'write',text:' '}])
+  assert.throws(()=>E.checkInk([mark,{...mark,...m}]))
+ for(const marks of [null,[],Array(6).fill(mark)])assert.throws(()=>E.checkInk(marks))
+ assert.ok(E.teaching('Annotate this chart'))
+ assert.ok(!E.teaching('Open Photos'))
+})

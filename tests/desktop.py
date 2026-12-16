@@ -39,12 +39,19 @@ class Reply(BaseHTTPRequestHandler):
 fixture=HTTPServer(('127.0.0.1',0),Reply)
 source=native.read_text(encoding='utf-8').replace('local?11434:443',f'local?{fixture.server_port}:443')
 native.write_text(source.replace('if(locked&&op!="stop"',r'''
+ if(op=="hoverFixture"){
+  RECT box{};
+  if(!region(target,box)){bad("No fixture window");return;}
+  SetCursorPos(box.left+(box.right-box.left)*(arg=="left"?1:3)/4,box.top+(box.bottom-box.top)/2);
+  done("true");return;
+ }
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
+  RECT pos{};GetWindowRect(Ink::plane.hwnd,&pos);
   int visible=0;
   for(auto& layer:Ink::layers)if(IsWindowVisible(layer.hwnd))visible++;
   done("["+to_string(p.x)+","+to_string(p.y)+","+to_string(visible)+","+
-       to_string(Ink::completed)+","+to_string(IsWindowVisible(Ink::plane.hwnd)?1:0)+"]");return;
+       to_string(Ink::completed)+","+to_string(IsWindowVisible(Ink::plane.hwnd)?1:0)+","+to_string(pos.left)+"]");return;
  }
  if(op=="fixture"){
    lock_guard<mutex> lock(prefsMutex);prefs=Prefs{};
@@ -56,7 +63,7 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
    if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
    done("true");return;
  }
- if(op=="mic"&&arg=="on"&&!locked){event("micReady");done("true");return;}
+ if(op=="mic"&&arg=="on"&&!locked){listening=true;event("micReady");done("true");return;}
  if(locked&&op!="stop"''',1),encoding='utf-8')
 # Point the browser launch at a test client. The URL stays in the
 # temporary build folder, never in the log or the uploaded evidence.
@@ -107,7 +114,15 @@ async function walkthrough(){
  await call('stop')
  $('hands').click()
  await wait(1250)
+ await call('hoverFixture','left')
+ await wait(650)
+ const left=await call('inkProof')
+ await call('hoverFixture','right')
+ await wait(650)
  const before=await call('inkProof')
+ if(!left[4]||!before[4]||before[5]-left[5]<100||Math.abs(before[5]-before[0])>100)
+  throw Error('Plane did not follow the pointer '+JSON.stringify([left,before]))
+ await call('trace','HOVER VERIFIED')
  await call('trace','INK START')
  await submit('Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45',true)
  await wait(3750)

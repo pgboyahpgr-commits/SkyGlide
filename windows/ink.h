@@ -53,6 +53,7 @@ struct Layer {
 };
 Layer layers[limit],plane;
 vector<Item> items;
+bool active(){return !items.empty();}
 int completed=0;
 DWORD began=0,travel=220;
 float scale=1;

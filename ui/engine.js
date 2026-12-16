@@ -257,10 +257,11 @@ function inkRequest(text){
  const shape=m[1].toLowerCase().replace('draw an arrow to','arrow')
  let label='',where=m[2]
  if(shape==='write'){
- const note=m[2].match(/^(.+?)\s+(?:at|near|beside|above|below)\s+((?:number|cell) .+|the pointer|the cursor)$/i)
- const here=m[2].match(/^(.+?)\s+(?:here|on (?:the )?(?:screen|desktop))$/i)
+ const location=m[2].replace(/[.?!]+$/,'')
+ const note=location.match(/^(.+?)\s+(?:at|near|beside|above|below)\s+((?:number|cell) .+|the pointer|the cursor)$/i)
+ const here=location.match(/^(.+?)\s+(?:here|on (?:the )?(?:screen|desktop))$/i)
  label=(note?.[1]??here?.[1]??m[2]).replace(/^["“](.*)["”]$/,'$1')
- where=note?.[2]??(here&&/ here$/i.test(m[2])?'the pointer':'center')
+ where=note?.[2]??(here&&/ here$/i.test(location)?'the pointer':'center')
  checkInk([{shape,text:label,x:0,y:0}])
  }
  if(/^center$/i.test(where))return {shape,text:label,x:500,y:500}

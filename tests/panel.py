@@ -28,7 +28,8 @@ with sync_playwright() as pw:
  if(op==='phones')return [['007','Demo phone']]
  if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
- if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='ask'&&window.inkResponse)return {message:{content:JSON.stringify(window.inkResponse)}}
  if(op==='ask'&&window.liveFixture)return {message:{content:JSON.stringify({kind:'click',x:200,y:120,value:'Home'})}}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
  return true
@@ -319,6 +320,25 @@ with sync_playwright() as pw:
  fire('target','Unrelated dialog')
  p.wait_for_timeout(450)
  assert count('act')==13 and p.text_content('#state')=='Paused'
+ fire('focus')
+ asks=count('ask')
+ cmd('Write Cost, tax here and underline Save')
+ assert count('ink')==1 and count('ask')==asks and count('act')==13
+ assert p.evaluate("calls.filter(x=>x[0]==='ink').at(-1).slice(3)")==['332,441,write,Cost, tax','490,90,underline,']
+ assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]")=='labels'
+ p.click('#historyBtn')
+ assert 'Cost, tax' not in p.inner_text('#log') and 'Screen note' in p.inner_text('#log')
+ p.click('#back')
+ cmd('Clear annotations')
+ assert p.text_content('#state')=='Cleared'
+ fire('configured','{"provider":"gemini","model":"gemini-test","flags":"000000","hasKey":true}')
+ fire('focus');p.click('#sessionBtn');p.click('#liveStart')
+ p.evaluate("window.inkResponse={kind:'annotate',marks:[{shape:'highlight',x:50,y:200,text:'Axis'}],note:'Reading the scale.'}")
+ cmd('Annotate this chart')
+ assert count('ink')==2 and count('act')==13 and p.text_content('#state')=='On screen'
+ p.evaluate("window.inkResponse.marks[0].action='click'")
+ cmd('Annotate this chart')
+ assert count('ink')==2 and count('act')==13 and p.text_content('#state')=='Paused'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
