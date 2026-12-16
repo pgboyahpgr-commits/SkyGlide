@@ -95,6 +95,7 @@ jobs:
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
+          ./windows/update.ps1 -SelfTest
           ./windows/installer.ps1 -UnsignedPreview
           $setup = 'dist/SkyGlide-Setup-x64-unsigned.exe'
           $rejected = $false

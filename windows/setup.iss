@@ -1,7 +1,8 @@
 [Setup]
 AppId=SkyGlide.Desktop
 AppName=SkyGlide
-AppVersion=0.6.2-preview
+AppVersion=0.7.0-preview
+VersionInfoVersion=0.7.0.0
 AppPublisher=SkyGlide contributors
 AppSupportURL=https://github.com/sivasaiboggu/SkyGlide
 DefaultDirName={localappdata}\Programs\SkyGlide
@@ -20,6 +21,8 @@ MinVersion=10.0
 LicenseFile=..\LICENSE
 
 [Files]
+Source: "update.ps1"; DestDir: "{app}"
+Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\webview.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\WebviewPy-License.txt"; DestDir: "{app}"
