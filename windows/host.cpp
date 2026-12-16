@@ -757,6 +757,11 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
+ // Keep takeover detection responsive during work. Back off while muted
+ // without affecting registered hotkeys or the separate animation timers.
+ static UINT interval=30;
+ UINT next=(listening||armed||watch.hwnd||dockBusy||Ink::active()||IsWindowVisible(marker)||IsWindowVisible(grid))?16:60;
+ if(next!=interval){SetTimer(bar,1,next,nullptr);interval=next;}
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;

@@ -732,10 +732,9 @@ async function approve(fromPhone=false){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- // The native arm still rejects any intervening input. Only shorten
- // reversible, hands-free placements and local launches with no review.
- const fast=quick&&(p.a.kind==='open'||(p.a.kind==='window'&&p.args[0]))
- await wait(fast&&p.a.kind==='window'?4:fast?10:quick?20:p.automatic?100:380)
+ // Yield to stop events before local navigation. The native arm checks
+ // intervening input again. Keep the full delay on every reviewed step.
+ await wait(quick?(p.a.kind==='window'?4:8):p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false

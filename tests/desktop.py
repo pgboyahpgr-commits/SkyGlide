@@ -60,7 +60,12 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
  }
  if(op=="trace"){
    FILE* f=fopen("timeline.log","a");
-   if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
+   // GetTickCount64 alone quantizes short operations into ~16 ms buckets.
+   static const auto start=[](){LARGE_INTEGER n;QueryPerformanceCounter(&n);return n.QuadPart;}();
+   static const auto base=GetTickCount64();
+   LARGE_INTEGER n,hz;QueryPerformanceCounter(&n);QueryPerformanceFrequency(&hz);
+   auto ms=base+((n.QuadPart-start)*1000+hz.QuadPart/2)/hz.QuadPart;
+   if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)ms,arg.c_str());fclose(f);}
    done("true");return;
  }
  if(op=="mic"&&arg=="on"&&!locked){listening=true;event("micReady");done("true");return;}
@@ -411,6 +416,7 @@ for command in ('Snap right','Open Pictures','Large icons','Switch to Atlas',
     assert sum(label.startswith('SENT ') for _,label in events[index:finish])==1, command
     timings[command]=events[finish][0]-events[index][0]
 report={'metric':'Working to Listening or Next step, excluding recognition and rendering',
-        'milliseconds':timings,'median_ms':statistics.median(timings.values())}
+        'milliseconds':timings,'median_ms':statistics.median(timings.values()),
+        'clock':'QPC rounded to milliseconds','p95_ms':sorted(timings.values())[(95*len(timings)+99)//100-1]}
 (evidence/'timings.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 print(report)
