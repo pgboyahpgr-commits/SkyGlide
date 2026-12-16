@@ -152,12 +152,18 @@ void servePage(SOCKET client,string host,string secret,unsigned id,ULONGLONG end
  if(headers["host"]!=host||headers.count("transfer-encoding"))return;
  string type="application/json",response;
  if(route=="GET / HTTP/1.1\r"){type="text/html";response=settingsPage;}
- else if(route=="POST /settings HTTP/1.1\r"&&headers["origin"]=="http://"+host&&headers["x-glide"]==secret){
+ else if(route=="POST /settings HTTP/1.1\r"){
  auto size=headers["content-length"];
  if(size.empty()||size.size()>4||size.find_first_not_of("0123456789")!=string::npos)return;
  size_t length=atoi(size.c_str());if(length>4096)return;
  while(req.size()<offset+length)if(!more())return;
  if(id!=pageEpoch||GetTickCount64()>=end||req.size()!=offset+length)return;
+ // Drain the bounded request first. Closing with unread body bytes can
+ // cause a TCP reset instead of a reproducible refusal on Windows.
+ if(headers["origin"]!="http://"+host||headers["x-glide"]!=secret){
+  constexpr char denied[]="HTTP/1.1 403 Forbidden\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+  send(client,denied,sizeof denied-1,0);return;
+ }
  response=settingRequest(req.substr(offset,length));
  }else return;
  string out="HTTP/1.1 200 OK\r\nContent-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=()\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\nContent-Length: "+to_string(response.size())+"\r\n\r\n"+response;

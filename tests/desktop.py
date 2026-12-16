@@ -299,13 +299,18 @@ def check_companion():
         conn=http.client.HTTPConnection(url.hostname,url.port,timeout=8)
         try:
             conn.request('POST','/settings',body=body,headers={'Origin':origin or 'http://'+url.netloc,'X-Glide':token or url.fragment})
-            return json.loads(conn.getresponse().read())
-        except ConnectionResetError:  # Includes RemoteDisconnected on a clean refusal
-            return None
+            response=conn.getresponse()
+            data=response.read()
+            if response.status==403:
+                assert not data and response.getheader("Cache-Control")=="no-store"
+                return None
+            assert response.status==200
+            return json.loads(data)
         finally:
             conn.close()
     assert post('read',token='invalid') is None
     assert post('read',origin='https://example.org') is None
+    assert post('save|basic||010000||keep',origin='https://example.org') is None
     assert post('read')['provider']=='basic'
     assert post('save|basic||000001')=='Invalid settings.'
     assert post('save|basic||000001||keep|extra')=='Invalid settings.'
