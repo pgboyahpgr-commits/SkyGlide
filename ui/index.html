@@ -79,17 +79,22 @@ body{background:#0e1117}
 #settings small{color:#9aaaba}
 @keyframes halo{50%{box-shadow:0 0 0 5px #61ffd817,0 0 23px #5ad5cc2b}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#journey{display:flex;gap:5px;margin:4px 4px 14px}#journey span{height:3px;flex:1;border-radius:4px;background:#394354;transition:background .2s}#journey .complete{background:#83efd1}#journey .now{background:#a0c3ff}
+.reduce *{transition:none!important;animation:none!important}
+#shell.reviewing #stage{padding-left:12px;border-left:2px solid #9fe2cb;margin-bottom:8px}
+#review button{transition:transform .14s cubic-bezier(.2,0,0,1)}
+#review button:active{transform:scale(.97)}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">GlideCue</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
 <header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>GlideCue</div>
-<button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Preferences"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit GlideCue"></button></header>
+<button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit GlideCue"></button></header>
 <div id="main">
 <div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
 <div id="heard"></div><div id="message">What can I do for you?</div>
 <div id="hint">Try “Open Pictures, then snap left” in hands-free mode.</div></div>
-<div id="examples"><button>List windows</button><button>Snap left</button><button>Show grid</button></div>
+<div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Snap left</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask GlideCue…" aria-label="Request"><button id="send" title="Run"></button></form>
 <footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><div class="row"><span id="monitor"></span><span id="app">Active window</span></div></footer>

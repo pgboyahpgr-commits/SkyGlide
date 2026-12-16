@@ -17,6 +17,7 @@ for(const id of ['historyBtn','prefs','collapse','quit','expand','monitor'])icon
 icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
+let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 function layout(){requestAnimationFrame(()=>call('size',Math.ceil($('shell').getBoundingClientRect().height)))}
@@ -41,6 +42,19 @@ function draw(){
  $('heard').hidden=$('heard').textContent===$('message').textContent
  $('app').textContent=current||'Active window'
  $('app').title=current
+ const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
+ $('miniStatus').textContent+=progress
+ if(dockEnabled)call('dock',compact?1:0,$('miniStatus').textContent.toUpperCase(),$('miniText').textContent,busy?1:0,quietMotion?1:0)
+ $('journey').hidden=totalSteps<2||(!busy&&stepsDone===0)
+ if(!$('journey').hidden){
+ $('journey').replaceChildren()
+ for(let i=0;i<totalSteps;i++){
+ const segment=document.createElement('span')
+ segment.className=i<stepsDone?'complete':busy&&i===stepsDone?'now':''
+ $('journey').append(segment)
+ }
+ $('journey').title=stepsDone+' of '+totalSteps+' steps completed'
+ }
  for(const m of ['guide','assist'])$(m).classList.toggle('on',m===mode)
  layout()
 }
@@ -60,7 +74,7 @@ function show(state,msg,hint=''){
  partial='';$('state').textContent=state;$('message').textContent=msg
  $('message').classList.toggle('long',msg.length>54)
  $('hint').textContent=hint;draw()
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
+ if(!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
  for(const name of ['main','settings','archive'])$(name).hidden=name!==id
@@ -68,7 +82,7 @@ function view(id){
  draw()
 }
 function stop(silent=false){
- clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;++gen;busy=false;quietUntil=0;call('stop')
+ clearTimeout(timer);queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop')
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
 }
 function finish(state,note,hint=''){
@@ -158,6 +172,7 @@ async function approve(){
  await call('act',...p.args)
  if(gen!==p.g)return
  if(!p.viaModel){
+ stepsDone++
  if(queue.length){
  const prior=current
  waitingForLaunch=true
@@ -172,6 +187,7 @@ async function approve(){
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
  }
+ if(hands&&listening&&!compact){compact=true;view('main')}
  return finish(listening?'Listening':'Input sent',p.desc, hands?'Ready for the next command.':'Check the result in your app.')
  }
  show('Checking',p.desc,'Waiting for the screen to settle…')
@@ -184,7 +200,7 @@ async function submit(text,spoken=false){
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:text});history=history.slice(-24);view('main')
  if(spoken&&hands&&mode==='assist'){
- queue=Engine.sequence(text)
+ queue=Engine.sequence(text);totalSteps=queue.length
  text=queue.shift()
  }
  try{await next(text,[],g)}catch(e){if(g===gen)reject(e)}
@@ -192,7 +208,12 @@ async function submit(text,spoken=false){
 window.signal=(name,data)=>{
  switch(name){
  case 'toggleMic':setMic(!listening);break
+ case 'dockMic':if(listening)setMic(false);else $('hands').click();break
+ case 'preferences':$('prefs').click();break
+ case 'configured':applyConfig(JSON.parse(data),false);break
  case 'level':{
+ if(quietMotion)break
+ if(dockEnabled&&compact)call('meter',data)
  const level=Math.max(0,Math.min(1,Number(data)/78))
  for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
  clearTimeout(levelTimer);levelTimer=setTimeout(()=>{for(const e of document.querySelectorAll('.wave i'))e.style.height='3px'},250)
@@ -215,6 +236,7 @@ window.signal=(name,data)=>{
  if(/^(hey glide |glide )?(stop|cancel|stop listening)$/.test(q)){stop();if(q.endsWith('listening'))setMic(false);return}
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
  if(Date.now()<quietUntil)return
+ if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
  if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
  if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
  if(pending?.code&&q===pending.code){approve();return}
@@ -241,6 +263,18 @@ $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main')}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
 for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
 for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
+function applyConfig(c,startup){
+ if(!c||typeof c.flags!=='string')return
+ dockEnabled=true
+ if(!startup){stop(true);if(listening)setMic(false)}
+ if(config.provider!==c.provider){history=[];$('heard').textContent=''}
+ config.provider=c.provider;config.model=c.model;config.key=c.hasKey?'@windows':''
+ ;['wake','challenge','speak','neural'].forEach((k,i)=>config[k]=c.flags[i]==='1')
+ quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
+ $('shell').classList.toggle('reduce',quietMotion)
+ compact=true;view('main')
+ show(startup?'GlideCue · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='cloud'?'OpenAI vision':c.provider==='local'?'Ollama vision':'Windows controls')
+}
 function settings(){
  let p=$('provider').value
  $('modelFields').hidden=p==='basic';$('keyLabel').hidden=$('voiceLabel').hidden=p!=='cloud'
@@ -248,7 +282,14 @@ function settings(){
  $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the current window image, open window titles, labels, request and recent turns for vision tasks and follow-up steps. Hide private content first.'
 }
 $('provider').onchange=settings
-$('prefs').onclick=()=>{
+$('prefs').onclick=async()=>{
+ if(dockEnabled){
+ stop(true);if(listening)setMic(false)
+ compact=true;view('main')
+ const ok=await call('preferences')
+ show(ok?'Settings · Mic off':'Settings unavailable',ok?'Continue in your browser':'Try opening settings again')
+ return
+ }
  if(!$('settings').hidden)return view('main')
  stop(true);if(listening)setMic(false)
  for(const k of ['provider','key'])$(k).value=config[k]
@@ -276,6 +317,6 @@ $('historyBtn').onclick=()=>{
 $('clear').onclick=()=>{history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
-call('init').then(title=>{current=title;draw()})
+call('init').then(title=>{current=title;draw();call('config').then(c=>applyConfig(c,true))})
 draw()
 })()

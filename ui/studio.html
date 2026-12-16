@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GlideCue settings</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#191f28;font:15px/1.5 "Segoe UI Variable","Segoe UI",Arial,sans-serif}button,input,select{font:inherit;color:inherit}button{cursor:pointer;font-weight:600;border:1px solid #dce0e5;background:white;border-radius:12px;padding:11px 18px;transition:background .16s,transform .16s}button:active{transform:scale(.975)}button:disabled{opacity:.54;cursor:default}button:hover{background:#f4f6f8}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #389879}header{border-bottom:1px solid #e3e6e9;background:#fff}header>div,main{width:min(1092px,92%);margin:auto}header>div,.logo,.row,nav,.action{display:flex;align-items:center;gap:12px}header>div{height:76px;justify-content:space-between}.logo{font-weight:650;letter-spacing:-.8px;font-size:23px;gap:9px}.logo svg{width:32px}.logo span{border-left:1px solid #ddd;font-size:15px;letter-spacing:0;padding-left:17px;margin-left:9px;color:#64707c;font-weight:500}
+#link{font-size:13px;font-weight:600;color:#4e5c69}#link:before,.dot{content:"";display:inline-block;background:#b1bbc1;width:8px;height:8px;border-radius:100%;margin-right:9px}#link.live:before{background:#139e78;box-shadow:0 0 0 4px #def7ef}main{display:grid;grid-template-columns:minmax(420px,1.72fr) minmax(300px,1fr);gap:32px;padding:42px 0 60px;align-items:start}
+h1,h2,h3,p{margin:0}h1{font-size:35px;line-height:1.18;letter-spacing:-1.35px;font-weight:650;margin:0 0 10px}h2{font-size:18px;font-weight:650;letter-spacing:-.5px}p,small{color:#626c79}small{display:block;font-size:13px;line-height:1.55;font-weight:400}nav{gap:24px;border-bottom:1px solid #dce0e5;margin:16px 0 23px}nav button{border:0;background:none;border-radius:0;color:#717b86;padding:15px 1px;border-bottom:2px solid transparent}nav button[aria-selected=true]{border-color:#127d67;color:#0b7561}
+.box{border-radius:20px;border:1px solid #dfe3e8;background:#fff;padding:24px;box-shadow:0 2px 3px #10203503}.opt{display:flex;border:1px solid #dfe3e8;align-items:center;gap:16px;padding:15px;margin-top:12px;border-radius:14px;cursor:pointer;transition:background .15s,border-color .15s}.opt:has(:checked){background:#f1fbf7;border-color:#2b987c;box-shadow:0 0 0 .5px #2b987c}.opt input{margin-left:auto;width:18px;height:18px;accent-color:#0c8368;flex-shrink:0}.opt svg{width:24px;height:24px;flex-shrink:0}.opt b{font-weight:600}.entry{display:block;font-weight:600;margin:17px 0 0}.entry input{width:100%;border:1px solid #cfd6dc;border-radius:11px;margin-top:6px;padding:11px 13px;font-weight:400;background:white}#privacy{margin-top:19px}.switch{display:flex;align-items:center;gap:18px;justify-content:space-between;font-weight:600;padding:17px 0;border-bottom:1px solid #ecedef}.switch input{appearance:none;flex-shrink:0;margin:0;width:42px;height:24px;background:#cad0d6;border-radius:30px;cursor:pointer;padding:3px;transition:background .16s}.switch input:before{content:"";display:block;background:white;border-radius:50%;width:18px;height:18px;box-shadow:0 1px 4px #0002;transition:transform .16s}.switch input:checked{background:#0d886a}.switch input:checked:before{transform:translateX(18px)}.switch:last-child{border:0;padding-bottom:0}
+.action{margin:20px 0 0;flex-wrap:wrap;justify-content:flex-end}#save{border-color:#19242f;background:#19242f;color:#fff}#save:hover{background:#264259}#result{font-size:14px;color:#106957;min-height:24px;margin-top:14px}#result.error{color:#ad382c}
+aside{margin-top:6px}.card{border-radius:21px;overflow:hidden;border:1px solid #dfe3e8;background:#fff}.sky{height:204px;position:relative;isolation:isolate;display:grid;place-items:center;background:linear-gradient(155deg,#183d54,#64abaf 60%,#acdbcc);overflow:hidden}.sky svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.pill{background:linear-gradient(120deg,#192631,#0d1017);color:white;display:flex;align-items:center;gap:12px;width:89%;padding:11px 13px;border-radius:48px;font-weight:600;font-size:14px;box-shadow:0 8px 25px #0c203a44}.pill .mic{background:#87f7d8;display:grid;place-items:center;width:38px;height:38px;border-radius:50%}.mic svg{position:static;z-index:1;width:20px;height:20px}.pill small{color:#9df0d9;font-size:10px;letter-spacing:1px}.bars{margin-left:auto;display:flex;align-items:center;gap:3px;margin-right:7px}.bars i{background:#9df0d9;border-radius:5px;width:3px;height:22px;animation:breathe .75s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.19s)}@keyframes breathe{to{transform:scaleY(.17)}}.inside{padding:23px}.inside p{margin-top:6px;font-size:14px}.keys{margin-top:22px}.keys div{display:flex;justify-content:space-between;padding:12px 0;gap:5px;font-size:14px;align-items:center;border-bottom:1px solid #eee}.keys div:last-child{border:0;padding-bottom:0}kbd{font:12px Consolas,monospace;border:1px solid #dfe3e8;background:#f6f7f9;border-radius:6px;padding:3px 6px}aside>small{padding:17px 8px}
+[hidden]{display:none!important}.reduced *{animation:none!important;transition:none!important}.pane:not([hidden]){animation:enter .26s cubic-bezier(.2,0,0,1)}@keyframes enter{from{opacity:0;transform:translateY(7px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:850px){main{display:block;max-width:640px;padding:26px 0}aside{margin-top:20px}.logo span{display:none}.box{padding:17px}nav{gap:16px}nav button{font-size:14px}.opt{gap:10px}.sky{height:170px}.pill{max-width:340px}h1{font-size:30px}}
+</style></head><body>
+<header><div><div class="logo"><svg viewBox="0 0 32 32"><path fill="#80aafa" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#366cd1" d="M2 15 30 3 14 18Z"/><path fill="#0c459f" d="m14 18 4 12-8-7Z"/></svg>GlideCue<span>Settings</span></div><span id="link">Connecting…</span></div></header>
+<main><section><h1>Desktop settings</h1><p>Choose how GlideCue sees your screen and responds to you.</p>
+<nav><button aria-selected="true">Connections</button><button>Voice &amp; control</button><button>Appearance</button></nav>
+<div class="box pane"><h2>Screen understanding</h2>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Run built-in commands locally. No API key required.</small></span><input name="provider" type="radio" value="basic" checked></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m4 4v3m6-3v3m4-13h3m-3 6h3"/></svg><span><b>Ollama</b><small>Use a vision model running on this PC.</small></span><input name="provider" type="radio" value="local"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13.5-1.3A4.8 4.8 0 0 1 18 18H6Z"/></svg><span><b>OpenAI</b><small>Use cloud vision with your own API key. Usage may incur charges.</small></span><input name="provider" type="radio" value="cloud"></label>
+<div id="models" hidden><label class="entry">Vision model<input id="model" maxlength="100" autocomplete="off"></label>
+<div id="cloud" hidden><label class="entry">API key<input type="password" autocomplete="off" id="key" maxlength="512" placeholder="Paste your API key"></label>
+<label class="switch"><span>Remember key on this PC<small>Encrypted for this Windows account. Leave off for session use.</small></span><input id="remember" type="checkbox"></label>
+<button id="forget" hidden>Disconnect OpenAI</button></div></div>
+<small id="privacy"></small></div>
+<div class="box pane" hidden><h2>Voice &amp; control</h2>
+<label class="switch"><span>Wake phrase<small>Start commands with “Hey Glide”. The microphone still listens while enabled.</small></span><input id="wake" type="checkbox"></label>
+<label class="switch"><span>Spoken approval codes<small>Anyone nearby can speak the displayed code. Hands-free mode already supports codes for eligible actions.</small></span><input id="challenge" type="checkbox"></label>
+<label class="switch"><span>Spoken replies<small>Read responses using the Windows voice.</small></span><input id="speak" type="checkbox"></label>
+<label class="switch" id="neuralRow" hidden><span>Marin voice<small>Send reply text to OpenAI for AI-generated audio. Charges may apply.</small></span><input id="neural" type="checkbox"></label></div>
+<div class="box pane" hidden><h2>Appearance</h2><label class="switch"><span>Reduce motion<small>Keep the microphone meter still and turn off transitions. Windows accessibility settings take priority.</small></span><input id="motion" type="checkbox"></label></div>
+<div class="action"><button id="test">Test connection</button><button id="save">Save changes</button></div><div id="result" role="status"></div></section>
+<aside><div class="card"><div class="sky"><svg viewBox="0 0 400 210" preserveAspectRatio="xMidYMid slice"><circle cx="286" cy="115" r="53" fill="#fcf2c3"/><path fill="#44888d" d="M0 86Q53 89 121 131T252 148T400 110V210H0"/><path fill="#235760" d="M0 178Q94 102 186 153T400 124V210H0"/><path fill="#173745" d="M0 138Q76 141 169 181T400 159V210H0"/></svg>
+<div class="pill"><span class="mic"><svg viewBox="0 0 24 24" stroke="#162637" fill="none" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></span><div><small>HANDS-FREE</small>Open Pictures</div><div class="bars"></div></div></div><div class="inside"><h2>Desktop bar preview</h2><p>The bar floats over your Windows apps. Right-click it for settings or click the arrow to type a request.</p></div></div>
+<div class="box keys"><h2>Keyboard shortcuts</h2><div>Expand the bar<kbd>Ctrl Shift Space</kbd></div><div>Toggle microphone<kbd>Ctrl Shift D</kbd></div><div>Settings<kbd>Ctrl Shift ,</kbd></div><div>Stop and mute<kbd>Esc twice</kbd></div></div>
+<small>This private settings link expires after 15 minutes or when you reopen settings. Closing this tab leaves the desktop app running.</small></aside></main>
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)]
+const auth=location.hash.slice(1)
+if(auth)history.replaceState(null,'',location.pathname)
+const ids=['wake','challenge','speak','neural','motion','remember']
+let saved=null,pending=false
+const provider=()=>document.querySelector('input[name=provider]:checked').value
+function report(msg,error=false){$('result').textContent=msg;$('result').classList.toggle('error',error)}
+function motion(){document.body.classList.toggle('reduced',$('motion').checked)}
+for(let i=0;i<12;i++){let b=document.createElement('i');b.style.setProperty('--i',i);document.querySelector('.bars').append(b)}
+all('nav button').forEach((b,i)=>b.onclick=()=>{
+ all('nav button').forEach((n,j)=>n.setAttribute('aria-selected',i===j))
+ all('.pane').forEach((n,j)=>n.hidden=i!==j)
+ $('test').hidden=i!==0
+})
+function choose(){
+ const p=provider(),cloud=p==='cloud'
+ $('model').value=saved?.provider===p?saved.model:p==='local'?'qwen2.5vl:7b':cloud?'gpt-5-mini':''
+ $('models').hidden=p==='basic';$('cloud').hidden=$('neuralRow').hidden=!cloud
+ $('key').value='';$('key').placeholder=saved?.hasKey?'Leave blank to keep current key':'Paste your API key'
+ $('forget').hidden=!saved?.hasKey
+ if(!cloud)$('remember').checked=$('neural').checked=false
+ $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the active window image, open window titles, labels and recent requests during vision tasks. Testing checks model access only.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
+ report('');motion()
+}
+for(const n of all('input[name=provider]'))n.onchange=choose
+$('motion').onchange=motion
+async function request(op){
+ if(!auth||pending)return
+ pending=true
+ for(const n of all('input, #test, #save, #forget'))n.disabled=true
+ report(op==='test'?'Checking access…':op==='save'?'Saving…':'Connecting…')
+ try{
+ const body=op==='read'?'read':[op,provider(),$('model').value.trim(),ids.map(x=>+$(x).checked).join(''),$('key').value.trim(),'keep'].map(encodeURIComponent).join('|')
+ const res=await fetch('/settings',{method:'POST',headers:{'X-Glide':auth},body,credentials:'omit',cache:'no-store'})
+ if(!res.ok)throw Error()
+ const data=await res.json()
+ if(typeof data==='string')return report(data,!/^(Model found|Offline controls)/.test(data))
+ saved=data
+ $('link').textContent='Connected to this PC';$('link').classList.add('live')
+ document.querySelector('input[value="'+data.provider+'"]').checked=true
+ ids.forEach((id,i)=>$(id).checked=data.flags[i]==='1')
+ choose()
+ if(op==='save')report('Saved. Close this tab and return to the desktop bar.')
+ }catch{
+ $('link').textContent='Disconnected';$('link').classList.remove('live')
+ report('Reopen Settings from the GlideCue desktop bar.',true)
+ }finally{pending=false;for(const n of all('input, #test, #save, #forget'))n.disabled=false}
+}
+$('forget').onclick=()=>{document.querySelector('input[value=basic]').checked=true;choose();request('save')}
+$('test').onclick=()=>request('test');$('save').onclick=()=>request('save')
+if(auth)request('read')
+else{choose();$('link').textContent='Preview only';$('test').disabled=$('save').disabled=true;report('Open this page from the GlideCue desktop bar to connect.')}
+</script></body></html>
