@@ -1,6 +1,14 @@
 # GlideCue
 
-A small, floating voice controller for Windows, plus a separate Android accessibility app. This is an independent, experimental implementation inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). It has no affiliation with those projects.
+**Control Windows by voice.** Say “Open Pictures, then snap left.” Ask GlideCue to point at a control, check the blue ring, and say “Click that.”
+
+[Download Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.2.0-alpha.1/GlideCue-0.2-Windows-x64.zip) · [Watch the 50-second demo](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.2.0-alpha.1/GlideCue-Desktop.mp4) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
+
+[![GlideCue arranging Explorer and Chrome, pointing at a photo, and opening it with approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.2.0-alpha.1)
+
+The clip is an accelerated excerpt from a [Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49647917314). File Explorer, Chrome, the numbered overlay and the click are real. The test injects scripted speech events. The full video adds synthetic audio and captions.
+
+GlideCue is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). It has no affiliation with those projects.
 
 ## Start on Windows
 
@@ -32,6 +40,18 @@ Chain up to four supported navigation commands with **then**. After an app launc
 | Ctrl + Shift + period | Emergency stop and mute |
 
 Hotkeys can conflict with other software. The stop button cancels the task and keeps the mic state. Stopping cannot reverse an action already sent or recall a provider request. A new instruction supersedes the last one.
+
+## How the Windows version compares with Skydive
+
+This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
+
+| Interaction | GlideCue 0.2 | Current boundary |
+| --- | --- | --- |
+| Speak or type in one session | Live transcription in a draggable bar, plus a text composer | Waits for a final transcript before starting a command |
+| Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
+| Show where to click | Named controls, a numbered grid and a pulsing marker | No freehand drawing or arbitrary overlay graphics |
+| Respond to screen changes | Optional vision model receives a fresh image after each approved step | Active window snapshots, up to six steps, no continuous video feed |
+| Interrupt or redirect | A new request supersedes the last. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
 ## Choose how it sees
 
