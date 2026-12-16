@@ -88,11 +88,13 @@ bool arrange(HWND w,string op){
  if(op!="snap left"&&op!="snap right"&&op!="center")return false;
  MONITORINFO m{sizeof m};if(!GetMonitorInfo(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST),&m))return false;
  RECT r=m.rcWork;int ww=r.right-r.left,hh=r.bottom-r.top;
- if(IsZoomed(w))ShowWindow(w,SW_RESTORE);
+ // A freshly opened Explorer can take seconds to process a synchronous
+ // window message. Queue both requests on its thread so Stop remains usable.
+ if(IsZoomed(w)&&!ShowWindowAsync(w,SW_RESTORE))return false;
  int inset=8,top=80;
  int x=op=="center"?ww/8:op=="snap right"?ww/2:0;
  int width=op=="center"?3*ww/4:ww/2;
- return SetWindowPos(w,nullptr,r.left+x+inset,r.top+top,width-2*inset,hh-top-6,SWP_NOZORDER|SWP_NOACTIVATE);
+ return SetWindowPos(w,nullptr,r.left+x+inset,r.top+top,width-2*inset,hh-top-6,SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS);
 }
 bool openFolder(string name){
  const KNOWNFOLDERID *folder=nullptr;
