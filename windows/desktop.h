@@ -115,17 +115,20 @@ bool searchWeb(string query){
  else{char hex[4];snprintf(hex,4,"%%%02X",c);link+=hex;}}
  return (INT_PTR)ShellExecuteW(bar,L"open",wide(link).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
+bool showingButtons=false;
 LRESULT CALLBACK gridProc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_NCHITTEST)return HTTRANSPARENT;
  if(m!=WM_PAINT)return DefWindowProc(h,m,w,l);
  PAINTSTRUCT paint;HDC dc=BeginPaint(h,&paint);
  RECT r;GetClientRect(h,&r);FillRect(dc,&r,(HBRUSH)GetStockObject(BLACK_BRUSH));
- auto brush=CreateSolidBrush(RGB(22,45,80));auto pen=CreatePen(PS_SOLID,1,RGB(132,226,255));
+ auto brush=CreateSolidBrush(showingButtons?RGB(103,240,204):RGB(22,45,80));auto pen=CreatePen(PS_SOLID,1,RGB(132,226,255));
  auto oldP=SelectObject(dc,pen),oldB=SelectObject(dc,brush);
  auto font=CreateFont(17,0,0,0,600,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
- auto oldF=SelectObject(dc,font);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
- for(int i=0;i<60;i++){
+ auto oldF=SelectObject(dc,font);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,showingButtons?RGB(10,38,52):RGB(255,255,255));
+ int count=showingButtons?int(badges.size()):60;
+ for(int i=0;i<count;i++){
  int x=(i%10*2+1)*r.right/20,y=(i/10*2+1)*r.bottom/12;
+ if(showingButtons){x=badges[i].x;y=badges[i].y;}
  RoundRect(dc,x-17,y-13,x+17,y+13,13,13);RECT label{x-16,y-12,x+16,y+12};
  DrawText(dc,to_wstring(i+1).c_str(),-1,&label,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
  }
@@ -133,7 +136,8 @@ LRESULT CALLBACK gridProc(HWND h,UINT m,WPARAM w,LPARAM l){
  return 0;
 }
 void hideGrid(){ShowWindow(grid,SW_HIDE);KillTimer(bar,4);}
-void showGrid(){
+void showGrid(bool buttons=false){
+ showingButtons=buttons;
  SetWindowPos(grid,HWND_TOPMOST,area.left,area.top,area.right-area.left,area.bottom-area.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  InvalidateRect(grid,nullptr,TRUE);SetTimer(bar,4,16000,nullptr);
 }

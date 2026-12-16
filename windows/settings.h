@@ -66,6 +66,13 @@ string probe(Prefs p){
 }
 string settingRequest(string body){
  if(body=="read")return configJSON();
+ if(body=="health"){
+ // Only report availability. Never start recording or capture the desktop.
+ auto flag=[](bool b)->string{return b?"true":"false";};
+ return "{\"audio\":"+flag(waveInGetNumDevs()>0)+",\"voice\":"+flag(voice!=nullptr)+
+ ",\"automation\":"+flag(ua!=nullptr)+",\"dock\":"+flag(dock!=nullptr)+
+ ",\"keys\":["+flag(hotkeys[0])+","+flag(hotkeys[1])+","+flag(hotkeys[2])+","+flag(hotkeys[3])+"]}";
+ }
  auto f=unpack("[\""+body+"\"]");
  if(f.size()<6||(f[0]!="test"&&f[0]!="save"))return quote("Invalid settings.");
  Prefs p{f[1],f[2],f[3],f[4]};

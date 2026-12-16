@@ -170,21 +170,43 @@ string capture(RECT r){
  if(FAILED(GetHGlobalFromStream(stream.p,&mem)))return "";
  auto data=(BYTE*)GlobalLock(mem);auto out=b64(data,st.cbSize.LowPart);GlobalUnlock(mem);return out;
 }
-string controls(HWND h){
+vector<POINT> badges;
+bool hotkeys[4]{};
+string controls(HWND h,bool buttons=false){
+ if(buttons)badges.clear();
  if(!ua)return "[]";
  Com<IUIAutomationElement> root;Com<IUIAutomationCondition> cond;Com<IUIAutomationElementArray> list;
+ // Fetch the required UIA properties in one pass across process boundaries.
+ Com<IUIAutomationCacheRequest> cache;
+ if(FAILED(ua->CreateCacheRequest(&cache.p))||!cache.p)return "[]";
+ for(auto prop:{UIA_NamePropertyId,UIA_BoundingRectanglePropertyId,UIA_IsPasswordPropertyId,UIA_ControlTypePropertyId,UIA_IsEnabledPropertyId})
+ if(FAILED(cache->AddProperty(prop)))return "[]";
  VARIANT v{};v.vt=VT_BOOL;v.boolVal=VARIANT_FALSE;
  if(FAILED(ua->ElementFromHandle(h,&root.p))||!root.p||
  FAILED(ua->CreatePropertyCondition(UIA_IsOffscreenPropertyId,v,&cond.p))||
- FAILED(root->FindAll(TreeScope_Descendants,cond.p,&list.p))||!list.p)return "[]";
+ FAILED(root->FindAllBuildCache(TreeScope_Descendants,cond.p,cache.p,&list.p))||!list.p)return "[]";
  int n=0;list->get_Length(&n);string s="[";
  for(int i=0;i<min(n,400);++i){
  Com<IUIAutomationElement> el;BOOL secret=TRUE;RECT r{};BSTR name=nullptr;
- if(FAILED(list->GetElement(i,&el.p))||!el.p||FAILED(el->get_CurrentIsPassword(&secret))||secret||
- FAILED(el->get_CurrentBoundingRectangle(&r))||r.right<=r.left||r.bottom<=r.top)continue;
+ if(FAILED(list->GetElement(i,&el.p))||!el.p||FAILED(el->get_CachedIsPassword(&secret))||secret||
+ FAILED(el->get_CachedBoundingRectangle(&r))||r.right<=r.left||r.bottom<=r.top)continue;
  int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
- if(!PtInRect(&area,{x,y})||FAILED(el->get_CurrentName(&name))||!name)continue;
+ if(buttons){
+ CONTROLTYPEID type{};BOOL enabled=FALSE;
+ if(FAILED(el->get_CachedControlType(&type))||
+ (type!=UIA_ButtonControlTypeId&&type!=UIA_HyperlinkControlTypeId&&type!=UIA_MenuItemControlTypeId&&
+ type!=UIA_TabItemControlTypeId&&type!=UIA_CheckBoxControlTypeId&&type!=UIA_RadioButtonControlTypeId&&
+ type!=UIA_ListItemControlTypeId&&type!=UIA_ComboBoxControlTypeId)||
+ FAILED(el->get_CachedIsEnabled(&enabled))||!enabled||GetAncestor(WindowFromPoint({x,y}),GA_ROOT)!=h)continue;
+ }
+ if(!PtInRect(&area,{x,y})||FAILED(el->get_CachedName(&name))||!name)continue;
  string label=utf(name);SysFreeString(name);if(label.empty()||label.size()>100)continue;
+ if(buttons){
+ POINT p{x-area.left,y-area.top};
+ if(any_of(badges.begin(),badges.end(),[&](POINT a){return abs(a.x-p.x)<40&&abs(a.y-p.y)<32;}))continue;
+ if(badges.size()>=60)break;
+ badges.push_back(p);
+ }
  if(s.size()>1)s+=",";
  s+="["+quote(label)+","+to_string((x-area.left)*1000/(area.right-area.left))+","+to_string((y-area.top)*1000/(area.bottom-area.top))+"]";
  }return s+"]";
@@ -301,7 +323,7 @@ void resizeBar(int height){
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
- releaseField();
+ armed=false;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
 void bridge(const char* id,const char* raw,void*){
@@ -353,14 +375,18 @@ void bridge(const char* id,const char* raw,void*){
  bound=target;boundTitle=title(bound);
  if(boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from GlideCue settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
- string names=arg=="basic"||arg=="layout"?"[]":controls(bound);
+ string names=arg=="basic"||arg=="layout"?"[]":controls(bound,arg=="buttons");
  string image;
  if(arg=="image"){
+ // Hide both the owned Win32 pill and the composer for our own snapshots.
+ bool visible=IsWindowVisible(dock);
+ if(visible)ShowWindow(dock,SW_HIDE);
  ShowWindow(bar,SW_HIDE);DwmFlush();image=capture(area);ShowWindow(bar,SW_SHOWNOACTIVATE);
+ if(visible)placeDock();
  if(image.empty()){bad("Could not capture this window.");return;}
  }
  if(!same()||GetForegroundWindow()!=bound){bad("Window changed. Try again.");return;}
- done("{\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
+ done("{\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
@@ -378,7 +404,7 @@ void bridge(const char* id,const char* raw,void*){
  if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||arrange(bound,value))done("true");else bad("This window cannot be arranged.");return;}
- if(kind=="grid"&&op=="mark"){showGrid();done("true");return;}
+ if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
  POINT p=xy(x,y);unmark();DwmFlush();
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
@@ -428,7 +454,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
- if(valid(current)&&current!=target){unmark();target=current;event("target",title(target));}
+ if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",title(target));}
  POINT p;GetCursorPos(&p);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}
@@ -463,11 +489,11 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  readConfig();
  createDock(inst);
- RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
+ hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
- RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
- RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
- RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
+ hotkeys[0]=RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
+ hotkeys[2]=RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
+ hotkeys[1]=RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
  string doc=page;doc.replace(doc.find("@@TOKEN@@"),9,token);
  bindView(web,"hostBridge",bridge,nullptr);html(web,doc.c_str());run(web);
  Shell_NotifyIconW(NIM_DELETE,&tray);++micEpoch;++epoch;ExitProcess(0);
