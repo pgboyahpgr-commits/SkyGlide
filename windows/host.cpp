@@ -4,7 +4,12 @@
 #define NOMINMAX
 #undef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
+#include <winsock2.h>
 #include <windows.h>
+#include <mutex>
+#include <sstream>
+#include <map>
+#include <cctype>
 #include <initguid.h>
 #include <uiautomation.h>
 #include <sapi.h>
@@ -259,7 +264,7 @@ bool launch(string name){
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"GlideCue/0.2",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"GlideCue/0.3",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -277,7 +282,11 @@ string http(bool local,string key,string body,int gen,bool speech=false){
  while(gen==epoch&&result.size()<(speech?12000000:1000000)&&WinHttpReadData(req.h,buf,sizeof buf,&n)&&n)result.append(buf,n);
  return gen==epoch?result:"Stopped";
 }
+void halt();
+#include "dock.h"
+#include "settings.h"
 void resizeBar(int height){
+ if(compactNative)height=66;
  RECT r{},desk;GetWindowRect(bar,&r);
  MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi);desk=mi.rcWork;
  double k=GetDpiForWindow(bar)/96.;
@@ -286,7 +295,9 @@ void resizeBar(int height){
  if(!height)h=int(352*k+0.9);
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
  SetWindowPos(bar,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
- SetWindowRgn(bar,CreateRoundRectRgn(0,0,w+1,h+1,38*k,38*k),TRUE);
+ int radius=compactNative?h:int(38*k);
+ SetWindowRgn(bar,CreateRoundRectRgn(0,0,w+1,h+1,radius,radius),TRUE);
+ if(dock)placeDock();
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
@@ -298,8 +309,21 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
+ if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="config"){done(configJSON());return;}
+ if(op=="dock"){
+ bool next=dock && arg=="1";
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";reduced=a[6]=="1";if(reduced)dockLevel=0;
+ if(compactNative!=next){
+ compactNative=next;
+ if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
+ }
+ if(next)InvalidateRect(dock,nullptr,FALSE);
+ done("true");return;
+ }
+ if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();done("true");return;}
  if(op=="voice"){
- thread([seq=string(id),key=a[2],body=a[3],gen=int(epoch)](){
+ thread([seq=string(id),key=resolveKey(a[2]),body=a[3],gen=int(epoch)](){
  string wave=http(false,key,body,gen,true);
  bool ok=wave.size()>44&&wave.substr(0,4)=="RIFF"&&wave.substr(8,4)=="WAVE"&&gen==epoch;
  if(ok)ok=PlaySoundA(wave.data(),nullptr,SND_MEMORY|SND_SYNC|SND_NODEFAULT);
@@ -308,7 +332,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="ask"){
  if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
- thread([seq=string(id),local=arg=="local",key=a[3],body=a[4],gen=int(epoch)](){
+ thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch)](){
  string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
  reply(web,seq.c_str(),ok?0:1,ok?result.c_str():quote(result).c_str());
  }).detach();return;
@@ -327,6 +351,7 @@ void bridge(const char* id,const char* raw,void*){
  unmark();ticket++;
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  bound=target;boundTitle=title(bound);
+ if(boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from GlideCue settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
  string names=arg=="basic"||arg=="layout"?"[]":controls(bound);
  string image;
@@ -388,11 +413,17 @@ void bridge(const char* id,const char* raw,void*){
  done("true");
 }
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
- if(msg==WM_HOTKEY){if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
+ if(msg==taskbar){registerTray();return 0;}
+ if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
+ if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
+ if(msg==WM_MOVE&&dock&&compactNative)placeDock();
+ if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
  if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
+ if(compactNative&&!reduced&&(dockBusy||GetTickCount()-lastLevel<400))InvalidateRect(dock,nullptr,FALSE);
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
@@ -430,11 +461,14 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  SetLayeredWindowAttributes(grid,RGB(0,0,0),230,LWA_COLORKEY|LWA_ALPHA);
  CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&ua);
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
+ readConfig();
+ createDock(inst);
+ RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
  RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
  RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
  RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);
  string doc=page;doc.replace(doc.find("@@TOKEN@@"),9,token);
  bindView(web,"hostBridge",bridge,nullptr);html(web,doc.c_str());run(web);
- ++micEpoch;++epoch;ExitProcess(0);
+ Shell_NotifyIconW(NIM_DELETE,&tray);++micEpoch;++epoch;ExitProcess(0);
 }
