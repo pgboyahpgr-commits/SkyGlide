@@ -1,4 +1,4 @@
-# SkyGlide 0.4 for Windows
+# SkyGlide 0.5 for Windows
 
 The app starts muted. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
@@ -25,6 +25,6 @@ The app checks the active window and reviews model-generated actions individuall
 
 ## Checks for this build
 
-The [Windows walkthrough](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207047) exercised the native bar, window placement, numbered controls, approval, rejection of an incorrect origin or token, malformed settings, dummy key storage and removal, and the session-lock handler via a simulated Windows notification. [Automated checks](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207035) covered provider payloads, preview rejection, a changed target, manual image approval, wake filtering and command search with simulated providers.
+The [Windows walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) exercised the native bar, window placement, numbered controls, approval, rejection of an incorrect origin or token, malformed settings, dummy key storage and removal, and the session-lock handler via a simulated Windows notification. [Automated checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764325017) covered provider payloads, preview rejection, a changed target, manual image approval, wake filtering and command search with simulated providers.
 
 This is an unsigned alpha. The review did not include an independent audit, a physical lock cycle, live microphone accuracy, a live provider account or a full range of Windows display configurations.

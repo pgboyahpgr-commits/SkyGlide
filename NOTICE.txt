@@ -1,4 +1,4 @@
-GlideCue ships webview.dll from webviewpy 1.5.1. The Python package license
+SkyGlide ships webview.dll from webviewpy 1.5.1. The Python package license
 ships separately in the Windows archive. The underlying Webview project
 (https://github.com/webview/webview) is distributed under these terms.
 

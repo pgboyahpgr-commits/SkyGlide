@@ -2,25 +2,39 @@
 
 **Control Windows with your voice.** Say “Open Pictures, then snap left.” To select a photograph, say “Show buttons”, “Point to button six” and “Click that”. Check the highlighted target before approving.
 
-[Download for Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.4.0-alpha.1/SkyGlide-0.4-Windows-x64.zip) · [Watch the 26-second reel](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.4.0-alpha.1/SkyGlide-Reel.mp4) · [Privacy and security](PRIVACY.md) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
+[Download for Windows x64](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.5.0-alpha.1/SkyGlide-0.5-Windows-x64.zip) · [Watch the 23-second demo](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.5.0-alpha.1/SkyGlide-X.mp4) · [Privacy and security](PRIVACY.md) · [Android preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.1.0-alpha.1)
 
-[![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.4.0-alpha.1)
+[![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.5.0-alpha.1)
 
-This accelerated clip uses [a real Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207047) with scripted transcripts. The social edit adds synthetic voice clips, captions, music and zooms. The Windows download uses the microphone through Windows speech recognition.
+This accelerated clip uses [a real Windows test session](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) with scripted transcripts. The social edit adds synthetic voice clips, captions, music and zooms. The Windows download uses the microphone through Windows speech recognition.
 
-## New in 0.4
+## New in 0.5
 
-SkyGlide is the new Windows name for GlideCue. The repository, saved preferences and “Hey Glide” wake phrase stay compatible. Close the earlier app before launching SkyGlide.exe from a fresh folder.
+- **Faster navigation.** Window placement, switching apps, media controls and eligible launches respond sooner. Say “Put this window on the right side of my screen” or “Send it over to the left”.
+- **Smoother transitions.** The native microphone meter rises quickly and settles gradually. The panel opens with a short reveal. Reduce motion also disables the animated pointer ring and meter.
+- **More reliable sequences.** When Explorer opens a known folder, SkyGlide checks the foreground window and waits for the requested English folder title before continuing. A mismatch stops the sequence. Localized or custom titles may need separate commands.
+- **Interruptions.** Say “Hey Glide, cancel” during a launch to discard the remaining steps. A second spoken command during the input countdown or launch wait is ignored unless it is a stop or pause request.
 
-- Ask **What can I say?** or choose **?** to search the command list. Selecting a phrase puts it in the composer for review.
-- Inspect the exact screenshot before sending it to OpenAI. Choose **Share once** or **Discard**. Each image needs its own approval. Model actions need a separate manual review.
-- The footer shows the selected provider. Vision requests omit unrelated window titles, local accessibility labels and past conversations.
-- When Windows reports a lock or remote session disconnect, SkyGlide mutes, cancels pending input, clears recent commands and invalidates the settings link.
+The repository and Windows app are now named SkyGlide. Your saved preferences and “Hey Glide” wake phrase still work. Close older copies before launching SkyGlide.exe in a fresh folder. The Android preview keeps its original name.
 
 <details>
 <summary>Windows test timings</summary>
 
-The median processing time was **125 ms** (range 110–219 ms) in one [Windows test](https://github.com/sivasaiboggu/GlideCue/actions/runs/49756207047). We measured from “Working” to “Listening” or “Next step” for Snap right, Open Pictures, Large icons, Switch to Atlas, Maximize, Scroll down, Show desktop, Restore windows and Center this window. This excludes speech recognition, model calls, manual approvals and app rendering. The test separately checked Explorer’s position and the selected photo.
+The median was **78 ms** (range 47–219 ms) in [one 0.5 run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892), compared with **125 ms** in [one 0.4 run](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49756207047). These are separate disposable Windows sessions. Your PC and foreground apps can affect the results.
+
+The walkthrough measures from “Working” to “Listening” or “Next step” for nine scripted commands. It excludes speech recognition, model calls, approval time and app rendering. For Open Pictures, timing ends when the launch request returns. The test separately checks that Explorer reached the left side and that the selected photo opened.
+
+| Command | Processing time |
+| --- | ---: |
+| Snap right | 62 ms |
+| Open Pictures | 156 ms |
+| Large icons | 219 ms |
+| Switch to Atlas | 63 ms |
+| Maximize | 78 ms |
+| Scroll down | 219 ms |
+| Show desktop | 47 ms |
+| Restore windows | 79 ms |
+| Center this window | 47 ms |
 
 </details>
 
@@ -64,7 +78,7 @@ For hands-free mode, allow desktop microphone access and install the English spe
 | Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
 | Interact | Click File, double click number 24, type Hello, press Enter, search for sunset photos | Requires review. Approved web searches send the query to Google in your browser. |
 
-The cancellation delay for direct hands-free navigation is 100 ms. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
+Hands-free mode waits 45 ms before eligible window, launch, switch and media actions, and 100 ms before automatic keyboard or scroll actions. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
 
 Chain up to four supported navigation commands with **then**. After an app launch, the sequence pauses until a new foreground target appears. Keep other apps from stealing focus. Check the target if the result looks unexpected. Say **Cancel** to interrupt. Commands from people nearby or from speakers can be misheard. Turn off listening when you step away.
 
@@ -75,19 +89,19 @@ Chain up to four supported navigation commands with **then**. After an app launc
 | Esc twice within 800 ms | Cancel the session and mute |
 | Ctrl + Shift + period | Emergency stop and mute |
 
-Hotkeys can conflict with other software. The square button on the native bar stops the task and mutes the microphone. Say “Cancel” to stop a task and keep listening. Stopping cannot reverse an action already sent or recall a provider request. A new instruction supersedes the last one.
+Hotkeys can conflict with other software. The square button on the native bar stops the task and mutes the microphone. Say “Cancel” to stop a task and keep listening. Stopping cannot reverse an action already sent or recall a provider request. Wait for Listening before giving the next command.
 
 ## How the Windows version compares with Skydive
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.4 | Current boundary |
+| Interaction | SkyGlide 0.5 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Live transcription in a draggable bar, plus a text composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
 | Show where to click | Named controls, a numbered grid and a pulsing marker | No freehand drawing or arbitrary overlay graphics |
 | Respond to screen changes | A fresh image can be captured after each step. OpenAI images need approval | Active window snapshots, up to six steps, no continuous video feed |
-| Interrupt or redirect | A new request supersedes the last. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
+| Interrupt or redirect | Say Cancel to interrupt a sequence. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
 ## Choose how it sees
 
@@ -125,7 +139,7 @@ python windows/build.py
 python android/build.py
 ```
 
-Build output goes into dist. Android uses native resources and Smali assembled through Apktool. The script verifies downloaded package hashes, signs with a local development key, and checks alignment and signatures. Keep dist/development.jks private. A different build key requires uninstalling the previous app. The Windows bridge uses Win32, UI Automation, SAPI, WinHTTP, GDI+ and a WebView2 panel. See NOTICE.txt. Run `python tests/preview.py` with FFmpeg to render the simulated UI walkthrough.
+The Windows build produces dist/SkyGlide-Windows-x64.zip. The signed development APK is in dist/GlideCue-Android.apk. Android uses native resources and Smali assembled through Apktool. The script verifies downloaded package hashes, signs with a local development key, and checks alignment and signatures. Keep dist/development.jks private. A different build key requires uninstalling the previous app. The Windows bridge uses Win32, UI Automation, SAPI, WinHTTP, GDI+ and a WebView2 panel. See NOTICE.txt. Run `python tests/preview.py` with FFmpeg to render the simulated UI walkthrough.
 
 The Windows desktop walkthrough workflow uses a disposable GitHub-hosted Windows session and a synthetic photo collection. It injects scripted transcript and level events in a test-only build, drives the native controller and captures the actual display. It does not validate microphone accuracy. The release build contains no test harness. The browser test substitutes the native and provider boundaries. Native behavior still requires device testing. In a blank document, check dictation, consent, cursor takeover, double Escape and focus changes. Test multiple monitors and display scaling. On Android, test recognition cancellation, identical labels, app switches during review and service shutdown. Screens without accessible labels, elevated windows, protected content, custom canvases and changing pages can prevent successful actions. This preview does not provide unrestricted background control or streaming video understanding.
 
