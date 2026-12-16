@@ -12,15 +12,24 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
+ if(op==='placed')return window.placements?.shift()??true
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
- if(op==='chat')return {message:{content:'Open Chrome'}}
+ if(op==='chat'){
+ const chunk=t=>'data: '+JSON.stringify({choices:[{delta:{content:t}}]})+'\\n\\n'
+ const first=chunk('Open')
+ signal('chatChunk',args[3]+'|'+first)
+ if(window.hold)await new Promise(resolve=>window.resumeChat=resolve)
+ signal('chatChunk',args[3]+'|'+chunk(' Chrome'))
+ return first+chunk(' Chrome')+'data: [DONE]\\n\\n'
+ }
  if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
  if(op==='phones')return [['007','Demo phone']]
  if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='ask'&&window.liveFixture)return {message:{content:JSON.stringify({kind:'click',x:200,y:120,value:'Home'})}}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
  return true
  }""")
@@ -100,7 +109,32 @@ with sync_playwright() as pw:
  assert not p.get_attribute('#snapshot','src') and count('ask')==2
  cmd('Explain this chart');fire('target','Another app')
  assert not p.is_visible('#share') and count('ask')==2
- cmd('Explain this chart');p.click('#shareOnce');p.wait_for_timeout(100)
+ cmd('Explain this chart')
+ original=p.get_attribute('#snapshot','src')
+ def mask_title():
+  box=p.locator('#snapshot').bounding_box()
+  def point(x,y):p.mouse.move(box['x']+box['width']*x,box['y']+box['height']*y)
+  point(.45,.28);p.mouse.down();point(.03,.07)
+  assert p.is_disabled('#shareOnce')
+  p.mouse.up()
+  p.locator('#shareOnce:enabled').wait_for()
+  assert p.get_attribute('#snapshot','src')!=original
+ mask_title()
+ p.click('#undoMask')
+ p.locator('#shareOnce:enabled').wait_for()
+ assert p.get_attribute('#snapshot','src')==original
+ mask_title();snap('masked')
+ preview=p.get_attribute('#snapshot','src')
+ p.click('#shareOnce');p.wait_for_timeout(100)
+ assert p.evaluate("""async expected=>{
+ const body=JSON.parse(calls.filter(x=>x[0]==='ask').at(-1)[3])
+ const url=body.messages[1].content[1].image_url.url
+ if(url!==expected||!body.messages[0].content.includes('Guide only.'))return false
+ const img=new Image();img.src=url;await img.decode()
+ const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360
+ const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0)
+ return ctx.getImageData(100,45,1,1).data[0]<24&&ctx.getImageData(520,45,1,1).data[0]>220
+ }""",preview)
  assert count('ask')==3 and not p.is_visible('#share')
  assert p.evaluate("calls.filter(x=>x[0]==='ask').at(-1).at(-1)==='1'")
  cmd('Explain this chart');fire('locked')
@@ -143,6 +177,9 @@ with sync_playwright() as pw:
  # A partial can cancel an armed action, never run a replacement on its own.
  fire('focus')
  p.click('#mic');fire('micReady')
+ assert p.is_visible('#mini')
+ fire('uncertain','snap left')
+ assert p.input_value('#text')=='snap left' and count('act')==10 and not p.is_visible('#review')
  cmd('type private text');p.click('#allow')
  fire('partial','wait');p.wait_for_timeout(440)
  assert count('act')==10 and p.text_content('#state')=='Stopped'
@@ -161,7 +198,23 @@ with sync_playwright() as pw:
  p.click('#savePersonal')
  assert count('savePersonal')==1
  assert 'private' not in p.evaluate("calls.find(x=>x[0]==='savePersonal')[1]")
+ p.select_option('#routineList','-1')
+ p.fill('#shortcut','My MORNING');p.fill('#steps','Snap left');p.click('#savePersonal')
+ assert count('savePersonal')==1 and 'already' in p.inner_text('#sessionNote')
+ p.fill('#shortcut','Reading time');p.click('#savePersonal')
+ assert count('savePersonal')==2
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='savePersonal').at(-1)[1]).routines.map(r=>r.name)")==['my morning','reading time']
+ p.select_option('#routineList','0')
+ assert p.input_value('#steps')=='Open Notepad\nSnap right'
  snap('tools')
+ p.select_option('#routineList','1')
+ p.click('#removeRoutine')
+ assert p.is_disabled('#steps') and count('savePersonal')==2
+ p.click('#removeRoutine')
+ assert p.input_value('#steps')=='Snap left' and p.is_enabled('#steps')
+ p.click('#removeRoutine');p.click('#savePersonal')
+ assert count('savePersonal')==3 and p.input_value('#shortcut')=='my morning'
+ assert p.locator('#routineList option').count()==2
  p.click('#watchStart')
  fire('observation','20|1|0')
  assert 'top left' in p.inner_text('#changes')
@@ -210,6 +263,62 @@ with sync_playwright() as pw:
  fire('locked');fire('focus')
  cmd('Follow up with examples')
  assert p.is_hidden('#chatReview') and count('chat')==1
+ p.evaluate('window.hold=true')
+ cmd('Ask how engines work')
+ p.click('#sendChat')
+ assert p.inner_text('#message')=='Open' and p.text_content('#state')=='Replying'
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='chat').at(-1)[3]).stream")
+ fire('move')
+ assert p.inner_text('#message')=='Open'
+ p.click('#send')
+ p.evaluate('resumeChat()')
+ assert p.text_content('#state')=='Stopped' and count('act')==10
+ cmd('Follow up more')
+ assert p.is_hidden('#chatReview')
+ p.evaluate('window.hold=false')
+ for request in ['Ask about engines','Follow up about fuel']:
+  cmd(request);p.click('#sendChat')
+ cmd('Follow up about range')
+ assert 'about engines' in p.inner_text('#outgoing') and 'about fuel' in p.inner_text('#outgoing')
+ p.click('#discardChat')
+ # Live Guide authorizes one provider and one window. A model click
+ # must become a pointer and cannot grant the model desktop control.
+ fire('configured','{"provider":"gemini","model":"gemini-test","flags":"000000","hasKey":true}')
+ fire('focus')
+ p.evaluate("window.liveFixture=true")
+ p.click('#sessionBtn')
+ assert 'Gemini' in p.inner_text('#liveNotice') and 'Notepad' in p.inner_text('#liveNotice')
+ p.click('#liveStart')
+ assert p.is_visible('#watchStrip')
+ assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).slice(1)")==['live','Untitled — Notepad','100','gemini']
+ asks=count('ask')
+ cmd('Explain this chart')
+ assert p.is_hidden('#share') and count('ask')==asks+1 and count('act')==10
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[2]")=='point'
+ assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1).slice(1)")==['live','left','gemini']
+ fire('target','Other app')
+ assert p.is_hidden('#watchStrip')
+ cmd('Explain this chart')
+ assert p.is_visible('#share') and count('ask')==asks+1
+ p.click('#denyShare')
+ p.click('#sessionBtn');p.click('#liveStart')
+ fire('watchEnd')
+ assert p.is_hidden('#watchStrip')
+ cmd('Explain this chart')
+ assert p.is_visible('#share') and count('ask')==asks+1
+ p.click('#denyShare')
+ fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
+ fire('focus');p.click('#hands');fire('micReady')
+ p.evaluate("window.placements=[false,false,true]")
+ fire('heard','snap right then maximize')
+ p.wait_for_timeout(560)
+ assert count('placed')==3 and count('act')==12
+ p.evaluate("window.placements=[false,false,false]")
+ fire('heard','snap left then scroll down')
+ p.locator('#state').get_by_text('Next step',exact=True).wait_for(state='attached')
+ fire('target','Unrelated dialog')
+ p.wait_for_timeout(450)
+ assert count('act')==13 and p.text_content('#state')=='Paused'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

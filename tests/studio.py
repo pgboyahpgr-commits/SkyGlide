@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     content={'provider':'basic','model':'','flags':'000000','hasKey':False}
     if fields[0]=='health':content=dict(dock=True,automation=True,audio=False,voice=True,keys=[True,True,True,False])
     if fields[0]=='test':content="Model found. Vision support was not tested."
-    if fields[0]=='save':content={'provider':fields[1],'model':fields[2],'flags':fields[3],'hasKey':fields[1]=='cloud'}
+    if fields[0]=='save':content={'provider':fields[1],'model':fields[2],'flags':fields[3],'hasKey':fields[1] in ('cloud','gemini')}
     route.fulfill(json=content)
  page.route('**/*',handler)
  page.goto('http://127.0.0.1:8675/#fixture')
@@ -45,6 +45,13 @@ with sync_playwright() as pw:
  assert calls[-1]==['save','cloud','gpt-5-mini','100011','fixture-key','keep']
  assert page.input_value('#key')==''
  page.click('text=Connections')
+ page.click('input[value=gemini]')
+ assert page.input_value('#key')=='' and 'Gemini' in page.get_attribute('#key','placeholder')
+ assert page.is_hidden('#neuralRow') and page.is_hidden('#forget')
+ page.fill('#key','different-key')
+ page.click('#save')
+ page.get_by_text('Saved. Close',exact=False).wait_for()
+ assert calls[-1]==['save','gemini','gemini-3.5-flash-lite','100010','different-key','keep']
  page.click('#forget')
  page.wait_for_function("document.getElementById('save').disabled===false")
  assert calls[-1][1]=='basic' and calls[-1][4]==''

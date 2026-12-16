@@ -99,10 +99,25 @@ void post(string name,string payload,int id){
   unique_ptr<Msg> m((Msg*)x);if(m->generation==micEpoch)event(m->a,m->b);
  },new Msg{name,payload,id});
 }
+// Keep free dictation active for open questions. A separate grammar gives
+// the recognizer the exact vocabulary of short, frequently confused commands.
+void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
+ SPSTATEHANDLE root{};
+ if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
+    FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
+ for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
+     L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
+     L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
+     L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
+     L"zoom in",L"zoom out",L"start coding mode",L"what am I pointing at"}){
+  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return;
+ }
+ if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
+}
 void mic(int id){
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
- Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar;
+ Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
  Com<ISpObjectTokenCategory> cat;Com<ISpObjectToken> input;
  LPWSTR dev=nullptr;
  bool ok=SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
@@ -111,13 +126,17 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
- if(ok){rec->SetPropertyNum(L"ResponseSpeed",350);rec->SetPropertyNum(L"ComplexResponseSpeed",600);}
+ if(ok){
+  commandGrammar(ctx.p,commands);
+  rec->SetPropertyNum(L"ResponseSpeed",450);
+  rec->SetPropertyNum(L"ComplexResponseSpeed",800);
+ }
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
  while(ok&&id==micEpoch){
@@ -127,8 +146,14 @@ void mic(int id){
  if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
+ if(e.eEventId==SPEI_FALSE_RECOGNITION){post("unclear","",id);if(r)r->Release();continue;}
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
- post(e.eEventId==SPEI_HYPOTHESIS?"partial":"heard",utf(words),id);CoTaskMemFree(words);}
+ bool low=false;
+ if(e.eEventId==SPEI_RECOGNITION){
+  SPPHRASE* phrase=nullptr;
+  if(SUCCEEDED(r->GetPhrase(&phrase))&&phrase){low=phrase->Rule.Confidence<0;CoTaskMemFree(phrase);}
+ }
+ post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id);CoTaskMemFree(words);}
  if(r)r->Release();
  }}
  }CoUninitialize();
@@ -231,6 +256,7 @@ POINT xy(int x,int y){
 }
 bool reduced=false;
 #include "desktop.h"
+void mark(POINT,string,string,int,bool);
 #include "observation.h"
 void mark(POINT p,string style,string label,int duration,bool click=false){
  ping=GetTickCount();markPoint=p;ripple=click;
@@ -244,6 +270,7 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
+DWORD boundPid=0;
 vector<COLORREF> pixels;
 vector<COLORREF> sample(POINT p){
  // Read from the compositor only once per check.
@@ -306,28 +333,46 @@ bool launch(string name){
  return (INT_PTR)ShellExecuteW(bar,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
-string http(bool local,string key,string body,int gen,bool speech=false){
+// Only text conversations publish partial output. Never stream action JSON.
+void postChat(int gen,string payload){
+ struct Chunk{int generation;string data;};
+ dispatch(web,[](View,void* x){
+  unique_ptr<Chunk> c((Chunk*)x);
+  if(c->generation==epoch)event("chatChunk",c->data);
+ },new Chunk{gen,std::move(payload)});
+}
+string http(bool local,string key,string body,int gen,bool speech=false,string stream="",bool gemini=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
  Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
- Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
- Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
+ Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",local?11434:443,0)};
+ Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":gemini?L"/v1beta/openai/chat/completions":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
  DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
  if(!req.h||!WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy))return "Provider connection unavailable.";
  wstring headers=L"Content-Type: application/json\r\n";
  if(!local)headers+=L"Authorization: Bearer "+wide(key)+L"\r\n";
  if(gen!=epoch||!req.h||!WinHttpSendRequest(req.h,headers.c_str(),-1,body.data(),body.size(),body.size(),0)||!WinHttpReceiveResponse(req.h,0))
- return local?"Start Ollama with a vision model on port 11434.":"Check your internet connection.";
+ return local?"Start Ollama on port 11434.":"Check your internet connection.";
  DWORD status=0,len=sizeof status;
  WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr);
  if(status!=200)return "Provider returned HTTP "+to_string(status)+". Check the model, key and quota.";
  string result;DWORD n;char buf[8192];
+ size_t emitted=0,complete=0;ULONGLONG last=0;
  while(gen==epoch){
  if(!WinHttpReadData(req.h,buf,sizeof buf,&n))return "Provider response interrupted.";
  if(!n)break;
  if(result.size()+n>(speech?12000000u:1000000u))return "Provider response too large.";
  result.append(buf,n);
+ if(!stream.empty()){
+  // Delimit on the wire to avoid splitting UTF-8 across WebView messages.
+  for(size_t i=result.size()-n;i<result.size();i++)if(result[i]=='\n')complete=i+1;
+  auto now=GetTickCount64();
+  if(complete>emitted&&(!last||now-last>=40)){
+   postChat(gen,stream+"|"+result.substr(emitted,complete-emitted));
+   emitted=complete;last=now;
+  }
+ }
  }
  return gen==epoch?result:"Stopped";
 }
@@ -351,13 +396,14 @@ void revealFrame(){
 }
 bool opening=false;
 void resizeBar(int height){
- if(compactNative)height=66;
+ if(compactNative)height=dockHeight;
  RECT r{},desk;GetWindowRect(bar,&r);
  MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi);desk=mi.rcWork;
  double k=GetDpiForWindow(bar)/96.;
- int w=min(int(410*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
+ int w=min(int((compactNative?dockWidth:410)*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
  int x=height==0?(desk.left+desk.right-w)/2:r.left,y=height==0?desk.top+12:r.top;
  if(!height)h=int(352*k+0.9);
+ else if(w!=r.right-r.left)x=(r.left+r.right-w)/2;
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
  int radius=compactNative?h:int(38*k);
  bool expand=opening&&!compactNative&&height>66;
@@ -372,7 +418,7 @@ void resizeBar(int height){
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
- armed=false;visionTicket=-1;releaseField();
+ armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
 void bridge(const char* id,const char* raw,void*){
@@ -421,7 +467,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
- dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
@@ -431,7 +477,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();startMeter();done("true");return;}
  if(op=="voice"){
- thread([seq=string(id),key=resolveKey(a[2]),body=a[3],gen=int(epoch)](){
+ thread([seq=string(id),key=providerKey("cloud"),body=a[3],gen=int(epoch)](){
  string wave=http(false,key,body,gen,true);
  bool ok=wave.size()>44&&wave.substr(0,4)=="RIFF"&&wave.substr(8,4)=="WAVE"&&gen==epoch;
  if(ok)ok=PlaySoundA(wave.data(),nullptr,SND_MEMORY|SND_SYNC|SND_NODEFAULT);
@@ -443,35 +489,51 @@ void bridge(const char* id,const char* raw,void*){
  lock_guard<mutex> lock(prefsMutex);
  if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
  }
- if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
+ if(arg!="local"&&!hosted(arg)){bad("Choose a provider.");return;}
+ if(op=="ask"&&liveTicket&&(watch.version!=liveTicket||watch.provider!=arg||
+    !approved(watch)||watch.hwnd!=bound||GetForegroundWindow()!=bound||protectedFocus())){
+  bad("Live Guide ended. Select the window again.");return;
+ }
  if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
  visionTicket=-1;
- if(arg=="cloud"){
- lock_guard<mutex> lock(prefsMutex);
- if(prefs.provider!="cloud"||a[3]!="@windows"||prefs.key.empty()){
- bad("Reconnect OpenAI in Settings.");return;}
- }
- thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch)](){
- string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
+ string credential=providerKey(arg);
+ if(hosted(arg)&&(a[3]!="@windows"||credential.empty())){
+ bad("Reconnect the selected provider in Settings.");return;}
+ thread([seq=string(id),local=arg=="local",key=credential,gemini=arg=="gemini",body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
+ string result=http(local,key,body,gen,false,stream,gemini);
+ auto first=result.find_first_not_of(" \t\r\n");
+ bool ok=first!=string::npos&&(result[first]=='{'||(!stream.empty()&&(result[first]==':'||result.compare(first,5,"data:")==0)));
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
  }
  if(op=="watch"){
  endWatch();
- if(arg=="off"){done("true");return;}
+ if(arg=="off"){unmark();done("true");return;}
  if(!focus()||!appWindow(target)||title(target)!=a[3]||a[4]!=to_string((uintptr_t)target)||
     protectedFocus()||title(target).find("SkyGlide settings")!=string::npos){
  bad("Target changed or protected. Select a window again.");return;}
  auto path=executable(target);
  if(path.empty()){bad("Cannot identify this application.");return;}
- watch={target,processId(target),path,GetTickCount64()+300000,watch.version};
+ if(arg!="live"&&arg!="on"){bad("Choose a watch mode.");return;}
+ if(arg=="live"){
+  lock_guard<mutex> lock(prefsMutex);
+  if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local")){bad("Choose a model first.");return;}
+ }
+ watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
  done("true");observe();return;
  }
  if(op=="candidate"){
  if(!valid(target)){bad("Select another application first.");return;}
  done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
+ }
+ if(op=="placed"){
+  if(!bound||!valid(bound)||bound!=target||GetForegroundWindow()!=bound||
+     boundPid!=processId(bound)||arg!=to_string(ticket)){
+   bad("Focus changed. I stopped the sequence.");return;
+  }
+  done(layoutReached(bound,a[3])?"true":"false");return;
  }
  if(op=="launched"){
  done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
@@ -494,9 +556,15 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
- unmark();ticket++;
+ unmark();ticket++;liveTicket=0;
+ if(arg=="live"){
+  if(watch.provider.empty()||!approved(watch)||watch.provider!=a[4]){
+   bad("Live Guide expired. Select a window in Tools.");return;
+  }
+  liveTicket=watch.version;arg="image";
+ }
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
- bound=target;boundTitle=title(bound);
+ bound=target;boundPid=processId(bound);boundTitle=title(bound);
  if(boundTitle.find("SkyGlide settings")!=string::npos||boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from SkyGlide settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
  string names=arg=="basic"||arg=="layout"||arg=="image"?"[]":controls(bound,arg=="buttons");
@@ -524,6 +592,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
+ if(!watch.provider.empty()||liveTicket){bad("Live Guide is read-only.");return;}
  LASTINPUTINFO info{sizeof info};
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
@@ -543,12 +612,17 @@ void bridge(const char* id,const char* raw,void*){
  done("true");return;
  }
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
- if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
+ if(atoi(arg.c_str())!=ticket||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
- POINT p=xy(x,y);unmark();DwmFlush();
+ POINT p=xy(x,y);
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
+ // Keyboard actions use UI Automation identity. Only pixel comparisons
+ // need to wait for a previously visible overlay to leave the compositor.
+ bool covered=IsWindowVisible(marker)||IsWindowVisible(grid);
+ unmark();
+ if(at&&covered)DwmFlush();
  if(at&&op=="mark"&&x>=0&&x<1000&&y>=0&&y<1000){
  RECT panel{};GetWindowRect(bar,&panel);
  if(PtInRect(&panel,p)){
@@ -563,7 +637,11 @@ void bridge(const char* id,const char* raw,void*){
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  if(op=="mark"){
  releaseField();
- if(at){pixels=sample(p);mark(p,a[8],value,atoi(a[9].c_str()));}
+ if(at){
+  if(kind=="point")pixels.clear();
+  else pixels=sample(p);
+  mark(p,a[8],value,atoi(a[9].c_str()));
+ }
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
  done("true");return;
  }
@@ -611,7 +689,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER||msg==WM_APP+44||msg==WM_APP+45))return 0;
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
- if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
+ if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}

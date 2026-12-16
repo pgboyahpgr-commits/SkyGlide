@@ -1,6 +1,7 @@
 """Scripted speech input, real Win32 actions. Only for an ephemeral GitHub-hosted desktop."""
 import ctypes as c
-import math, os, shutil, subprocess, sys, time
+import json, math, os, shutil, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 if (os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted'
@@ -16,8 +17,33 @@ for folder in ['windows','ui']:
     shutil.copytree(folder,work/folder)
 # Instrument a throwaway copy. Nothing from this build enters the distribution.
 native=work/'windows/host.cpp'
-source=native.read_text(encoding='utf-8')
+# Exercise WinHTTP and the real WebView bridge without credentials. Only
+# accept a fixed text fixture. Deliberately split a UTF-8 character on the wire.
+class Reply(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path!='/api/chat' or self.rfile.read(int(self.headers['Content-Length']))!=b'{"stream":true}':
+            self.send_error(400)
+            return
+        self.send_response(200)
+        self.send_header('Content-Type','application/x-ndjson')
+        self.end_headers()
+        for part,done in [('Hello తెలుగు',False),(' world',True)]:
+            line=(json.dumps(dict(message=dict(content=part),done=done),ensure_ascii=False)+'\n').encode()
+            split=line.find('త'.encode())+1
+            self.wfile.write(line[:split])
+            self.wfile.flush()
+            time.sleep(.04)
+            self.wfile.write(line[split:])
+            self.wfile.flush()
+            if not done:time.sleep(.7)
+fixture=HTTPServer(('127.0.0.1',0),Reply)
+source=native.read_text(encoding='utf-8').replace('local?11434:443',f'local?{fixture.server_port}:443')
 native.write_text(source.replace('if(locked&&op!="stop"',r'''
+ if(op=="fixture"){
+   lock_guard<mutex> lock(prefsMutex);prefs=Prefs{};
+   if(arg=="on")prefs.provider="local";
+   done("true");return;
+ }
  if(op=="trace"){
    FILE* f=fopen("timeline.log","a");
    if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
@@ -55,6 +81,22 @@ async function walkthrough(){
  const [r,g,b]=ctx.getImageData(50,10,1,1).data
  if(Math.abs(r-21)>6||Math.abs(g-29)>6||Math.abs(b-41)>6)throw Error('Mask absent')
  await call('trace','Top mask verified')
+ await call('fixture','on')
+ const selected=await call('candidate')
+ await call('watch','live',selected.title,selected.id,'local')
+ const viewOnly=await call('look','live','','local')
+ if(!viewOnly.image||viewOnly.windowId!==selected.id)throw Error('Window grant failed')
+ await call('watch','off')
+ let denied=false
+ try{await call('look','live','','local')}catch{denied=true}
+ if(!denied)throw Error('Window grant survived revocation')
+ await call('trace','Window grant revoked')
+ stream={g:gen,started:performance.now(),read:Engine.replyStream(true)}
+ const wire=await call('chat','local','',JSON.stringify({stream:true}),String(gen))
+ if(stream.started||Engine.replyStream(true)(wire,true)!=='Hello తెలుగు world')throw Error('Incomplete WinHTTP stream')
+ stream=null
+ await call('fixture','off')
+ await call('trace','Stream verified')
  await call('stop')
  $('hands').click()
  await wait(1250)
@@ -182,6 +224,7 @@ time.sleep(2)
 user.SetCursorPos(20,h-90)
 out=work/'dist/Windows'
 timeline=evidence/'timeline.log'
+threading.Thread(target=fixture.serve_forever,daemon=True).start()
 app=subprocess.Popen([out/'SkyGlide.exe'],cwd=evidence)
 for _ in range(600):
     if timeline.exists() or app.poll() is not None:break
@@ -223,6 +266,10 @@ def check_companion():
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\GlideCue') as key:
         data=winreg.QueryValueEx(key,'Settings')[0]
         assert data and b'dummy-token' not in data
+    assert post('save|gemini|gemini-test|000000||keep')=='Enter a Gemini API key.'
+    assert post('read')['provider']=='cloud'
+    assert post('save|gemini|gemini-test|000100|other-key|keep')['flags']=='000000'
+    assert post('save|cloud|test-model|000000||keep')=='Enter an OpenAI API key.'
     assert not post('save|basic||000000||keep')['hasKey']
     print('PASS local settings isolation, API key encryption and removal')
 frame=0
@@ -272,8 +319,11 @@ finally:
     finally:
         app.terminate()
     browser.terminate()
+    fixture.shutdown()
+    fixture.server_close()
 log=timeline.read_text(encoding='utf-8')
-print(log)
+print(log.encode('ascii','backslashreplace').decode('ascii'))
+assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
@@ -284,7 +334,7 @@ assert snapped and 'SENT Snap left' in log, 'Explorer did not reach the left sid
 assert native_visible, "The native bar did not appear"
 
 # Keep the same boundaries as the 0.4 walkthrough. Never time live user data.
-import json, statistics
+import statistics
 events=[(int(t),label) for t,label in (line.split('\t',1) for line in log.splitlines())]
 timings={}
 for command in ('Snap right','Open Pictures','Large icons','Switch to Atlas',

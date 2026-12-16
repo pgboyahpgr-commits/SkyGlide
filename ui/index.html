@@ -96,15 +96,24 @@ body{background:#0e1117}
 #catalog button{justify-content:space-between;width:100%;font-size:14px;padding:9px 8px}
 #catalog button:after{content:"↗";color:#8597ac}
 #share{padding:0 4px 10px}#share button{flex:1;border-radius:20px}
-#snapshot{display:block;width:100%;height:188px;object-fit:contain;background:#080c13;border-radius:14px;margin-bottom:13px}
-#shareOnce:disabled{opacity:.45}
+#maskStage{height:188px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;position:relative;background:#080c13;user-select:none}
+#snapshot{display:block;max-width:100%;max-height:188px;cursor:crosshair;touch-action:none}
+#selection{position:absolute;background:#0a101c;outline:1px solid #8af4db;pointer-events:none}
+#maskOptions{min-height:42px;justify-content:space-between}
+#share #undoMask{flex:none;font-size:12px;padding:5px 9px;color:#8abfff}
+#share button:disabled{opacity:.45;cursor:default}
 .sharing #status{color:#ffd397}.sharing #handsBox,.sharing #composer,.sharing #collapse{display:none}
 #hint{max-height:78px;overflow:auto}
 #shell{max-height:676px;overflow-y:auto;scrollbar-width:thin}
 #session{padding:12px 5px;max-height:555px;overflow:auto;scrollbar-width:thin}
 #session label,#session h3{margin:16px 0 0}
 #session h3{font-size:15px}
+#routineList{min-width:0}
+#removeRoutine[aria-pressed=true]{border-color:#eeb972}
+#session :disabled{opacity:.55;cursor:default}
 #session textarea{font:14px/1.5 "Segoe UI",sans-serif;color:inherit;resize:vertical}
+#liveOffer{margin-top:12px;border:1px solid #8db1ee65;border-radius:14px;padding:12px}
+#liveNotice{margin:0 0 10px}
 #watchApp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 #watchStrip{background:#16453e;color:#b8fae6;border-radius:12px;font-size:12px;padding:4px 8px;margin-top:8px}
 #watchStrip button{padding:6px}
@@ -138,7 +147,10 @@ body{background:#0e1117}
 <div id="chatReview" hidden>
 <div id="outgoing"></div>
 <div class="row"><button id="discardChat" class="chip">Cancel</button><button id="sendChat" class="primary fill">Send text once</button></div></div>
-<div id="share" hidden><img id="snapshot" alt="Exact image for OpenAI"><div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
+<div id="share" hidden>
+<div id="maskStage"><img id="snapshot" draggable="false" alt="Image for review" aria-describedby="maskInfo"><div id="selection" hidden></div></div>
+<div id="maskOptions" class="row"><span class="small" role="status" id="maskInfo"></span><button id="undoMask" class="chip" disabled>Undo mask</button></div>
+<div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
@@ -150,14 +162,17 @@ body{background:#0e1117}
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
 <p class="small">Watch visible control changes for five minutes. Local only. Switching apps ends this session.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
+<div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
+<button class="chip" id="liveStart">Start Live Guide</button></div>
 <label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
 <label>VS Code project folder<input class="field" id="project" maxlength="240" placeholder="C:\Users\me\work\project" autocomplete="off"></label>
-<h3>My routine</h3>
-<p class="small">Say “Start” and your shortcut. Review each step as it runs. Use up to eight navigation commands, one per line.</p>
+<h3>My routines</h3>
+<p class="small">Save up to eight shortcuts. Say “Start” and a name. Review each step as it runs.</p>
+<div class="row"><select id="routineList" aria-label="Choose a routine" class="fill"></select><button id="removeRoutine" class="chip" aria-pressed="false">Remove</button></div>
 <input class="field" id="shortcut" maxlength="36" placeholder="Daily setup" aria-label="Routine name">
-<textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Routine steps"></textarea>
+<textarea class="field" id="steps" rows="4" maxlength="808" placeholder="Open VS Code&#10;Snap left&#10;Open Chrome&#10;Snap right" aria-label="Up to eight navigation steps, one per line"></textarea>
 <button id="useRecent" class="chip">Use recent navigation</button>
 <p id="sessionNote" role="status" class="small">Only saved choices persist, encrypted for this Windows account.</p>
 <div class="row"><button id="forgetPersonal" class="chip">Forget choices</button><button class="primary fill" id="savePersonal">Save locally</button></div>

@@ -19,11 +19,14 @@ for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i
 let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
-let sharing=null,buttonMap=null
+let sharing=null,buttonMap=null,live=false
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
 let candidate=null,watching=false,watchVersion=0,saved={},recent=[],mask='',speed=220
+const providerNames={basic:'Windows',local:'Ollama',cloud:'OpenAI',gemini:'Gemini'}
+const providerName=()=>providerNames[config.provider]
+const hosted=()=>['gemini','cloud'].includes(config.provider)
 const timings=new Map()
 let speechStart=0,commandStart=0,firstPartial=false,firstLevel=false
 function record(metric,start){
@@ -35,19 +38,25 @@ function record(metric,start){
 function watchOff(native=true){
  watchVersion++
  if(native&&watching)call('watch','off')
- watching=false;$('watchStrip').hidden=true
+ watching=live=false;$('watchStrip').hidden=true
  $('watchStart').textContent='Watch window'
 }
-$('watchStop').onclick=()=>{watchOff();draw()}
-$('watchStart').onclick=async()=>{
+$('watchStop').onclick=()=>{if(live)stop();else{watchOff();draw()}}
+$('watchStart').onclick=()=>beginWatch(false)
+$('liveStart').onclick=()=>beginWatch(true)
+async function beginWatch(guide){
  if(watching){watchOff();draw();return}
  if(!candidate)return
  const version=++watchVersion
- watching=true;$('watchStrip').hidden=false;$('changes').textContent='Watching · Local only'
+ const selected=candidate
+ watching=true;live=guide
+ $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch','on',candidate.title,candidate.id)
- if(version===watchVersion)view('main')
+ await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'')
+ if(version!==watchVersion)return
+ if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
+ view('main')
  }catch(e){
  if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);draw()}
  }
@@ -57,28 +66,45 @@ function observation(data){
  const [count,bits,error]=data.split('|').map(Number)
  const cells=['top left','top','top right','left','center','right','bottom left','bottom','bottom right']
  const zones=cells.filter((_,i)=>bits&(1<<i))
- $('changes').textContent='Watching · '+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
+ $('changes').textContent=(live?'Live · '+providerName()+' · ':'Watching · ')+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
  draw()
 }
 function validatePersonal(v){
- const {project='',wake='',name='',steps=[],mask='',theme='dark',speed=220}=v
+ const {project='',wake='',mask='',theme='dark',speed=220}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
-    typeof wake!=='string'||typeof name!=='string'||!Array.isArray(steps)||
-    (wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake))||
-    (!!name!==!!steps.length)||(name&&!/^[\p{L}\p{M}0-9 ]{2,36}$/u.test(name))||
-    Object.hasOwn(Engine.recipes,'start '+name))throw Error('Check the wake phrase, routine name and steps.')
+    typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,name,steps:name?Engine.routine(steps):[],mask,theme,speed}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
  wakePhrase=saved.wake;mask=saved.mask;speed=saved.speed
  $('shell').classList.toggle('light',saved.theme==='light')
 }
-function fillPersonal(){
+function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
- $('speed').value=String(speed);$('shortcut').value=saved.name||'';$('steps').value=(saved.steps||[]).join('\n')
+ $('speed').value=String(speed)
+ const list=$('routineList')
+ list.replaceChildren(new Option('New routine','-1'))
+ for(const [i,item] of (saved.routines||[]).entries())list.add(new Option('Start '+item.name,String(i)))
+ list.value=saved.routines?.[index]?String(index):'-1'
+ editRoutine()
 }
+function markRemoval(remove){
+ for(const id of ['shortcut','steps','useRecent'])$(id).disabled=remove
+ $('removeRoutine').setAttribute('aria-pressed',String(remove))
+ $('removeRoutine').textContent=remove?'Undo':'Remove'
+ $('sessionNote').textContent=remove?'Save locally to remove this routine.':'Up to eight navigation commands, one per line.'
+}
+function editRoutine(){
+ const item=saved.routines?.[$('routineList').value]
+ $('shortcut').value=item?.name||''
+ $('steps').value=item?.steps.join('\n')||''
+ $('removeRoutine').hidden=!item
+ markRemoval(false)
+}
+$('routineList').onchange=editRoutine
+$('removeRoutine').onclick=()=>markRemoval(!$('steps').disabled)
 $('sessionBtn').onclick=async()=>{
  stop(true);if(listening)setMic(false)
  view('session');fillPersonal()
@@ -91,10 +117,13 @@ $('sessionBtn').onclick=async()=>{
  $('timings').append(metric)
  }
  if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
- candidate=null;$('watchStart').disabled=true
+ candidate=null;$('watchStart').disabled=true;$('liveOffer').hidden=true
  try{
  const c=await call('candidate')
  if(!c?.id||!c.title)throw Error()
+ $('liveOffer').hidden=watching||config.provider==='basic'
+ $('liveNotice').textContent='For five minutes, allow '+providerName()+' to receive masked views of “'+c.title+'” and your request when you ask for screen help. No further image previews. All tabs in this window are in scope.'+(hosted()?' Cloud charges may apply.':'')
+ $('liveStart').textContent='Allow Live Guide · '+providerName()
  candidate=c;$('watchApp').textContent=c.title;$('watchApp').title=c.title
  $('watchStart').disabled=false
  }catch{$('watchApp').textContent='Select an application first.'}
@@ -124,14 +153,28 @@ $('sessionBack').onclick=()=>{stop(true);view('main')}
 $('useRecent').onclick=()=>{$('steps').value=recent.join('\n')}
 async function savePersonal(forget){
  try{
+ const routines=[...(saved.routines||[])]
+ let index=Number($('routineList').value)
+ const remove=$('steps').disabled
+ if(!forget){
+ const name=$('shortcut').value.trim()
+ const steps=$('steps').value.split('\n').map(s=>s.trim()).filter(Boolean)
+ if(remove&&index>=0)routines.splice(index,1)
+ else if(index>=0||name||steps.length){
+ if(index<0)index=routines.length
+ routines[index]={name,steps}
+ }
+ }
  const value=validatePersonal(forget?{}:{
- project:$('project').value.trim(),wake:$('customWake').value.trim(),name:Engine.norm($('shortcut').value),
- steps:$('steps').value.split('\n').map(s=>s.trim()).filter(Boolean),
+ project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
  mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
- if(!await call('savePersonal',forget?'':JSON.stringify(value)))throw Error('Windows could not save these choices.')
- applyPersonal(value);fillPersonal()
+ const data=forget?'':JSON.stringify(value)
+ if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
+ if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
+ applyPersonal(value);fillPersonal(remove?0:index)
  if(forget)recent=[]
- $('sessionNote').textContent=forget?'Saved choices removed.':'Saved on this PC.'+(value.name?' Say “Start '+value.name+'”.':'')
+ const item=value.routines[index]
+ $('sessionNote').textContent=forget?'Saved choices removed.':remove?'Routine removed.':'Saved on this PC.'+(item?' Say “Start '+item.name+'”.':'')
  }catch(e){$('sessionNote').textContent=e.message||String(e)}
 }
 $('savePersonal').onclick=()=>savePersonal(false)
@@ -184,15 +227,15 @@ function draw(){
  $('review').hidden=!pending
  $('share').hidden=!sharing
  $('shell').classList.toggle('sharing',!!sharing)
- $('connection').textContent=({basic:'Windows',local:'Ollama',cloud:'OpenAI'})[config.provider]
- $('connection').classList.toggle('cloud',config.provider==='cloud')
+ $('connection').textContent=providerName()
+ $('connection').classList.toggle('cloud',hosted())
  icon('send',busy&&!$('text').value?'stop':'send')
  $('send').title=busy&&!$('text').value?'Stop':'Send'
  $('miniText').textContent=partial||$('message').textContent
  $('miniStatus').textContent=hands?'Hands-free · '+$('state').textContent:$('state').textContent
  $('hands').classList.toggle('on',hands)
  $('hands').setAttribute('aria-pressed',String(hands))
- $('hands').textContent=hands?'Hands-free on':'Hands-free'
+ $('hands').textContent=live?(listening?'Mute':'Listen'):hands?'Hands-free on':'Hands-free'
  $('mini').classList.toggle('working',busy)
  $('shell').classList.toggle('compact',compact)
  $('shell').classList.toggle('listening',listening)
@@ -204,7 +247,7 @@ function draw(){
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
- const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0]
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'']
  const key=JSON.stringify(payload)
  if(key!==lastDock){lastDock=key;call('dock',...payload)}
  }
@@ -245,33 +288,116 @@ function view(id){
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
+const snapshot=$('snapshot')
 function releasePreview(allowed){
  if(!sharing)return
- const {resolve,expires}=sharing
+ const {resolve,expires,original,drag}=sharing
+ const approved=allowed&&!drag&&!$('shareOnce').disabled&&Date.now()<expires
  sharing=null;clearTimeout(timer)
- $('snapshot').removeAttribute('src');$('share').hidden=true
+ snapshot.onload=snapshot.onerror=null
+ snapshot.removeAttribute('src')
+ if(original)original.width=0
+ $('selection').hidden=$('share').hidden=true
  $('shell').classList.remove('sharing')
- resolve(allowed&&Date.now()<expires)
+ resolve(approved)
+}
+function maskReady(){
+ $('shareOnce').disabled=false
+ const n=sharing.masks.length
+ $('undoMask').disabled=!n
+ $('maskInfo').textContent=n?n+' hidden · Guide only':'Drag over private details to hide them.'
+}
+function canvasFor(img){
+ const canvas=document.createElement('canvas')
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight
+ return canvas
+}
+function applyMasks(){
+ const session=sharing
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ try{
+ const {frame,original,masks,initial}=session
+ // Always render from the already privacy-scanned source. Only the encoded
+ // image shown here is passed to the provider, never the source canvas.
+ if(masks.length){
+ const canvas=canvasFor(snapshot),ctx=canvas.getContext('2d')
+ ctx.drawImage(original,0,0)
+ ctx.fillStyle='#0a101c'
+ for(const rect of masks)ctx.fillRect(...rect)
+ const url=canvas.toDataURL('image/jpeg',.95)
+ canvas.width=0
+ if(!url.startsWith('data:image/jpeg;base64,'))throw Error()
+ frame.image=url.split(',')[1]
+ }else frame.image=initial
+ frame.redacted=!!masks.length
+ snapshot.src='data:image/jpeg;base64,'+frame.image
+ }catch{releasePreview(false)}
+}
+$('undoMask').onclick=()=>{
+ if(!sharing||sharing.drag||!sharing.masks.length)return
+ sharing.masks.pop();applyMasks()
+}
+snapshot.onpointerdown=e=>{
+ if(!sharing||sharing.drag||$('shareOnce').disabled||!e.isPrimary||e.button!==0)return
+ e.preventDefault()
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ sharing.drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+ snapshot.setPointerCapture(e.pointerId)
+}
+function selection(e){
+ const d=sharing.drag,r=snapshot.getBoundingClientRect()
+ const x=Math.max(r.left,Math.min(e.clientX,r.right))
+ const y=Math.max(r.top,Math.min(e.clientY,r.bottom))
+ return {r,left:Math.min(x,d.x),top:Math.min(y,d.y),width:Math.abs(x-d.x),height:Math.abs(y-d.y)}
+}
+snapshot.onpointermove=e=>{
+ if(sharing?.drag?.id!==e.pointerId)return
+ const b=selection(e),stage=$('maskStage').getBoundingClientRect()
+ Object.assign($('selection').style,{left:b.left-stage.left+'px',top:b.top-stage.top+'px',width:b.width+'px',height:b.height+'px'})
+ $('selection').hidden=false
+}
+snapshot.onpointerup=e=>{
+ if(sharing?.drag?.id!==e.pointerId)return
+ const {r,left,top,width,height}=selection(e)
+ sharing.drag=null;$('selection').hidden=true
+ if(!r.width||!r.height)return releasePreview(false)
+ // Round outwards, with padding to cover edge pixels on scaled displays.
+ const sx=snapshot.naturalWidth/r.width,sy=snapshot.naturalHeight/r.height
+ const x=Math.floor((left-r.left-2)*sx),y=Math.floor((top-r.top-2)*sy)
+ sharing.masks.push([x,y,Math.ceil((width+4)*sx)+1,Math.ceil((height+4)*sy)+1])
+ applyMasks()
+}
+snapshot.onpointercancel=snapshot.onlostpointercapture=e=>{
+ if(sharing?.drag?.id===e.pointerId)releasePreview(false)
 }
 function previewImage(frame,steps){
  return new Promise(resolve=>{
- sharing={resolve,expires:Date.now()+30000}
+ const session=sharing={resolve,expires:Date.now()+30000,frame,initial:frame.image,masks:[]}
  compact=false;view('main')
- const img=$('snapshot')
- $('shareOnce').disabled=true
- img.onload=()=>{if(sharing&&img.naturalWidth)$('shareOnce').disabled=false}
- img.onerror=()=>{if(sharing)releasePreview(false)}
- img.src='data:image/jpeg;base64,'+frame.image
- const cloud=config.provider==='cloud'
+ $('shareOnce').disabled=$('undoMask').disabled=true
+ $('maskInfo').textContent='Preparing preview…'
+ snapshot.onload=()=>{
+ if(sharing!==session)return
+ try{
+ if(!session.original){
+ session.original=canvasFor(snapshot)
+ session.original.getContext('2d').drawImage(snapshot,0,0)
+ }
+ maskReady()
+ }catch{releasePreview(false)}
+ }
+ snapshot.onerror=()=>{if(sharing===session)releasePreview(false)}
+ snapshot.src='data:image/jpeg;base64,'+frame.image
+ const cloud=hosted()
  $('shareOnce').textContent=cloud?'Share once':'Use once'
- $('snapshot').alt=cloud?'Image for OpenAI':'Image for Ollama'
- show(cloud?'Cloud preview  ·  OpenAI':'Local preview  ·  Ollama',cloud?'Share this image once?':'Use this image on this PC?',steps.length?'Includes your request and earlier steps in this task.':'Includes your current request. Check the image for private details.')
+ $('snapshot').alt='Image for '+providerName()
+ show((cloud?'Cloud preview  ·  ':'Local preview  ·  ')+providerName(),cloud?'Share this image once?':'Use this image on this PC?',steps.length?'Includes your request and earlier steps in this task.':'Includes your current request. Check the image for private details.')
  timer=setTimeout(()=>releasePreview(false),30000)
  })
 }
 $('shareOnce').onclick=()=>releasePreview(true)
 $('denyShare').onclick=()=>releasePreview(false)
-let lastChat=null,chatConsent=null
+let lastChat=[],chatConsent=null,stream=null
 function releaseChat(allow){
  const pending=chatConsent
  chatConsent=null;$('outgoing').textContent='';$('chatReview').hidden=true
@@ -280,35 +406,56 @@ function releaseChat(allow){
 $('sendChat').onclick=()=>releaseChat(true)
 $('discardChat').onclick=()=>releaseChat(false)
 async function chat(messages,g){
- if(config.provider==='basic')throw Error('Connect Ollama or OpenAI in Preferences for text questions.')
+ if(config.provider==='basic')throw Error('Connect Ollama, Gemini or OpenAI in Preferences for text questions.')
  compact=false;view('main')
  const local=config.provider==='local'
  const question=messages.at(-1).content
  $('outgoing').textContent=messages.slice(1).map(m=>(m.role==='user'?'You · ':'Assistant · ')+m.content).join('\n\n')
  $('chatReview').hidden=false
- show('Text only · '+(local?'Ollama':'OpenAI'),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
+ show('Text only · '+providerName(),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
  const allowed=await new Promise(resolve=>{
  chatConsent={resolve,expires:Date.now()+30000}
  timer=setTimeout(()=>releaseChat(false),30000)
  })
  if(g!==gen)return
  if(!allowed){stop(true);return show('Private','Question discarded.')}
- show('Thinking',question,'Text only · no desktop actions')
- let raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:false}))
+ show('Waiting for reply',question,'Text only · no desktop actions')
+ const started=performance.now()
+ stream={g,started,read:Engine.replyStream(local)}
+ try{
+ const raw=await call('chat',config.provider,config.key,JSON.stringify({model:config.model,messages,stream:true}),String(g))
  if(g!==gen)return
- if(typeof raw==='string')raw=JSON.parse(raw)
- const result=raw.message?.content??raw.choices?.[0]?.message?.content
- if(typeof result!=='string'||!result.trim())throw Error('The model did not return text.')
- const answer=result.trim().slice(0,2400)
- lastChat={question,answer,time:Date.now()}
+ const answer=Engine.replyStream(local)(raw,true)
+ if(stream.started)record('First reply text',started)
+ record('Full reply',started)
+ const retained=(messages.length-2)/2
+ lastChat=retained?lastChat.slice(-retained):[]
+ lastChat.push({question,answer,time:Date.now()})
+ lastChat=lastChat.slice(-3)
  finish('Reply',answer,'Say “Follow up” and your next question within five minutes.')
+ }finally{if(stream?.g===g)stream=null}
+}
+function chatChunk(data){
+ if(!stream||stream.g!==gen||!data.startsWith(gen+'|'))return
+ let text
+ try{text=stream.read(data.slice(data.indexOf('|')+1))}
+ catch{stop(true);show('Paused','Could not read the reply. Please ask again.');return}
+ if(!text||text===$('message').textContent)return
+ if(stream.started){
+ record('First reply text',stream.started);stream.started=0
+ show('Replying',text,'Text only · Stop to interrupt')
+ }else{
+ $('message').textContent=text
+ $('message').classList.toggle('long',text.length>54)
+ $('miniText').textContent=text
+ }
 }
 function closeFiles(){
  $('downloads').hidden=true;$('files').replaceChildren()
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
- closeFiles();releaseChat(false)
+ stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
  clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
  if(!silent){$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
@@ -316,12 +463,13 @@ function stop(silent=false){
 }
 function finish(state,note,hint=''){
  clearTimeout(timer);pending=null;busy=false;drive=false
+ if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
- if(on)$('tour').hidden=true
+ if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off')
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
@@ -389,7 +537,9 @@ async function next(task,steps,g){
  else{
  if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
  const captureStart=performance.now()
- frame=await call('look',viaModel?'image':d.label?'labels':d.kind==='window'?'layout':'basic',mask)
+ const session=live?watchVersion:0
+ const imageMode=live?'live':'image'
+ frame=await call('look',viaModel?imageMode:d.label?'labels':d.kind==='window'?'layout':'basic',mask,...(live?[config.provider]:[]))
  if(viaModel&&g===gen)record('Snapshot with privacy scan',captureStart)
  if(g!==gen)return
  current=frame.title
@@ -399,25 +549,26 @@ async function next(task,steps,g){
  a=Engine.locate(d,frame.labels)
  }else{
  const localFrame=frame
- frame=await call('look','image',mask)
+ frame=await call('look',imageMode,mask,...(live?[config.provider]:[]))
  if(g!==gen)return
  if(frame.windowId!==localFrame.windowId||frame.title!==localFrame.title)throw Error('Window changed. Ask again.')
  viaModel=true
  }
  }
  if(viaModel){
- const consent=await previewImage(frame,steps)
+ if(session&&(!live||session!==watchVersion||frame.windowId!==candidate?.id))throw Error('Live window changed. Choose it again in Tools.')
+ const consent=session||await previewImage(frame,steps)
  if(g!==gen)return
  if(!consent){stop(true);show('Private','Image discarded.');return}
- show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
- let req=Engine.plan(task,frame,[],steps,mode,config.provider,config.model)
+ show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using '+providerName()+' vision…')
+ let req=Engine.plan(task,frame,[],steps,frame.redacted?'guide':mode,config.provider,config.model)
  let raw=await call('ask',config.provider,config.key,JSON.stringify(req),frame.id)
  if(g!==gen)return
  if(typeof raw==='string')raw=JSON.parse(raw)
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  a=Engine.check(JSON.parse(msg))
- if((d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
+ if((frame.redacted||d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
  }else if(!a)a=Engine.check(d)
  }
  if(a.kind==='grid'&&d?.kind==='grid'){
@@ -433,7 +584,7 @@ async function next(task,steps,g){
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
  if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
  if(g!==gen)return
- if(a.kind==='point')lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
+ if(a.kind==='point'&&!frame.redacted&&!live)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.includes(desc)&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
@@ -446,7 +597,7 @@ async function next(task,steps,g){
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
- show('Review · '+(steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
+ show('Review · '+(workflow?(stepsDone+1)+' of '+totalSteps:steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','That request timed out.','Ask again to refresh the target.')}},30000)
 }
 // A launch can change focus before act() resolves, including to a
@@ -461,10 +612,30 @@ async function settle(p,version){
  if(targetVersion===version)throw Error('No new window was detected. I stopped the sequence.')
  }
  const arrived=targetVersion
+ if(p.a.kind==='window'){
+ // A successful asynchronous move only means Windows queued it. Keep the
+ // task interruptible while the app processes the change.
+ if(!p.args[0]||p.a.value==='minimize')throw Error('The active window changed. Start a new command.')
+ const deadline=performance.now()+1500
+ let delay=24
+ do{
+ await wait(delay)
+ if(gen!==p.g)return
+ if(version!==targetVersion)break
+ const ready=await call('placed',p.args[0],p.a.value)
+ if(gen!==p.g)return
+ if(ready===true&&version===targetVersion)return
+ delay=Math.min(delay*2,160)
+ }while(performance.now()<deadline)
+ throw Error('I could not verify the window layout. Remaining steps cancelled.')
+ }
  await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
  if(gen!==p.g)return
- if(targetVersion!==arrived&&p.a.kind==='open')throw Error('Focus changed again. I stopped the sequence.')
+ const expectedVersion=p.a.kind==='open'?arrived:version
+ const focusChanged=p.a.kind==='switch'?targetVersion-version>1:targetVersion!==expectedVersion
+ if(focusChanged)throw Error('Focus changed again. I stopped the sequence.')
  if(p.a.kind!=='open')return
+ if(targetVersion!==version+1)throw Error('Several windows opened. Check the target before continuing.')
  if(!['pictures','downloads','documents','music','videos'].includes(p.a.value)){
  if(!await call('launched',p.a.value))throw Error('I could not verify the opened app. Remaining steps cancelled.')
  return
@@ -492,7 +663,10 @@ async function approve(){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- await wait(quick?25:p.automatic?100:380)
+ // The native arm still rejects any intervening input. Only shorten
+ // reversible, hands-free placements and local launches with no review.
+ const fast=quick&&(p.a.kind==='open'||(p.a.kind==='window'&&p.args[0]))
+ await wait(fast?10:quick?20:p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false
@@ -517,7 +691,7 @@ async function approve(){
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
  }
- if(hands&&listening&&!compact){compact=true;view('main')}
+ if(listening&&(hands||dockEnabled)&&!compact){compact=true;view('main')}
  return finish(listening?'Listening':'Input sent',p.a.kind==='type'?'Text inserted.':p.desc, hands?'Ready for the next command.':'Check the result in your app.')
  }
  show('Checking',p.desc,'Waiting for the screen to settle…')
@@ -534,8 +708,10 @@ async function submit(text,spoken=false){
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
  history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
  commandStart=performance.now()
- let recipe=saved.name&&Engine.norm(text)==='start '+saved.name?saved.steps:Object.hasOwn(Engine.recipes,Engine.norm(text))?Engine.recipes[Engine.norm(text)]:null
- if(Engine.norm(text)==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
+ const shortcut=Engine.norm(text).normalize().replace(/ +/g,' ')
+ let recipe=saved.routines?.find(r=>'start '+r.name===shortcut)?.steps
+ if(Object.hasOwn(Engine.recipes,shortcut))recipe=Engine.recipes[shortcut]
+ if(shortcut==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
  if(recipe){
  if(mode==='guide')return finish('Routine',recipe.join(' → '))
  workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
@@ -547,19 +723,21 @@ async function submit(text,spoken=false){
 }
 window.signal=(name,data)=>{
  switch(name){
+ case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
- case 'watchEnd':watchOff(false);draw();break
+ case 'watchEnd':if(live){stop();show('Live Guide ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  $('tour').hidden=true
  watchOff(false);$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
  stop(true);listening=hands=false;call('mic','off')
- lastChat=null;searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
+ lastChat=[];searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
  case 'toggleMic':setMic(!listening);break
- case 'dockMic':if(listening)setMic(false);else $('hands').click();break
+ case 'dockMic':if(listening)setMic(false);else if(mode==='guide')setMic(true);else $('hands').click();break
+ case 'endSession':stop();break
  case 'preferences':$('prefs').click();break
  case 'configured':applyConfig(JSON.parse(data),false);break
  case 'level':{
@@ -583,7 +761,7 @@ window.signal=(name,data)=>{
  partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{partial='';draw()},1800)
  }break
- case 'target':watchOff();candidate=null;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
@@ -592,6 +770,19 @@ window.signal=(name,data)=>{
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
  case 'micError':listening=false;hands=false;stop(true);reject(data);break
  case 'micReady':if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
+ case 'unclear':
+ if(listening&&!busy&&Date.now()>=quietUntil&&!config.wake){
+ compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
+ }
+ break
+ case 'uncertain':{
+ if(!listening)return
+ const turn=Engine.speech(data,wakePhrase,config.wake)
+ if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening'))setMic(false);return}
+ if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
+ compact=false;view('main');$('text').value=turn.body.slice(0,800)
+ show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
+ break}
  case 'heard':{
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)
@@ -630,6 +821,7 @@ function renderCommands(){
  'Text only':['Ask how a binary search works','Follow up with an example'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
+ 'My routines':(saved.routines||[]).map(r=>'Start '+r.name),
  'Routines':['Organize my downloads','What am I pointing at?','Open my project in VS Code','Start coding mode','Study mode','Undo what you just did'],
  'Apps & folders':['Open VS Code','Open Chrome','Open Terminal','Open Pictures','Open Downloads','Open Calculator','Open Paint','Open File Explorer'],
  'Browsing':['Scroll down','Scroll up','Previous tab','Next tab','Zoom in','Zoom out','Find'],
@@ -650,6 +842,7 @@ $('commandsBtn').onclick=openCommands
 $('filter').oninput=renderCommands
 $('closeCommands').onclick=()=>view('main')
 $('hands').onclick=()=>{
+ if(live){setMic(!listening);return}
  if(hands){setMic(false);return}
  stop(true);mode='assist';hands=true;compact=true;view('main')
  if(!listening)setMic(true);else show('Listening','Say “open Pictures”')
@@ -664,19 +857,19 @@ $('miniStop').onclick=()=>stop()
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
 $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main');showTour()}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
-for(const m of ['guide','assist'])$(m).onclick=()=>{stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
+for(const m of ['guide','assist'])$(m).onclick=()=>{if(live)watchOff();stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
 for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return
  dockEnabled=true
- if(!startup){lastChat=null;searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
+ if(!startup){lastChat=[];searchContext=null;recent=[];watchOff();stop(true);if(listening)setMic(false)}
  if(config.provider!==c.provider){history=[];$('heard').textContent=''}
  config.provider=c.provider;config.model=c.model;config.key=c.hasKey?'@windows':''
  ;['wake','challenge','speak','neural'].forEach((k,i)=>config[k]=c.flags[i]==='1')
  quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
  $('shell').classList.toggle('reduce',quietMotion)
  compact=true;view('main')
- show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='cloud'?'OpenAI vision':c.provider==='local'?'Ollama vision':'Windows controls')
+ show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':hosted()?providerName()+' vision':c.provider==='local'?'Ollama vision':'Windows controls')
 }
 function settings(){
  let p=$('provider').value
@@ -701,7 +894,7 @@ $('prefs').onclick=async()=>{
  settings();view('settings')
 }
 $('save').onclick=()=>{
- lastChat=null
+ lastChat=[]
  if(config.provider!==$("provider").value){history=[];$("heard").textContent=""}
  for(const k of ['provider','key','model'])config[k]=$(k).value.trim()
  if(config.provider!=='cloud')config.key=''
@@ -719,7 +912,7 @@ $('historyBtn').onclick=()=>{
  }
  view('archive')
 }
-$('clear').onclick=()=>{lastChat=null;searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
+$('clear').onclick=()=>{lastChat=[];searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})

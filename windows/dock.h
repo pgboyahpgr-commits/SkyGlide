@@ -1,6 +1,7 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
-bool compactNative=false,dockBusy=false;
+constexpr int dockWidth=154,dockHeight=52;
+bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 int dockLevel=0;
 DWORD lastLevel=0;
@@ -78,31 +79,39 @@ void paintDock(HWND h){
  HDC mem=CreateCompatibleDC(screen);auto bmp=CreateCompatibleBitmap(screen,w,height);auto old=SelectObject(mem,bmp);
  {
  Graphics g(mem);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
- g.ScaleTransform(w/410.f,height/66.f);
- Color mint=listening?Color(135,247,216):Color(179,201,255);
- LinearGradientBrush bg(Point(0,0),Point(410,66),Color(27,45,61),Color(12,16,26));g.FillRectangle(&bg,0,0,410,66);
- SolidBrush accent(mint),textColor(Color(248,250,255)),dark(Color(14,27,40)),ghost(Color(40,50,63));
- if(listening&&!reduced){
- int energy=int(shownLevel);
- Pen rim(Color(80+energy,126,245,212),1.5f);
- float pad=7-energy*.026f;g.DrawEllipse(&rim,pad,pad,66-2*pad,66-2*pad);
+ g.ScaleTransform(w/float(dockWidth),height/float(dockHeight));
+ Color mint=listening?Color(120,249,210):Color(177,199,255);
+ LinearGradientBrush bg(Point(0,0),Point(154,52),Color(32,43,62),Color(11,15,25));
+ g.FillRectangle(&bg,0,0,154,52);
+ SolidBrush accent(mint),dark(Color(14,27,40)),white(Color(236,244,255));
+ float pulse=reduced?0:min(1.f,shownLevel/65.f);
+ Pen glow(Color(80+int(pulse*130),127,248,215),1.4f);
+ if(listening){float pad=5-2*pulse;g.DrawEllipse(&glow,pad,pad,52-2*pad,52-2*pad);}
+ g.FillEllipse(&accent,8,8,36,36);
+ if(listening){
+ Pen mic(Color(12,38,44),1.7f);
+ g.FillEllipse(&dark,23,16,6,12);g.DrawArc(&mic,19,19,14,13,0,180);
+ g.DrawLine(&mic,26,32,26,36);g.DrawLine(&mic,22,36,30,36);
+ }else{
+ Point wing[]={{15,25},{37,16},{24,28},{21,34},{21,28}};
+ Point tail[]={{25,29},{37,16},{30,36}};
+ g.FillPolygon(&dark,wing,5);g.FillPolygon(&dark,tail,3);
  }
- g.FillEllipse(&accent,10,10,46,46);
- Pen icon(Color(14,27,40),2.f);g.FillEllipse(&dark,29,22,8,14);g.DrawArc(&icon,25,25,16,15,0,180);g.DrawLine(&icon,33,40,33,44);g.DrawLine(&icon,29,44,37,44);
- FontFamily segoe(L"Segoe UI");Font small(&segoe,11,FontStyleBold,UnitPixel),body(&segoe,15,FontStyleRegular,UnitPixel);
- StringFormat fmt;fmt.SetFormatFlags(StringFormatFlagsNoWrap);fmt.SetTrimming(StringTrimmingEllipsisCharacter);
- g.DrawString(dockStatus.c_str(),-1,&small,RectF(68,13,207,18),&fmt,&accent);
- g.DrawString(dockMessage.c_str(),-1,&body,RectF(67,29,208,25),&fmt,&textColor);
- int level=int(shownLevel);
+ float phase=reduced?0:float(GetTickCount()%97400)/145.f;
+ Pen wave(mint,2.8f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
  for(int i=0;i<13;i++){
-   float phase=reduced?0:float(GetTickCount()%97400)/155.f;
-   float amount=dockBusy?0.85f:min(1.f,level/70.f);
-   float size=3+amount*(6+16*abs(sin(i*1.31f+phase)));
-   Pen wave(mint,2.7f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
-   g.DrawLine(&wave,278.f+i*4.6f,33.f-size/2,278.f+i*4.6f,33.f+size/2);
+ float energy=dockBusy?.65f:pulse;
+ float extent=1+energy*(3+8*abs(sin(i*.83f+phase)));
+ float center=dockWatch?18.f:26.f;
+ g.DrawLine(&wave,54.f+i*4.6f,center-extent,54.f+i*4.6f,center+extent);
  }
- g.FillEllipse(&ghost,342,18,30,30);g.FillRectangle(&textColor,352,28,10,10);
- Pen arrow(Color(210,223,239),2.f);g.DrawLine(&arrow,382,36,388,30);g.DrawLine(&arrow,388,30,394,36);
+ if(dockWatch){
+ SolidBrush tag(dockLive?Color(255,202,125):mint);
+ FontFamily segoe(L"Segoe UI");Font small(&segoe,10,FontStyleBold,UnitPixel);
+ g.DrawString(dockLive?L"LIVE":L"WATCH",-1,&small,PointF(dockLive?69.f:61.f,28.f),&tag);
+ }
+ if(dockBusy)g.FillRectangle(&white,127,21,10,10);
+ else{Pen arrow(Color(215,229,248),2.f);g.DrawLine(&arrow,126,28,132,22);g.DrawLine(&arrow,132,22,138,28);}
  }
  BitBlt(screen,0,0,w,height,mem,0,0,SRCCOPY);
  SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);EndPaint(h,&ps);
@@ -114,10 +123,11 @@ LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_PAINT:paintDock(h);return 0;
  case WM_RBUTTONUP:dockMenu();return 0;
  case WM_LBUTTONDOWN:{
- RECT r;GetClientRect(h,&r);int x=LOWORD(lp)*410/max(1L,r.right);
- if(x<62)event("dockMic");
- else if(x>=375){SetForegroundWindow(bar);event("focus");}
- else if(x>=338){halt();event("stop");}
+ RECT r;GetClientRect(h,&r);int x=LOWORD(lp)*dockWidth/max(1L,r.right);
+ if(x<50)event("dockMic");
+ else if(x>=116&&dockBusy){halt();event("stop");}
+ else if(x>=116){SetForegroundWindow(bar);event("focus");}
+ else if(dockWatch&&HIWORD(lp)*dockHeight/max(1L,r.bottom)>25)event("endSession");
  else{ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  return 0;}
  }
@@ -125,6 +135,6 @@ LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 void createDock(HINSTANCE inst){
  WNDCLASS wc{};wc.lpfnWndProc=dockProc;wc.hInstance=inst;wc.lpszClassName=L"GlideCueBar";wc.hCursor=LoadCursor(nullptr,IDC_HAND);RegisterClass(&wc);
- dock=CreateWindowEx(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"SkyGlide voice bar",WS_POPUP,0,0,410,66,bar,nullptr,inst,nullptr);
+ dock=CreateWindowEx(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"SkyGlide voice bar",WS_POPUP,0,0,dockWidth,dockHeight,bar,nullptr,inst,nullptr);
  registerTray();
 }

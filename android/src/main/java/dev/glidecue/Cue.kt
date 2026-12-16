@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -41,16 +43,65 @@ class Cue : AccessibilityService() {
         PixelFormat.TRANSLUCENT
     )
 
+    internal fun refreshAvatar() {
+        val icon = button as? ImageButton ?: return
+        icon.setImageResource(avatar().drawable)
+        icon.scaleX = .84f
+        icon.scaleY = .84f
+        icon.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+    }
+
+    private inner class CompanionButton(private val params: WindowManager.LayoutParams) : ImageButton(this@Cue) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var initialX = 0
+        private var initialY = 0
+        private var dragging = false
+
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                dragging = false
+                downX = event.rawX
+                downY = event.rawY
+                initialX = params.x
+                initialY = params.y
+            }
+            val dx = event.rawX - downX
+            val dy = event.rawY - downY
+            if (event.actionMasked == MotionEvent.ACTION_MOVE && dx * dx + dy * dy > slop * slop && !dragging) {
+                // Cancel the framework's tap and long-press timers as soon as the drag starts.
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                dragging = true
+            }
+            if (!dragging) return super.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_MOVE && isAttachedToWindow) {
+                val screen = resources.displayMetrics
+                val limit = ((screen.heightPixels - height) / 2).coerceAtLeast(0)
+                val sign = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+                params.x = (initialX + sign * dx.toInt()).coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
+                params.y = (initialY + dy.toInt()).coerceIn(-limit, limit)
+                manager.updateViewLayout(this, params)
+            }
+            return true
+        }
+    }
+
     override fun onServiceConnected() {
         service = WeakReference(this)
         if (button != null) return
-        button = ImageButton(this).apply {
-            setImageResource(R.drawable.icon)
+        val placement = layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        button = CompanionButton(placement).apply {
+            setImageResource(avatar().drawable)
             contentDescription = "Review a SkyGlide command"
             setBackgroundColor(0)
             setOnClickListener { begin() }
             setOnLongClickListener { disableSelf(); true }
-            manager.addView(this, layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
+            manager.addView(this, placement)
         }
     }
 
@@ -74,7 +125,7 @@ class Cue : AccessibilityService() {
 
     fun allow(id: Long, command: Command) {
         if (id != session || locked() || SystemClock.elapsedRealtime() - started > 60_000) {
-            message("Review expired. Open the arrow again.")
+            message("Review expired. Tap your companion again.")
             return
         }
         val token = ++session
@@ -156,7 +207,7 @@ class Cue : AccessibilityService() {
         highlight = ring
         manager.addView(ring, layout(bounds.width(), bounds.height()).apply {
             // Accessibility screen bounds use physical coordinates in every locale.
-            gravity = Gravity.TOP or Gravity.LEFT
+            gravity = Gravity.TOP or Gravity.getAbsoluteGravity(Gravity.START, View.LAYOUT_DIRECTION_LTR)
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             x = bounds.left
             y = bounds.top

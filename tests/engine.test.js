@@ -140,9 +140,43 @@ test('project directories reject network paths, option injection and alternate d
  assert.equal(E.speech('wait, open Chrome').redirect,true)
 })
 test('text context is deliberate, time limited and separate from desktop history',()=>{
- const old={question:'Q',answer:'A',time:5}
+ const old=[{question:'Q',answer:'A',time:5}]
  assert.equal(E.conversation('Ask a new question',old,50).length,2)
  assert.deepEqual(E.conversation('Follow up, why?',old,50).slice(1).map(m=>m.content),['Q','A','why?'])
  assert.throws(()=>E.conversation('Follow up, why?',old,300006))
  assert.equal(E.conversation('type ask hello',old,50),null)
+})
+test('follow-ups expire independently and keep only complete recent exchanges',()=>{
+ const turns=[1,2,3,4].map(time=>({question:'Q'+time,answer:'A'+time,time}))
+ const context=now=>E.conversation('Follow up next',turns,now).slice(1).map(m=>m.content)
+ assert.deepEqual(context(50),['Q2','A2','Q3','A3','Q4','A4','next'])
+ assert.deepEqual(context(300003),['Q4','A4','next'])
+ for(const t of turns){t.answer='భ'.repeat(2400);t.question='అ'.repeat(800)}
+ assert.equal(E.conversation('Follow up '+'అ'.repeat(780),turns,90).length,6)
+})
+test('streaming parses only visible text and requires a complete reply',()=>{
+ const local=E.replyStream(true)
+ assert.equal(local('{"message":{"thinking":"private","content":"నమస్కారం"},"done":false}\n'),'నమస్కారం')
+ assert.equal(local('{"message":{"content":" 🌎"},"done":true}',true),'నమస్కారం 🌎')
+ const cloud=E.replyStream(false)
+ assert.equal(cloud(': ping\r\ndata: {"choices":[{"delta":{"role":"assistant"}}]}\r\n'),'')
+ assert.equal(cloud('data: {"choices":[{"delta":{"content":"hello | <b>"}}]}\n\n'),'hello | <b>')
+ assert.equal(cloud('data: {"choices":[]}\n\ndata: [DONE]\n',true),'hello | <b>')
+ assert.throws(()=>cloud('data: [DONE]'))
+ for(const line of ['{"message":{"content":"oops"},"done":false}', '{"error":"secret"}','not json']){
+ assert.throws(()=>E.replyStream(true)(line,true),/incomplete/)
+ }
+ assert.throws(()=>E.replyStream(false)('data: {"choices":[{"delta":{"content":"oops"}}]}\n',true))
+})
+test('routine library upgrades old choices and rejects ambiguous or unsafe shortcuts',()=>{
+ const first={name:'My morning',steps:['Snap left']}
+ const item={name:'పని మొదలు',steps:['Open Notepad']}
+ assert.deepEqual(E.routineLibrary(first),[{...first,name:'my morning'}])
+ assert.deepEqual(E.routineLibrary({routines:[first,item]})[1],item)
+ for(const extra of [{...first,name:'MY  MORNING'}, {...first,name:'coding mode'}, {...item,steps:['type abc']}, {...item,name:'    '},null]){
+  assert.throws(()=>E.routineLibrary({routines:[first,extra]}))
+ }
+ const routines=Array.from({length:8},(_,i)=>({...first,name:'setup '+i}))
+ assert.equal(E.routineLibrary({routines}).length,8)
+ assert.throws(()=>E.routineLibrary({routines:[...routines,item]}))
 })

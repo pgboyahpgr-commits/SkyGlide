@@ -2,6 +2,10 @@ package dev.glidecue
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.Context
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -10,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +47,36 @@ internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit
     }
 }
 
+internal enum class Avatar(val title: String, val drawable: Int) {
+    PLANE("Plane", R.drawable.icon), FOX("Ember", R.drawable.fox),
+    SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon)
+}
+
+internal fun Context.avatar(): Avatar {
+    val name = getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("avatar", null)
+    return Avatar.entries.firstOrNull { it.name == name } ?: Avatar.PLANE
+}
+
+@Composable
+private fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
+    Text("Floating companion", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (item in Avatar.entries) {
+            val active = item == selected
+            Surface(
+                modifier = Modifier.weight(1f).selectable(active, role = Role.RadioButton) { choose(item) },
+                color = if (active) colors.primaryContainer else colors.surfaceVariant,
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(painterResource(item.drawable), null, Modifier.size(46.dp))
+                    Text(item.title, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
 class Main : ComponentActivity() {
     private var connected by mutableStateOf(false)
     override fun onResume() {
@@ -54,6 +89,12 @@ class Main : ComponentActivity() {
         setContent {
             Screen("SkyGlide") {
                 Text(if (connected) "Voice button active" else "Set up voice control", color = colors.primary)
+                var selected by remember { mutableStateOf(avatar()) }
+                AvatarPicker(selected) { choice ->
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit { putString("avatar", choice.name) }
+                    selected = choice
+                    Cue.active?.refreshAvatar()
+                }
                 FilledTonalButton({ startActivity(Intent(this@Main, CompanionActivity::class.java)) }, Modifier.fillMaxWidth()) {
                     Text("Send a draft to Windows")
                 }
@@ -61,12 +102,12 @@ class Main : ComponentActivity() {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Try your first command", style = MaterialTheme.typography.titleLarge)
                         Text("1   Enable SkyGlide in Accessibility, then open another app.")
-                        Text("2   Tap the floating plane. Type or speak “Find Search” to highlight the control.")
+                        Text("2   Tap the floating companion. Type or speak “Find Search” to highlight the control.")
                         Text("3   Try “Tap Search” when you are ready. Check the app and approve once.")
                     }
                 }
                 Text("SkyGlide reads visible accessibility labels in the selected app to find controls and perform approved actions. It does not save screens or commands. Your speech provider may send audio online.")
-                Text("Long-press the plane to disable the service.", color = colors.secondary)
+                Text("Drag your companion to move it. Long-press to disable the service.", color = colors.secondary)
                 Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Open accessibility settings")
                 }
@@ -77,9 +118,13 @@ class Main : ComponentActivity() {
 
 class Request : ComponentActivity() {
     private var command by mutableStateOf("")
+    private var alternatives by mutableStateOf(emptyList<String>())
     private val recognize = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
-            command = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            val results = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+                .filter { it.isNotBlank() && it.length <= 120 }.distinct().take(3)
+            command = results.firstOrNull().orEmpty()
+            alternatives = results.drop(1)
         }
     }
 
@@ -90,24 +135,30 @@ class Request : ComponentActivity() {
         val session = intent.getLongExtra("session", -1)
         val app = intent.getStringExtra("package") ?: return finish()
         setContent {
-            var language by remember { mutableStateOf("en-IN") }
+            val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
+            var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
             val action = parseCommand(command)
             Screen("Review command") {
                 Text(app, color = colors.primary)
                 OutlinedTextField(command, { if (it.length <= 120) command = it },
                     label = { Text("Command") }, placeholder = { Text("Find Search") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
+                for (alternative in alternatives) {
+                    TextButton({ command = alternative; alternatives = emptyList() }) { Text(alternative) }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
-                        FilterChip(language == code, { language = code }, { Text(label) })
+                        FilterChip(language == code, { language = code; prefs.edit { putString("language", code) } }, { Text(label) })
                     }
                 }
                 OutlinedButton(onClick = {
                     command = ""
+                    alternatives = emptyList()
                     try {
                         recognize.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                         })
                     } catch (_: ActivityNotFoundException) {
