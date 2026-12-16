@@ -1,9 +1,24 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
-bool compactNative=false,reduced=false,dockBusy=false;
+bool compactNative=false,dockBusy=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 int dockLevel=0;
 DWORD lastLevel=0;
+float shownLevel=0;
+bool meterRunning=false;
+void startMeter(){
+ if(!meterRunning && !reduced && compactNative && (dockBusy || dockLevel)){
+   meterRunning=SetTimer(bar,5,16,nullptr)!=0;
+ }
+}
+void meterFrame(){
+ float goal=GetTickCount()-lastLevel<145?float(dockLevel):0.f;
+ shownLevel+=(goal-shownLevel)*(goal>shownLevel?.46f:.19f);
+ if(!compactNative||reduced||(!dockBusy&&!goal&&shownLevel<.6f)){
+   shownLevel=0;dockLevel=0;KillTimer(bar,5);meterRunning=false;
+ }
+ if(compactNative)InvalidateRect(dock,nullptr,FALSE);
+}
 NOTIFYICONDATAW tray{};
 void placeDock(){
  if(!compactNative)return;
@@ -68,7 +83,7 @@ void paintDock(HWND h){
  LinearGradientBrush bg(Point(0,0),Point(410,66),Color(27,45,61),Color(12,16,26));g.FillRectangle(&bg,0,0,410,66);
  SolidBrush accent(mint),textColor(Color(248,250,255)),dark(Color(14,27,40)),ghost(Color(40,50,63));
  if(listening&&!reduced){
- int energy=GetTickCount()-lastLevel<300?dockLevel:0;
+ int energy=int(shownLevel);
  Pen rim(Color(80+energy,126,245,212),1.5f);
  float pad=7-energy*.026f;g.DrawEllipse(&rim,pad,pad,66-2*pad,66-2*pad);
  }
@@ -78,9 +93,9 @@ void paintDock(HWND h){
  StringFormat fmt;fmt.SetFormatFlags(StringFormatFlagsNoWrap);fmt.SetTrimming(StringTrimmingEllipsisCharacter);
  g.DrawString(dockStatus.c_str(),-1,&small,RectF(68,13,207,18),&fmt,&accent);
  g.DrawString(dockMessage.c_str(),-1,&body,RectF(67,29,208,25),&fmt,&textColor);
- int level=GetTickCount()-lastLevel<270?dockLevel:0;
+ int level=int(shownLevel);
  for(int i=0;i<13;i++){
-   float phase=reduced?0:GetTickCount()/155.f;
+   float phase=reduced?0:float(GetTickCount()%97400)/155.f;
    float amount=dockBusy?0.85f:min(1.f,level/70.f);
    float size=3+amount*(6+16*abs(sin(i*1.31f+phase)));
    Pen wave(mint,2.7f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);

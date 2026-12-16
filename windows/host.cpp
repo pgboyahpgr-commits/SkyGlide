@@ -216,11 +216,12 @@ string controls(HWND h,bool buttons=false){
 POINT xy(int x,int y){
  return {area.left+(area.right-area.left)*x/1000,area.top+(area.bottom-area.top)*y/1000};
 }
+bool reduced=false;
 #include "desktop.h"
 void mark(POINT p){
  ping=GetTickCount();markPoint=p;
  SetWindowPos(marker,HWND_TOPMOST,p.x-44,p.y-44,88,88,SWP_NOACTIVATE|SWP_SHOWWINDOW);
- animateMarker();SetTimer(bar,3,32,nullptr);
+ animateMarker();if(!reduced)SetTimer(bar,3,24,nullptr);
  SetTimer(bar,2,4500,nullptr);
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
@@ -288,7 +289,7 @@ bool launch(string name){
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.4",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.5",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -314,6 +315,21 @@ string http(bool local,string key,string body,int gen,bool speech=false){
 void halt();
 #include "dock.h"
 #include "settings.h"
+// Reveal the already-sized WebView by clipping its region. Resizing the
+// WebView on every animation frame would trigger repeated browser layouts.
+struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
+void clipBar(int w,int h,int radius){
+ HRGN region=CreateRoundRectRgn(0,0,w+1,h+1,radius,radius);
+ if(region&&!SetWindowRgn(bar,region,TRUE))DeleteObject(region);
+}
+void revealFrame(){
+ double t=min(1.,(GetTickCount64()-reveal.start)/165.);
+ double remaining=(1-t)*(1-t)*(1-t);
+ int h=reveal.height-int((reveal.height-reveal.from)*remaining);
+ clipBar(reveal.width,h,reveal.radius);
+ if(t>=1){KillTimer(bar,6);reveal.start=0;}
+}
+bool opening=false;
 void resizeBar(int height){
  if(compactNative)height=66;
  RECT r{},desk;GetWindowRect(bar,&r);
@@ -323,9 +339,15 @@ void resizeBar(int height){
  int x=height==0?(desk.left+desk.right-w)/2:r.left,y=height==0?desk.top+12:r.top;
  if(!height)h=int(352*k+0.9);
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
- SetWindowPos(bar,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  int radius=compactNative?h:int(38*k);
- SetWindowRgn(bar,CreateRoundRectRgn(0,0,w+1,h+1,radius,radius),TRUE);
+ bool expand=opening&&!compactNative&&height>66;
+ if(!opening&&!compactNative&&height&&w==r.right-r.left&&h==r.bottom-r.top&&x==r.left&&y==r.top)return;
+ KillTimer(bar,6);reveal.start=0;
+ SetWindowPos(bar,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+ if(expand&&!reduced&&SetTimer(bar,6,16,nullptr)){
+   reveal={w,h,radius,min(h,int(66*k)),GetTickCount64()};revealFrame();
+ }else clipBar(w,h,radius);
+ if(expand||compactNative)opening=false;
  if(dock)placeDock();
 }
 void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
@@ -342,15 +364,15 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
- dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";reduced=a[6]=="1";if(reduced)dockLevel=0;
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
- compactNative=next;
+ compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
  }
- if(next)InvalidateRect(dock,nullptr,FALSE);
+ if(next){startMeter();InvalidateRect(dock,nullptr,FALSE);}
  done("true");return;
  }
- if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();done("true");return;}
+ if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();startMeter();done("true");return;}
  if(op=="voice"){
  thread([seq=string(id),key=resolveKey(a[2]),body=a[3],gen=int(epoch)](){
  string wave=http(false,key,body,gen,true);
@@ -464,11 +486,12 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
+ if(msg==WM_TIMER&&w==6){if(reveal.start)revealFrame();return 0;}
  if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
  if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
- if(compactNative&&!reduced&&(dockBusy||GetTickCount()-lastLevel<400))InvalidateRect(dock,nullptr,FALSE);
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;

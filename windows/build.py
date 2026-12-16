@@ -24,6 +24,6 @@ subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsy
 (out/'panel.html').unlink()
 (out/'host.lib').unlink(missing_ok=True)
 (out/'GlideCue.exe').unlink(missing_ok=True)
-for name in ['README.md','LICENSE','NOTICE.txt']:
+for name in ['README.md','PRIVACY.md','LICENSE','NOTICE.txt']:
     if (root/name).exists(): shutil.copy(root/name,out)
-shutil.make_archive('dist/GlideCue-Windows-x64','zip',root/'dist','Windows')
+shutil.make_archive('dist/SkyGlide-Windows-x64','zip',root/'dist','Windows')

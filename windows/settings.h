@@ -45,7 +45,7 @@ bool writeConfig(Prefs p){
 string probe(Prefs p){
  if(p.provider=="basic")return "Offline controls are available. No service is required.";
  bool local=p.provider=="local";
- Handle s{WinHttpOpen(L"SkyGlide/0.4",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle s{WinHttpOpen(L"SkyGlide/0.5",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!s.h)return "Network unavailable.";
  WinHttpSetTimeouts(s.h,3000,3000,5000,7000);
  Handle c{WinHttpConnect(s.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
