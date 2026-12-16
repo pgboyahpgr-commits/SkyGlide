@@ -4,3 +4,4 @@ windows/document.h
 *.jks
 .env
 __pycache__/
+windows/settings_page.h

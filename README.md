@@ -2,23 +2,38 @@
 
 **Control Windows by voice.** Say “Open Pictures, then snap left.” Ask GlideCue to point at a control, check the blue ring, and say “Click that.”
 
-[Download Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.2.0-alpha.1/GlideCue-0.2-Windows-x64.zip) · [Watch the 50-second demo](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.2.0-alpha.1/GlideCue-Desktop.mp4) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
+[Download Windows x64](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Windows-x64.zip) · [Watch the 0.3 demo](https://github.com/sivasaiboggu/GlideCue/releases/download/v0.3.0-alpha.1/GlideCue-0.3-Demo.mp4) · [Android preview](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.1.0-alpha.1)
 
 [![GlideCue arranging Explorer and Chrome, pointing at a photo, and opening it with approval](desktop.gif)](https://github.com/sivasaiboggu/GlideCue/releases/tag/v0.2.0-alpha.1)
 
-The clip is an accelerated excerpt from a [Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49647917314). File Explorer, Chrome, the numbered overlay and the click are real. The test injects scripted speech events. The full video adds synthetic audio and captions.
+The earlier 0.2 clip is an accelerated excerpt from a [Windows test session](https://github.com/sivasaiboggu/GlideCue/actions/runs/49647917314). File Explorer, Chrome, the numbered overlay and the click are real. The test injects scripted speech events. The full video adds synthetic audio and captions.
 
 GlideCue is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). It has no affiliation with those projects.
+
+## What's new in 0.3
+
+GlideCue starts as an always-on-top Win32 bar above your real Windows apps. The compact microphone, live meter, action count and stop button are drawn with GDI+. The expanded composer uses an embedded WebView2 window. The only browser page is for settings. Close it whenever you like.
+
+- Click the microphone on the compact bar to enter Hands-free. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
+- Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move GlideCue to another display, right-click its tray icon on that display and select **Move to this monitor**.
+- Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama** or **OpenAI**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
+- Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
+
+### Privacy and storage
+
+The local settings service starts on demand at a random port on 127.0.0.1. Each private link expires after 15 minutes or when you request another. Keep this link private. The page has no desktop control or capture endpoint. The app checks the local host, origin and a session token on settings requests. Close the settings page before using vision. Avoid entering API keys on a shared machine.
+
+Settings persist in the current Windows account under `HKCU\Software\GlideCue`. Saving the OpenAI key is optional. The app uses Windows DPAPI for saved preferences. With **Remember key** off the key stays in memory until exit and Windows controls are selected on the next launch. Use **Disconnect OpenAI** to switch back to Windows controls and remove the stored key. The settings page can replace a key but never reads it back. A program already running as you may access your data.
 
 ## Start on Windows
 
 1. Extract the entire Windows ZIP to a writable folder. Keep webview.dll beside GlideCue.exe. Run GlideCue.exe as a standard user. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Start Chrome or another app. Select **Hands-free** once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
+2. Start Chrome or another app. Click the compact microphone once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
 3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
 4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. In Assist, **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
 5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or compact text to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
 
-For hands-free mode, allow desktop microphone access and install the English speech recognition pack. If the microphone is unavailable, type a single request in the panel. A tap on the ordinary microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
+For hands-free mode, allow desktop microphone access and install the English speech recognition pack. If the microphone is unavailable, type a single request in the panel. A tap on the expanded panel microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
 
 ### What can run by voice?
 
@@ -45,7 +60,7 @@ Hotkeys can conflict with other software. The stop button cancels the task and k
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | GlideCue 0.2 | Current boundary |
+| Interaction | GlideCue 0.3 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Live transcription in a draggable bar, plus a text composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
@@ -55,7 +70,7 @@ This project implements behavior described in [OpenAI’s public walkthrough](ht
 
 ## Choose how it sees
 
-Use the sliders icon for Preferences. Changes and credentials last for the current process only.
+Use the sliders icon for settings. Only enable a vision provider if you are comfortable with the data it receives.
 
 | Mode | What you can try | Data sent |
 | --- | --- | --- |
@@ -84,6 +99,7 @@ python -m pip install ziglang==0.13.0 playwright
 node --test tests/engine.test.js
 python -m playwright install chromium
 python tests/panel.py
+python tests/studio.py
 python windows/build.py
 python android/build.py
 ```
