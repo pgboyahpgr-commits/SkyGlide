@@ -81,20 +81,25 @@ function observation(data){
  submit('Explain the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,speechInput='windows',language='auto',piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
-    typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
+    !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,speechInput,language,piper}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
  wakePhrase=saved.wake;mask=saved.mask;speed=saved.speed
  $('shell').classList.toggle('light',saved.theme==='light');draw()
 }
+function chooseAvatar(id){
+ for(const b of $('faces').children)b.setAttribute('aria-pressed',String(b.value===id))
+}
+for(const b of $('faces').children)b.onclick=()=>chooseAvatar(b.value)
 function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
+ chooseAvatar(saved.avatar||'plane')
  $('companion').checked=saved.companion!==false
  $('speechInput').value=saved.speechInput||'windows';$('language').value=saved.language||'auto';$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
@@ -181,7 +186,7 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -261,7 +266,7 @@ function draw(){
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
- const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'',saved.companion===false?'off':'on']
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'',saved.companion===false?'off':'on',saved.avatar||'plane']
  const key=JSON.stringify(payload)
  if(key!==lastDock){lastDock=key;call('dock',...payload)}
  }

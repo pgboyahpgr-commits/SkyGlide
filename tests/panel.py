@@ -198,9 +198,13 @@ with sync_playwright() as pw:
  p.select_option('#speed','100');p.select_option('#mask','left')
  p.select_option('#theme','light')
  assert p.is_checked('#companion')
+ p.click('#faces button[value=fox]')
+ assert p.get_attribute('#faces button[value=fox]','aria-pressed')=='true'
+ snap('companions')
  p.uncheck('#companion')
  p.click('#savePersonal')
  assert count('savePersonal')==1
+ assert p.evaluate("JSON.parse(calls.find(x=>x[0]==='savePersonal')[1]).avatar")=='fox'
  assert p.evaluate("JSON.parse(calls.find(x=>x[0]==='savePersonal')[1]).companion") is False
  assert 'private' not in p.evaluate("calls.find(x=>x[0]==='savePersonal')[1]")
  p.select_option('#routineList','-1')

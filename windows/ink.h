@@ -79,9 +79,10 @@ void clear(){
  }
  items.clear();completed=0;
 }
-void movePlane(float x,float y,float unit){
+#include "characters.h"
+void movePlane(float x,float y,float unit,Pose pose=Draw){
  int size=int(ceil(56*unit));
- bool newImage=!plane.dc||plane.w!=size;
+ bool newImage=!plane.dc||plane.w!=size||painted!=avatar||lastPose!=pose;
  if(!plane.prepare(size,size))return;
  int left=int(round(x))-size/2,top=int(round(y))-size/2;
  if(newImage){
@@ -89,6 +90,9 @@ void movePlane(float x,float y,float unit){
    Bitmap surface(size,size,4*size,PixelFormat32bppPARGB,(BYTE*)plane.bits);
    Graphics g(&surface);g.Clear(Color(0,0,0,0));g.SetSmoothingMode(SmoothingModeAntiAlias);
    g.ScaleTransform(unit,unit);
+   painted=avatar;lastPose=pose;
+   if(avatar!="plane")character(g,pose);
+   else{
    PointF wing[]={{28,28},{56,16},{46,43},{40,33}};
    PointF fold[]={{40,33},{56,16},{46,43}};
    PointF crease[]={{39,33},{55,17},{42,35},{40,40}};
@@ -97,6 +101,7 @@ void movePlane(float x,float y,float unit){
    g.TranslateTransform(-1.f,0.f);
    g.DrawPolygon(&rim,wing,4);g.FillPolygon(&mint,wing,4);
    g.FillPolygon(&blue,fold,3);g.FillPolygon(&deep,crease,4);
+   }
   }
   plane.present(left,top);
  }
@@ -106,7 +111,7 @@ void movePlane(float x,float y,float unit){
 // timer supplies positions. Stop scheduling animation once the plane settles.
 void hover(POINT cursor,HWND current){
  if(!items.empty())return;
- if(!follow||!listening||locked||!compactNative||dockBusy||current!=target||
+ if(!follow||!listening||locked||!compactNative||current!=target||
     !valid(target)||IsWindowVisible(marker)||IsWindowVisible(grid)||
     GetAncestor(WindowFromPoint(cursor),GA_ROOT)!=target){
   plane.hide();following=false;return;
@@ -117,12 +122,16 @@ void hover(POINT cursor,HWND current){
  float dx=cursor.x-px,dy=cursor.y-py;
  if(abs(dx)+abs(dy)>.6f){
   px+=dx*(reduced?1.f:.45f);py+=dy*(reduced?1.f:.45f);motion=now;
- }else if(now-motion>1800&&IsWindowVisible(plane.hwnd))return;
+ }
+ DWORD still=now-motion;
+ Pose pose=reduced?Awake:dockBusy?Thinking:celebrate&&now-celebrate<650?Smile:
+           still>1800?Rest:still>900&&still<1020?Blink:Awake;
+ if(still>1800&&lastPose==pose&&painted==avatar&&IsWindowVisible(plane.hwnd))return;
  float lift=reduced?0.f:3.f*sin(min(1.f,(now-motion)/1800.f)*6.283185f);
  RECT box{};GetWindowRect(target,&box);
  float x=px+(px+55*unit>box.right?-60:17)*unit;
  float y=py+(py-44*unit<box.top?34:-24)*unit;
- movePlane(x,y+lift,unit);
+ movePlane(x,y+lift,unit,pose);
 }
 int overlap(const RECT& a,const RECT& b){
  RECT r{};return IntersectRect(&r,&a,&b)?(r.right-r.left)*(r.bottom-r.top):0;

@@ -473,7 +473,10 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
- dockStatus=wide(a[3]);dockMessage=wide(a[4]);Ink::follow=a[8]!="off";dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);Ink::follow=a[8]!="off";
+ if(dockBusy&&a[5]=="0")Ink::celebrate=GetTickCount();
+ Ink::avatar=a[9].empty()?"plane":a[9];
+ dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}

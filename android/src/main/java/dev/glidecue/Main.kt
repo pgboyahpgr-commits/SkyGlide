@@ -49,7 +49,9 @@ internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit
 
 internal enum class Avatar(val title: String, val drawable: Int) {
     PLANE("Plane", R.drawable.icon), FOX("Ember", R.drawable.fox),
-    SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon)
+    SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon),
+    ROBOT("Bolt", R.drawable.robot), CAT("Iris", R.drawable.cat),
+    ASTRONAUT("Astro", R.drawable.astronaut), ORB("Halo", R.drawable.orb)
 }
 
 internal fun Context.avatar(): Avatar {
@@ -60,8 +62,8 @@ internal fun Context.avatar(): Avatar {
 @Composable
 private fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
     Text("Floating companion", style = MaterialTheme.typography.titleMedium)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (item in Avatar.entries) {
+    for (row in Avatar.entries.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (item in row) {
             val active = item == selected
             Surface(
                 modifier = Modifier.weight(1f).selectable(active, role = Role.RadioButton) { choose(item) },

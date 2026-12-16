@@ -134,6 +134,11 @@ body{background:#0e1117}
 .extras summary{font-weight:600;cursor:pointer}
 .extras p{margin:9px 0 0}#session label{color:inherit}
 #timings div{font-variant-numeric:tabular-nums;padding:6px;border-bottom:1px solid #8297b333}
+#faces{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:10px}
+#faces button{flex-direction:column;gap:5px;font-size:11px;padding:10px 0 6px;border-radius:12px;border:1px solid #93b3e128;background:#87aff310}
+#faces button[aria-pressed=true]{border-color:#58c9b5;background:#68d7cd21}
+#faces svg{width:32px;height:32px;stroke:none;filter:drop-shadow(0 3px 3px #10213740)}
+@media(prefers-reduced-motion:no-preference){#faces svg{transition:transform .24s ease-out}#faces button:hover svg{transform:translateY(-3px) rotate(-6deg)}}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -179,7 +184,13 @@ body{background:#0e1117}
 </details>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
-<label><input type="checkbox" id="companion" checked> Float a plane near the pointer while listening</label>
+<label><input type="checkbox" id="companion" checked> Follow my pointer while listening</label>
+<div id="faces" role="group" aria-label="Companion"><button value="plane" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#94F5DA" d="M3 24L50 5L34 49L24 32Z"/><path fill="#418AFA" d="M24 32L50 5L34 49Z"/><path fill="#1A3E71" d="M24 32L46 10L28 36L22 43Z"/></svg>Plane</button>
+<button value="robot" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#7AF9DB" d="M25 6H29V17H25Z M23 3H31V10H23Z"/><path fill="#5896FF" d="M4 22H50V36H4Z"/><path fill="#E7F5FF" d="M11 13H43Q46 13 46 17V39Q46 43 42 43H12Q8 43 8 39V17Q8 13 11 13Z"/><path fill="#132139" d="M21 20H33A9 9 0 0 1 33 38H21A9 9 0 0 1 21 20Z"/><path fill="#8EFFE7" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Robot</button>
+<button value="fox" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#FF994E" d="M6 6L18 13H36L48 6V32L27 49L6 32Z"/><path fill="#FFF4E3" d="M6 32L27 37L48 32L27 49Z"/><path fill="#18233A" d="M23 36H31L27 41Z"/><path fill="#132139" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Fox</button>
+<button value="cat" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#BDACFF" d="M6 5L19 13H35L48 5V31Q48 47 27 47Q6 47 6 31Z"/><path fill="#F9EEFF" d="M17 37Q17 30 27 33Q37 30 37 37Q37 44 27 42Q17 44 17 37"/><path fill="#18233A" d="M23 34H31L27 39Z M1 34L13 32V35Z M53 34L41 32V35Z"/><path fill="#132139" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Cat</button>
+<button value="astronaut" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#EAF7FF" d="M27 3A22 24 0 1 1 26.9 3Z"/><path fill="#568BFF" d="M2 23H9V37H2Z M45 23H52V37H45Z M20 42H34V46H20Z"/><path fill="#16203C" d="M27 12A18 14 0 1 1 26.9 12Z"/><path fill="#8EFFE7" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Astro</button>
+<button value="orb" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#32BACF" d="M27 3A24 24 0 1 1 26.9 3Z"/><path fill="#152643" d="M27 9A18 18 0 1 1 26.9 9Z"/><path fill="#A4FFF3" d="M9 17Q14 5 29 6L29 8Q16 8 11 18Z"/><path fill="#8EFFE7" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Orb</button></div>
 <label>VS Code project folder<input class="field" id="project" maxlength="240" placeholder="C:\Users\me\work\project" autocomplete="off"></label>
 <h3>My routines</h3>
 <p class="small">Save up to eight shortcuts. Say “Start” and a name. Review each step as it runs.</p>
