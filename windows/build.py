@@ -24,9 +24,9 @@ subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsy
 (out/'panel.html').unlink()
 (out/'host.lib').unlink(missing_ok=True)
 (out/'GlideCue.exe').unlink(missing_ok=True)
-for name in ['README.md','PRIVACY.md','LICENSE','NOTICE.txt']:
+for name in ['README.md','PRIVACY.md','ROADMAP.md','LICENSE','NOTICE.txt']:
     if (root/name).exists(): shutil.copy(root/name,out)
 # Never package a previous recording, a local key or any unrelated build output.
 with zipfile.ZipFile(root/'dist'/'SkyGlide-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as archive:
-    for name in ['SkyGlide.exe','webview.dll','WebviewPy-License.txt','README.md','PRIVACY.md','LICENSE','NOTICE.txt']:
+    for name in ['SkyGlide.exe','webview.dll','WebviewPy-License.txt','README.md','PRIVACY.md','ROADMAP.md','LICENSE','NOTICE.txt']:
         if (out/name).exists(): archive.write(out/name,'Windows/'+name)

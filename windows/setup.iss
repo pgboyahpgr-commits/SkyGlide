@@ -27,6 +27,7 @@ Source: "..\dist\Windows\LICENSE"; DestDir: "{app}"
 Source: "..\dist\Windows\NOTICE.txt"; DestDir: "{app}"
 Source: "..\dist\Windows\README.md"; DestDir: "{app}"
 Source: "..\dist\Windows\PRIVACY.md"; DestDir: "{app}"
+Source: "..\dist\Windows\ROADMAP.md"; DestDir: "{app}"
 
 [Icons]
 Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"
