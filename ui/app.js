@@ -57,7 +57,7 @@ async function beginWatch(guide){
  $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes']:[]))
+ await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes',mask]:[]))
  if(version!==watchVersion)return
  if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
  view('main')
@@ -78,7 +78,7 @@ function observation(data){
  // The accessibility event supplies a bitset only. Never interpolate screen text.
  autoLeft--;nextScan=performance.now()+15000
  $('changes').textContent='Live · '+providerName()+' · '+(autoLeft?'Auto '+autoLeft:'Ask only')
- submit('Explain the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
+ submit('Summarize the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
  const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',offlineNav=false,piper=false}=v
@@ -1041,6 +1041,7 @@ window.signal=(name,data)=>{
  return signal('uncertain',text.trim())
  }
  case 'uncertain':{
+ cancelPreview()
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)
  if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}

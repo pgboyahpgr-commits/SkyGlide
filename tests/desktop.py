@@ -45,6 +45,18 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   SetCursorPos(box.left+(box.right-box.left)*(arg=="left"?1:3)/4,box.top+(box.bottom-box.top)/2);
   done("true");return;
  }
+ if(op=="visualProof"){
+  Speech::VoiceGate gate;
+  for(int i=0;i<100;i++)if(gate.start(32)){bad("Silence triggered speech");return;}
+  if(!gate.start(200)||!gate.voiced(110)||gate.voiced(28)){bad("Quiet speech gate");return;}
+  int levels[108]{};VisualSample scene;
+  bool ok=scene.update(levels)==0;
+  for(int j=24;j<36;j++)levels[j]=10;
+  ok=ok&&scene.update(levels)==0&&scene.update(levels)==4&&scene.update(levels)==0;
+  ok=ok&&interruption("Wait, snap right")&&interruption("ఆగు")&&
+     interruption("रुको")&&!interruption("type stop")&&!interruption("stopwatch");
+  done(ok?"true":"false");return;
+ }
  if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
@@ -111,6 +123,17 @@ async function walkthrough(){
  try{await call('look','live','','local')}catch{denied=true}
  if(!denied)throw Error('Window grant survived revocation')
  await call('trace','Window grant revoked')
+ if(!await call('visualProof'))throw Error('Local change and interruption checks failed')
+ await call('watch','live',selected.title,selected.id,'local','changes','top')
+ let mismatched=false
+ try{await call('look','changes','left','local')}catch{mismatched=true}
+ if(!mismatched)throw Error('Auto mask mismatch accepted')
+ await call('look','changes','top','local')
+ let cooldown=false
+ try{await call('look','changes','top','local')}catch{cooldown=true}
+ if(!cooldown)throw Error('Automatic image cooldown missing')
+ await call('watch','off')
+ await call('trace','VISUAL GUARDS VERIFIED')
  stream={g:gen,started:performance.now(),read:Engine.replyStream(true)}
  const wire=await call('chat','local','',JSON.stringify({stream:true}),String(gen))
  if(stream.started||Engine.replyStream(true)(wire,true)!=='Hello తెలుగు world')throw Error('Incomplete WinHTTP stream')

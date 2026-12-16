@@ -1,5 +1,27 @@
 // Watch permissions apply to exactly one foreground window for a bounded session.
 // No bitmap or UIA text is retained in the observation history.
+// Transient 48 x 36 samples. Compare 12 coarse light levels per region.
+// Only the quantized levels live as long as the grant. Two consecutive
+// changes in a region are required to suppress carets and cursor flicker.
+struct VisualSample {
+ int levels[108]{};
+ int pending=0;
+ bool initialized=false;
+ int update(const int* current){
+  int changed=0;
+  for(int cell=0;cell<9;cell++){
+   int difference=0;
+   for(int j=cell*12;j<cell*12+12;j++)difference+=abs(current[j]-levels[j]);
+   if(difference>=18)changed|=1<<cell;
+  }
+  int ready=initialized?(changed&pending):0;
+  for(int j=0;j<108;j++)if(!initialized||(ready&(1<<(j/12))))levels[j]=current[j];
+  pending=initialized?changed&~ready:0;
+  initialized=true;
+  return ready;
+ }
+};
+bool masksFor(HWND,RECT,vector<RECT>&);
 struct Observation {
  HWND hwnd=nullptr;
  DWORD pid=0;
@@ -10,6 +32,8 @@ struct Observation {
  string pinnedTitle;
  int remaining=0;
  ULONGLONG nextScan=0;
+ string strip;
+ VisualSample visual;
 };
 Observation watch;
 bool reading=false;
@@ -23,6 +47,50 @@ bool approved(const Observation& w){
  return !locked&&w.hwnd&&valid(w.hwnd)&&target==w.hwnd&&
    (active==bar||active==w.hwnd)&&GetTickCount64()<w.expires&&
    (w.pinnedTitle.empty()||title(w.hwnd)==w.pinnedTitle)&&processId(w.hwnd)==w.pid&&executable(w.hwnd)==w.path;
+}
+int visualChanges(RECT box){
+ if(!watch.remaining||watch.pinnedTitle.empty()||watch.provider.empty()||
+    GetForegroundWindow()!=watch.hwnd||listening||Ink::active()||
+    IsWindowVisible(grid)||IsWindowVisible(marker)||GetTickCount64()<watch.nextScan)return 0;
+ vector<RECT> masks;
+ RECT frame{};
+ if(!approved(watch)||protectedFocus()||!masksFor(watch.hwnd,box,masks)||!masks.empty()||
+    !region(watch.hwnd,frame)||!EqualRect(&box,&frame)||GetForegroundWindow()!=watch.hwnd)return 0;
+ // Exclude the user-selected strip from the source rectangle itself.
+ if(watch.strip=="top")frame.top+=(frame.bottom-frame.top)/4;
+ if(watch.strip=="left")frame.left+=(frame.right-frame.left)/3;
+ if(watch.strip=="right")frame.right-=(frame.right-frame.left)/3;
+ if(frame.right-frame.left<48||frame.bottom-frame.top<36)return 0;
+ HDC screen=GetDC(nullptr);
+ if(!screen)return 0;
+ HDC mem=CreateCompatibleDC(screen);
+ BITMAPINFO info{};info.bmiHeader={sizeof(BITMAPINFOHEADER),48,-36,1,32,BI_RGB};
+ void* data=nullptr;
+ HBITMAP bmp=mem?CreateDIBSection(mem,&info,DIB_RGB_COLORS,&data,nullptr,0):nullptr;
+ int levels[108]{};bool ok=false;
+ if(bmp){
+  auto old=SelectObject(mem,bmp);
+  if(old&&SetStretchBltMode(mem,COLORONCOLOR)&&
+     StretchBlt(mem,0,0,48,36,screen,frame.left,frame.top,frame.right-frame.left,frame.bottom-frame.top,SRCCOPY)){
+   GdiFlush();
+   auto bytes=static_cast<BYTE*>(data);
+   for(int y=0;y<36;y++)for(int x=0;x<48;x++){
+    int cell=3*(y/12)+x/16;
+    int index=cell*12+4*((y%12)/4)+(x%16)/4;
+    auto pixel=bytes+4*(y*48+x);
+    levels[index]+=pixel[0]+2*pixel[1]+pixel[2];
+   }
+   for(auto& value:levels)value/=1024;
+   ok=true;
+  }
+  SecureZeroMemory(data,48*36*4);
+  if(old)SelectObject(mem,old);
+  DeleteObject(bmp);
+ }
+ if(mem)DeleteDC(mem);
+ ReleaseDC(nullptr,screen);
+ if(!ok||!approved(watch)||GetForegroundWindow()!=watch.hwnd||protectedFocus())return 0;
+ return watch.visual.update(levels);
 }
 // Bound cross-process work to one in-flight query. Only the UI thread can
 // publish results, after confirming the grant still applies.
@@ -91,7 +159,7 @@ void observe(){
    if(result->version!=watch.version)return;
    if(!result->ok||!approved(watch)){endWatch();event("watchEnd");return;}
    static Summary previous{};
-   int changed=0;
+   int changed=visualChanges(result->area);
    for(int i=0;i<9;i++)if(result->cells[i]!=previous.cells[i])changed|=1<<i;
    bool first=previous.version!=result->version;
    if(first||changed||result->error!=previous.error){

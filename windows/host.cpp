@@ -93,10 +93,26 @@ vector<string> unpack(string req){
 void event(string name,string payload=""){
  string s="window.signal?.("+quote(name)+","+quote(payload)+")";eval(web,s.c_str());
 }
+void halt();
+bool interruption(const string& transcript){
+ // Match only an initial stop phrase. Dictation such as "type wait" is literal.
+ wstring words=wide(transcript);
+ if(words.empty()||words.size()>800)return false;
+ CharLowerBuffW(words.data(),DWORD(words.size()));
+ for(wstring prefix:{L"stop",L"wait",L"cancel",L"hold on",L"pause now",L"ruko",L"aagu",L"रुको",L"ఆగు",L"ఆపు"}){
+  if(words.compare(0,prefix.size(),prefix)==0&&
+     (words.size()==prefix.size()||wcschr(L" ,.!?।",words[prefix.size()])))return true;
+ }
+ return false;
+}
 void post(string name,string payload,int id){
  struct Msg{string a,b;int generation;};
  dispatch(web,[](View,void* x){
-  unique_ptr<Msg> m((Msg*)x);if(m->generation==micEpoch)event(m->a,m->b);
+  unique_ptr<Msg> m((Msg*)x);
+  if(m->generation!=micEpoch||locked)return;
+  // Purge native audio and revoke any armed input before the WebView round trip.
+  if((m->a=="partial"||m->a=="heard"||m->a=="uncertain")&&interruption(m->b))halt();
+  event(m->a,m->b);
  },new Msg{name,payload,id});
 }
 // Keep free dictation active for open questions. A separate grammar gives
@@ -105,7 +121,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  SPSTATEHANDLE root{};
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
- for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
+ for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
      L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
@@ -553,7 +569,8 @@ void bridge(const char* id,const char* raw,void*){
  }
  watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
  if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
-  watch.pinnedTitle=a[3];watch.remaining=3;
+  if(!a[7].empty()&&a[7]!="left"&&a[7]!="right"&&a[7]!="top"){endWatch();bad("Invalid privacy mask.");return;}
+  watch.pinnedTitle=a[3];watch.remaining=3;watch.strip=a[7];
  }
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
  done("true");observe();return;
@@ -613,7 +630,7 @@ void bridge(const char* id,const char* raw,void*){
  unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
-   if(!watch.remaining||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
+   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
     bad("Automatic explanation paused.");return;
    }
    watch.remaining--;watch.nextScan=GetTickCount64()+15000;
