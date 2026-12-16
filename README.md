@@ -2,19 +2,19 @@
 
 **Your voice. Your desktop. Your control.**
 
-SkyGlide is an open-source Windows assistant. Use the floating bar to arrange apps, find a control, highlight part of the screen or ask a question. Built-in commands work without an API key. The microphone starts muted.
+SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted.
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.6.1 preview
+## Download the 0.6.2 preview
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.1-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.6.2-preview/SHA256SUMS.txt)
 
-Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access. The clip below shows the older 0.5 interface.
+Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
-[![SkyGlide arranging windows, highlighting a photograph and opening it after approval](desktop.gif)](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.5.0-alpha.1)
+[![SkyGlide's paper plane follows the pointer, labels two photos and draws an underline in the gallery](desktop-ink.gif)](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626)
 
-This accelerated clip uses [a real Windows test session](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49764324892) with scripted transcripts. The social edit adds synthetic voice clips, captions, music and zooms. The Windows download uses the microphone through Windows speech recognition.
+This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626) shows the native overlay on a test gallery. The walkthrough supplies a scripted command and moves the pointer to test hovering. The plane draws without moving the mouse. [Try it on your PC](#draw-over-a-window) or [watch the earlier window-management demo](desktop.gif).
 
 ## Try it
 
@@ -28,13 +28,23 @@ This accelerated clip uses [a real Windows test session](https://github.com/siva
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
 | “Organize my downloads” | Preview suggested folders for up to 100 visible files. No files are moved. |
 | “Ask how TCP works” then “Follow up with an example” | Review a text-only request to your model. See the reply as it arrives. Only an explicit follow-up includes up to three completed exchanges from the last five minutes. Start fresh with “Ask”. |
-| “Explain this error” | Use Live Guide or review a masked snapshot. Explanation requests are limited to answers and pointers. |
+| “Explain this error” | Use Live Guide or review a masked snapshot. Explanation requests can return answers, pointers and annotations. |
+
+### Draw over a window
+
+With the compact mic listening, move the mouse over the active window. A small paper plane floats beside the pointer. You can switch it off in **Tools** or enable reduced motion in settings.
+
+1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. The plane traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
+2. Say **“Show grid”** to see the 60 numbered cells. Try **“Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45”**. Named controls also work when Windows reports a unique label, for example **“Underline Save”**.
+3. Say **“Clear annotations”** to erase the marks. A new command replaces the drawing. It also disappears after 20 seconds, on Escape twice or when the target loses focus, changes title or moves.
+
+Built-in drawing works locally without an image or key. To ask a vision model to choose the targets, try **“Annotate this chart”** with Live Guide. A model can suggest up to five marks with short labels. Verify the result visually. The marks refer to one view and may be outdated after scrolling or editing.
 
 ### Tools
 
 Expand the bar and choose **Tools**. Select **Watch window** to check one window’s accessible controls once a second for up to five minutes. The indicator reports changed areas and possible error labels. Switching apps, a protected field detected during a scan, locking, stopping or expiry ends observation. There is no background video upload. One-off image requests are separate.
 
-**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Allow Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
+**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Start Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
 
 Choose a light or dark panel, cursor speed, a mask, a VS Code project directory or a custom wake phrase. Enable wake mode in **Voice & control**. With no override, “Hey Glide” and “Hey SkyGlide” both work. Hindi and Telugu navigation aliases include “नीचे स्क्रॉल करो”, “గ్రిడ్ చూపించు” and “Chrome kholo”. Actual transcription depends on the installed speech engine and language.
 
@@ -124,11 +134,11 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.6.1 preview | Current boundary |
+| Interaction | SkyGlide 0.6.2 preview | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Waits for a final transcript before starting a command |
 | Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
-| Show where to click | Named controls, a grid, a plane, arrows, circles and boxes | No freehand drawing or arbitrary overlay graphics |
+| Show where to click | Named controls, a grid, a hovering plane, arrows, circles, highlights, underlines and numbered notes | Up to five marks with 48 UTF-16 units per label. No freehand pen input |
 | Respond to screen changes | Local control changes, Live Guide and one-time image review | Active window snapshots, up to six steps, no continuous video feed |
 | Interrupt or redirect | Say Cancel to interrupt a sequence. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
 
@@ -183,4 +193,4 @@ gradle -p android lintDebug
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/build/outputs/apk/debug/SkyGlide-debug.apk
 ```
 
-The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.
+The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. It checks that the plane follows the pointer, a three-mark scene appears in stages, the pointer stays still during the drawing and the marks disappear on request. The runner also checks immediate drawing with reduced motion. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.

@@ -106,6 +106,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
+     L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -257,6 +258,7 @@ POINT xy(int x,int y){
 bool reduced=false;
 #include "desktop.h"
 void mark(POINT,string,string,int,bool);
+namespace Ink {void clear();bool active();}
 #include "observation.h"
 void mark(POINT p,string style,string label,int duration,bool click=false){
  ping=GetTickCount();markPoint=p;ripple=click;
@@ -268,7 +270,7 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  if(!reduced)SetTimer(bar,3,16,nullptr);
  SetTimer(bar,2,click?330:4500,nullptr);
 }
-void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
+void unmark(){Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 DWORD boundPid=0;
 vector<COLORREF> pixels;
@@ -380,6 +382,7 @@ void halt();
 #include "dock.h"
 #include "settings.h"
 #include "phone.h"
+#include "ink.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
 // WebView on every animation frame would trigger repeated browser layouts.
 struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
@@ -467,7 +470,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
- dockStatus=wide(a[3]);dockMessage=wide(a[4]);dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockStatus=wide(a[3]);dockMessage=wide(a[4]);Ink::follow=a[8]!="off";dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
@@ -587,7 +590,21 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(!same()||GetForegroundWindow()!=bound||locked){bad("Window changed. Try again.");return;}
  if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
- done("{\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
+ POINT cursor{};
+ string pointer="null";
+ if((arg=="basic"||arg=="labels")&&GetCursorPos(&cursor)&&PtInRect(&area,cursor)&&hit(cursor))
+  pointer="{\"x\":"+to_string((cursor.x-area.left)*1000/(area.right-area.left))+
+          ",\"y\":"+to_string((cursor.y-area.top)*1000/(area.bottom-area.top))+"}";
+ done("{\"pointer\":"+pointer+",\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
+ }
+ if(op=="ink"){
+ // Consume this view. A drawing can never leave an actionable input ticket.
+ if(arg!=to_string(ticket)||!focus()||!Ink::stillValid()||protectedFocus()){
+  bad("Choose an unlocked, visible window for drawing.");return;
+ }
+ armed=false;visionTicket=-1;releaseField();pixels.clear();ticket++;
+ if(!Ink::start(a)){bad("Move the panel away or choose a visible spot in a larger window.");return;}
+ done("true");return;
  }
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
@@ -692,6 +709,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==8){Ink::tick();return 0;}
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
  if(msg==WM_TIMER&&w==6){if(reveal.start)revealFrame();return 0;}
@@ -705,7 +723,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  HWND current=GetForegroundWindow();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",title(target));}
- POINT p;GetCursorPos(&p);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
+ POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}
  return 0;}
@@ -748,7 +766,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&ua);
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  readConfig();
- createDock(inst);
+ Ink::init(inst);createDock(inst);
  WTSRegisterSessionNotification(bar,NOTIFY_FOR_THIS_SESSION);
  hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
  GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,30,nullptr);

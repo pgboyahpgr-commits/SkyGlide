@@ -70,19 +70,20 @@ function observation(data){
  draw()
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
-    typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
+    typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
  wakePhrase=saved.wake;mask=saved.mask;speed=saved.speed
- $('shell').classList.toggle('light',saved.theme==='light')
+ $('shell').classList.toggle('light',saved.theme==='light');draw()
 }
 function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
+ $('companion').checked=saved.companion!==false
  $('speed').value=String(speed)
  const list=$('routineList')
  list.replaceChildren(new Option('New routine','-1'))
@@ -167,7 +168,7 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -247,7 +248,7 @@ function draw(){
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent=(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
- const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'']
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'',saved.companion===false?'off':'on']
  const key=JSON.stringify(payload)
  if(key!==lastDock){lastDock=key;call('dock',...payload)}
  }
@@ -463,7 +464,7 @@ function stop(silent=false){
 }
 function finish(state,note,hint=''){
  clearTimeout(timer);pending=null;busy=false;drive=false
- if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
+ if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='On screen'&&note.length>28&&!config.speak)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
  show(state,note,hint);say(note)
 }
@@ -476,12 +477,30 @@ function setMic(on){
  draw()
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function drawInk(marks,frame,g,note=''){
+ if(g!==gen)return
+ if(typeof note!=='string'||note.length>1400)throw Error('Invalid drawing explanation.')
+ const items=Engine.checkInk(marks)
+ buttonMap=lastPoint=null
+ await call('ink',frame.id,speed,...items.map(m=>[m.x,m.y,m.shape,m.text].join(',')))
+ if(g!==gen)return
+ const summary=items.length===1?'One annotation':items.length+' annotations'
+ finish('On screen',note||summary,'Say “Clear annotations” to erase. Nothing was typed.')
+}
 async function next(task,steps,g){
  if(gen!==g)return
  if(steps.length>=6)return finish('Paused','Six steps reached.','Check the result before continuing.')
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
  if(!steps.length&&/^(help|show commands|what can i say|voice commands)$/.test(Engine.norm(task))){
  finish('Commands','Choose a command to try.');openCommands();return
+ }
+ const ink=steps.length?null:Engine.inkRequest(task)
+ if(ink){
+ buttonMap=lastPoint=null
+ if(!ink.length)return finish('Cleared','Annotations removed.')
+ const frame=await call('look',ink.some(i=>i.label)?'labels':'basic')
+ if(g!==gen)return
+ return drawInk(Engine.placeInk(ink,frame),frame,g)
  }
  let d=steps.length?null:Engine.direct(task)
  const messages=steps.length?null:Engine.conversation(task,lastChat,Date.now())
@@ -567,8 +586,14 @@ async function next(task,steps,g){
  if(typeof raw==='string')raw=JSON.parse(raw)
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
- a=Engine.check(JSON.parse(msg))
- if((frame.redacted||d?.kind==='point'||/^(explain|compare|summarize|draft|why|how|what|teach|describe|show me)\b/i.test(task))&&!['point','answer'].includes(a.kind))a=Engine.review(a,'guide')
+ const proposal=JSON.parse(msg)
+ const teaching=frame.redacted||d?.kind==='point'||mode==='guide'||Engine.teaching(task)
+ if(teaching&&proposal?.kind==='annotate'){
+ if(Object.keys(proposal).some(k=>!['kind','marks','note'].includes(k)))throw Error('Unexpected fields in drawing.')
+ return drawInk(proposal.marks,frame,g,proposal.note)
+ }
+ a=Engine.check(proposal)
+ if(teaching)a=Engine.review(a,'guide')
  }else if(!a)a=Engine.check(d)
  }
  if(a.kind==='grid'&&d?.kind==='grid'){
@@ -706,7 +731,7 @@ async function submit(text,spoken=false){
  else if(!/^((open chrome and )?search|google) /i.test(text))searchContext=null
  stop(true);voiceRequest=spoken;const g=gen;busy=true
  $('examples').hidden=true;$('heard').textContent=text;$('text').value=''
- history.push({request:/^type /i.test(text)?'Dictation · text hidden':text});history=history.slice(-24);view('main')
+ history.push({request:/^type /i.test(text)?'Dictation · text hidden':/\bwrite /i.test(text)?'Screen note · text hidden':text});history=history.slice(-24);view('main')
  commandStart=performance.now()
  const shortcut=Engine.norm(text).normalize().replace(/ +/g,' ')
  let recipe=saved.routines?.find(r=>'start '+r.name===shortcut)?.steps
@@ -819,6 +844,7 @@ function renderCommands(){
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
+ 'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
  'My routines':(saved.routines||[]).map(r=>'Start '+r.name),

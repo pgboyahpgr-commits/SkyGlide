@@ -39,6 +39,20 @@ class Reply(BaseHTTPRequestHandler):
 fixture=HTTPServer(('127.0.0.1',0),Reply)
 source=native.read_text(encoding='utf-8').replace('local?11434:443',f'local?{fixture.server_port}:443')
 native.write_text(source.replace('if(locked&&op!="stop"',r'''
+ if(op=="hoverFixture"){
+  RECT box{};
+  if(!region(target,box)){bad("No fixture window");return;}
+  SetCursorPos(box.left+(box.right-box.left)*(arg=="left"?1:3)/4,box.top+(box.bottom-box.top)/2);
+  done("true");return;
+ }
+ if(op=="inkProof"){
+  POINT p{};GetCursorPos(&p);
+  RECT pos{};GetWindowRect(Ink::plane.hwnd,&pos);
+  int visible=0;
+  for(auto& layer:Ink::layers)if(IsWindowVisible(layer.hwnd))visible++;
+  done("["+to_string(p.x)+","+to_string(p.y)+","+to_string(visible)+","+
+       to_string(Ink::completed)+","+to_string(IsWindowVisible(Ink::plane.hwnd)?1:0)+","+to_string(pos.left)+"]");return;
+ }
  if(op=="fixture"){
    lock_guard<mutex> lock(prefsMutex);prefs=Prefs{};
    if(arg=="on")prefs.provider="local";
@@ -49,7 +63,7 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
    if(f){fprintf(f,"%llu\t%s\n",(unsigned long long)GetTickCount64(),arg.c_str());fclose(f);}
    done("true");return;
  }
- if(op=="mic"&&arg=="on"&&!locked){event("micReady");done("true");return;}
+ if(op=="mic"&&arg=="on"&&!locked){listening=true;event("micReady");done("true");return;}
  if(locked&&op!="stop"''',1),encoding='utf-8')
 # Point the browser launch at a test client. The URL stays in the
 # temporary build folder, never in the log or the uploaded evidence.
@@ -98,8 +112,43 @@ async function walkthrough(){
  await call('fixture','off')
  await call('trace','Stream verified')
  await call('stop')
+ // Hosted desktops often request reduced motion. Exercise both settings
+ // explicitly in this fixture, then restore the original preference.
+ const initialMotion=quietMotion
+ quietMotion=false
  $('hands').click()
  await wait(1250)
+ await call('hoverFixture','left')
+ await wait(650)
+ const left=await call('inkProof')
+ await call('hoverFixture','right')
+ await wait(650)
+ const before=await call('inkProof')
+ if(!left[4]||!before[4]||before[5]-left[5]<100||Math.abs(before[5]-before[0])>100)
+  throw Error('Plane did not follow the pointer '+JSON.stringify([left,before]))
+ await call('trace','HOVER VERIFIED')
+ await call('trace','INK START')
+ await submit('Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45',true)
+ await wait(1250)
+ const during=await call('inkProof')
+ if(during[2]<1||during[3]>=3)throw Error('Missing staged ink animation '+JSON.stringify(during))
+ await call('trace','INK IN PROGRESS')
+ await wait(2500)
+ const after=await call('inkProof')
+ if(before[0]!==after[0]||before[1]!==after[1]||after[2]!==3||after[3]!==3||after[4]!==1)
+  throw Error('Ink layers or pointer changed '+JSON.stringify([before,after]))
+ await call('trace','INK VISIBLE')
+ await wait(1300)
+ await submit('Clear annotations',true)
+ if((await call('inkProof'))[2]!==0)throw Error('Ink survived clear')
+ await call('trace','INK CLEAR')
+ await wait(450)
+ quietMotion=true;draw()
+ await submit('Write Check units here',true)
+ if((await call('inkProof'))[3]!==1)throw Error('Reduced motion did not paint immediately')
+ await submit('Clear annotations',true)
+ await call('trace','REDUCED MOTION VERIFIED')
+ quietMotion=initialMotion;draw()
  for(let [phrase,ms,hold] of [
  ['Snap right',1050,2000],
  ['Open Pictures, then snap left',2250,4350],
@@ -273,12 +322,25 @@ def check_companion():
     assert not post('save|basic||000000||keep')['hasKey']
     print('PASS local settings isolation, API key encryption and removal')
 frame=0
+ink_visible=False
 ring_visible=False
 native_visible=False
 snapped=False
 try:
-    while clock()-start<75000:
+    while clock()-start<85000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
+        if not ink_visible:
+            trace=timeline.read_text(encoding='utf-8')
+            if 'INK VISIBLE' in trace and 'INK CLEAR' not in trace:
+                # A real frame must contain the ink strokes in both halves.
+                # Test the blue pen and mint index dots, not only HWND state.
+                def drawn(tile):
+                    pixels=list(tile.getdata())
+                    blue=sum(1 for r,g,b in pixels if r<55 and 110<g<140 and b>243)
+                    mint=sum(1 for r,g,b in pixels if 100<r<128 and g>245 and 199<b<226)
+                    return blue>65 and mint>100
+                ink_visible=all(drawn(image.crop((x,0,x+w//2,h))) for x in (0,w//2))
+                if ink_visible:image.save(evidence/'ink.png')
         if not ring_visible and 'Guide | Point to cell 33' in timeline.read_text(encoding='utf-8'):
             x,y=w//4,int((h-48)*.583)
             ring_visible=sum(1 for r,g,b in image.crop((x-48,y-70,x+48,y+70)).getdata() if r<45 and 106<g<140 and b>240)>90
@@ -327,6 +389,7 @@ assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
+assert ink_visible and 'INK CLEAR' in log, 'Could not verify the desktop writing'
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
 assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
 assert 'Guide | Here’s Luna.' in log, 'The map did not locate the image by number'

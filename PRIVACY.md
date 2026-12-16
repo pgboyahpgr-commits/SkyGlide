@@ -1,4 +1,4 @@
-# SkyGlide 0.6.1 preview
+# SkyGlide 0.6.2 preview
 
 The app starts muted. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
@@ -13,6 +13,7 @@ The app starts muted. Use **Windows controls** for built-in navigation without a
 | Live Guide | During the grant, a screen request can send the current masked image and task to the selected provider without another image review | Opt in for one window for up to five minutes. This session is read-only. |
 | Ask and Follow up | Only the text in the review and a fixed assistant instruction go to the selected model | Each turn requires a click. Follow up can include up to three completed exchanges from the last five minutes. No screenshot or desktop action is attached. |
 | Watch window | Local UI Automation queries on one foreground window, with names and positions summarized by region | Start explicitly in Tools. Stop at any time. No periodic screenshot or model request. |
+| Screen ink | Built-in drawing reads window geometry, the pointer and any requested control labels locally. Model-generated marks use the vision flow above. | Drawings accept no clicks and send no keystrokes. The note is visible on screen and in screen recordings. Use “Clear annotations” to remove it. |
 | Downloads preview | Local filenames only | Up to 100 ordinary file names are categorized in memory. No file content is read and nothing is moved. |
 | Optional Marin speech | Spoken reply text goes to OpenAI separately | Turn off Marin in Voice & control for Windows speech output. |
 | Connection test | The configured model name and, for OpenAI or Gemini, the selected provider’s key | No image or chat prompt is needed for the model lookup. |
@@ -34,7 +35,7 @@ The Bluetooth draft feature works without enabling Accessibility. Choose an alre
 
 The local settings service uses a random loopback port, an expiring link, a session token, and host and origin checks. Keep the link private. The page has no desktop-input route. Saved preferences stay in the Windows user profile under the original GlideCue registry key. Saving an API key is optional. Windows DPAPI protects the saved data for that user. A process running as that same user may still access it.
 
-Tools stores the selected mask, wake phrase, panel appearance, project directory and reviewed routines separately under Personal using Windows DPAPI. **Forget choices** deletes those saved choices. History, timing samples, recent navigation and undo records are session data. A separate tour flag remembers dismissal. Removing the program does not remove user settings. Clear choices and disconnect before uninstalling if you want these removed.
+Tools stores the selected mask, wake phrase, pointer companion, panel appearance, project directory and reviewed routines separately under Personal using Windows DPAPI. **Forget choices** deletes those saved choices. History, timing samples, recent navigation and undo records are session data. A separate tour flag remembers dismissal. Removing the program does not remove user settings. Clear choices and disconnect before uninstalling if you want these removed.
 
 **Disconnect OpenAI** or **Disconnect Gemini** switches to Windows controls and removes the configured key. Quitting clears session-only keys. Locking clears recent commands and pauses work but does not disconnect the provider or erase a remembered key. Direct dictation is masked in session history. The active request and review can still show text.
 

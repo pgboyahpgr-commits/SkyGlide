@@ -121,7 +121,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.6.1-preview
+      TAG: v0.6.2-preview
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -149,6 +149,6 @@ jobs:
           sha256sum --check SkyGlide-debug.apk.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.6.1 preview" \
-            --notes "Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
+            --title "SkyGlide 0.6.2 preview" \
+            --notes "The Windows plane follows the pointer while listening. Try “Write Check units here” or “Circle number 22 and underline number 35”. Say “Clear annotations” to erase. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt

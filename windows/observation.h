@@ -97,7 +97,7 @@ void observe(){
     RECT current{};
     if(!watch.provider.empty()&&result->error&&(first||!previous.error)&&
        GetForegroundWindow()==watch.hwnd&&region(watch.hwnd,current)&&EqualRect(&current,&result->area)&&
-       GetAncestor(WindowFromPoint(result->hint),GA_ROOT)==watch.hwnd&&!IsWindowVisible(marker)){
+       GetAncestor(WindowFromPoint(result->hint),GA_ROOT)==watch.hwnd&&!Ink::active()&&!IsWindowVisible(marker)){
      mark(result->hint,"arrow","Possible error",220,false);
     }
     previous=*result;
