@@ -462,9 +462,18 @@ void bridge(const char* id,const char* raw,void*){
  }
  done(list+"]");return;
  }
- if(op=="receiveDraft"){
- thread([seq=string(id),address=arg,gen=int(epoch)](){
- auto draft=receiveDraft(address,gen);
+ if(op=="receiveDraft"||op=="reviewMove"){
+ string request;
+ if(op=="reviewMove"){
+  if(!armed||a[5]!=to_string(ticket)||!same()||a[3].size()!=32||
+     a[3].find_first_not_of("0123456789abcdef")!=string::npos||
+     (a[4]!="snap left"&&a[4]!="snap right"&&a[4]!="maximize"&&a[4]!="center")){
+   bad("Window review unavailable.");return;
+  }
+  request=a[3]+"|"+a[4];
+ }
+ thread([seq=string(id),address=arg,gen=int(epoch),request](){
+ auto draft=exchangePhone(address,gen,request);
  reply(web,seq.c_str(),0,quote(gen==epoch?draft:"").c_str());
  }).detach();return;
  }

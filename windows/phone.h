@@ -23,20 +23,27 @@ map<string,string> bonded(){
  close(handle);
  return devices;
 }
-string receiveDraft(string address,int generation){
+string exchangePhone(string address,int generation,const string& request){
+ bool review=!request.empty();
  static bool ready=[](){WSADATA data;return WSAStartup(MAKEWORD(2,2),&data)==0;}();
  if(!ready||!bonded().count(address)||epoch!=generation)return "";
  SOCKET s=socket(AF_BTH,SOCK_STREAM,BTHPROTO_RFCOMM);
  if(s==INVALID_SOCKET)return "";
  struct SocketGuard{SOCKET value;~SocketGuard(){closesocket(value);}} guard{s};
- ULONG yes=TRUE;DWORD timeout=4000;
+ ULONG yes=TRUE;DWORD timeout=review?24500:4000;
  if(setsockopt(s,SOL_RFCOMM,SO_BTH_AUTHENTICATE,(char*)&yes,sizeof yes)||
     setsockopt(s,SOL_RFCOMM,SO_BTH_ENCRYPT,(char*)&yes,sizeof yes)||
     setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,(char*)&timeout,sizeof timeout))return "";
  SOCKADDR_BTH peer{};
  peer.addressFamily=AF_BTH;peer.btAddr=strtoull(address.c_str(),nullptr,16);
  peer.serviceClassId={0xfd398a77,0xb984,0x4edd,{0x8e,0x81,0x31,0x83,0x61,0xda,0x59,0x03}};
+ if(review)peer.serviceClassId.Data1=0xfd398a78;
  if(connect(s,(sockaddr*)&peer,sizeof peer)||epoch!=generation)return "";
+ if(review){
+  uint16_t length=htons((uint16_t)request.size());
+  string frame=string((char*)&length,2)+request;
+  if(send(s,frame.data(),int(frame.size()),0)!=int(frame.size()))return "";
+ }
  auto readBytes=[&](char* p,int size){
   while(size>0&&epoch==generation){
    int n=recv(s,p,size,0);if(n<=0)return false;

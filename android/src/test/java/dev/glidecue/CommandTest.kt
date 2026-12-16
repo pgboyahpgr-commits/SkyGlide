@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommandTest {
+    @Test fun placementReviewIsNotACommandChannel() {
+        val token = "ab".repeat(16)
+        assertEquals(Placement(token, "snap left"), placement("$token|snap left"))
+        for (bad in listOf("0|center", "$token|click", "$token|center|type", "$token|center\n", "$token|maximize now"))
+            assertNull(placement(bad))
+    }
+
     @Test fun draftUsesUtf8AndAnUnsignedNetworkLength() {
         val text = "ఓపెన్ Chrome".repeat(30)
         val encoded = draftFrame(text)!!

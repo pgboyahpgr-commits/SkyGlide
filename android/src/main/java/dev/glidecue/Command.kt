@@ -32,3 +32,13 @@ fun draftFrame(text: String): ByteArray? {
     if (bytes.size > 2400) return null
     return byteArrayOf((bytes.size shr 8).toByte(), bytes.size.toByte()) + bytes
 }
+
+
+// No arbitrary command text travels on the approval channel.
+data class Placement(val nonce: String, val move: String)
+fun placement(text: String): Placement? {
+    val parts = text.split('|')
+    if (parts.size != 2 || !parts[0].matches(Regex("[0-9a-f]{32}"))) return null
+    if (parts[1] !in setOf("snap left", "snap right", "maximize", "center")) return null
+    return Placement(parts[0], parts[1])
+}

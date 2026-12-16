@@ -148,6 +148,7 @@ $('sessionBtn').onclick=async()=>{
  }catch{$('watchApp').textContent='Select an application first.'}
 }
 $('phones').onclick=async()=>{
+ $('allowPhone').checked=false
  const devices=await call('phones')
  $('device').replaceChildren()
  for(const [id,name] of devices)$('device').append(new Option(name,id))
@@ -244,6 +245,9 @@ function draw(){
  for(const id of ['mic','miniMic']){icon(id,'mic');$(id).classList.toggle('live',listening)}
  $('audio').classList.toggle('on',config.speak);icon('audio',config.speak?'audio':'mute')
  $('review').hidden=!pending
+ $('phoneReview').hidden=!canReviewOnPhone(pending)
+ $('phoneReview').disabled=!!pending?.phone
+ $('allow').disabled=!!pending?.phone
  $('share').hidden=!sharing
  $('shell').classList.toggle('sharing',!!sharing)
  $('connection').textContent=providerName()
@@ -700,10 +704,31 @@ async function settle(p,version){
  }while(performance.now()<deadline&&arrived===targetVersion)
  throw Error('I could not verify the folder. I stopped the sequence.')
 }
-async function approve(){
- const p=pending;if(!p||p.g!==gen||mode!=='assist')return
+function canReviewOnPhone(p){
+ return !!(p&&p.g===gen&&!p.viaModel&&!workflow&&p.voiceOK&&p.args[0]&&p.a.kind==='window'&&
+  ['snap left','snap right','center','maximize'].includes(p.a.value)&&$('allowPhone').checked&&$('device').value)
+}
+$('phoneReview').onclick=async()=>{
+ const p=pending
+ if(!canReviewOnPhone(p)||p.phone)return
+ const address=$('device').value,deadline=performance.now()+25000
+ const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+ p.phone=true
+ show('Check your phone',p.desc,'Waiting for '+$('device').selectedOptions[0].text+' · Cancel to stop.')
+ try{
+ // Keep the original input timestamp through the entire phone decision.
+ await call('arm')
+ if(p!==pending||p.g!==gen)return
+ const response=await call('reviewMove',address,nonce,p.a.value,p.args[0])
+ if(p!==pending||p.g!==gen)return
+ if(response===nonce&&performance.now()<deadline&&canReviewOnPhone(p)&&address===$('device').value)return approve(true)
+ }catch{}
+ if(p===pending){stop(true);show('Cancelled','No valid phone approval.','Ask again when ready.')}
+}
+async function approve(fromPhone=false){
+ const p=pending;if(!p||p.g!==gen||mode!=='assist'||(p.phone&&fromPhone!==true))return
  pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
- try{await call('arm')}catch(e){if(p.g===gen)reject(e);return}
+ try{if(fromPhone!==true)await call('arm')}catch(e){if(p.g===gen)reject(e);return}
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
@@ -773,7 +798,7 @@ window.signal=(name,data)=>{
  case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  $('tour').hidden=true
- watchOff(false);$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
+ watchOff(false);$('allowPhone').checked=false;$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
  stop(true);listening=hands=false;call('mic','off')
  lastChat=[];searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'

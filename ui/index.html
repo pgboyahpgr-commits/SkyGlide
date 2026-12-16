@@ -162,7 +162,7 @@ body{background:#0e1117}
 <div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
-<div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
+<div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="phoneReview" class="chip" hidden>Review on phone</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
 <footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><button id="sessionBtn" title="Watch, routines and timings">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
 <div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
@@ -203,6 +203,8 @@ body{background:#0e1117}
 <h3>Android companion</h3>
 <p class="small">Pair in Bluetooth settings first. Offer a draft on your phone, then receive it here. You review it before sending.</p>
 <div class="row"><button class="chip" id="phones">Paired devices</button><button class="primary" id="receive" disabled>Receive once</button></div>
+<label><input type="checkbox" id="allowPhone"> Offer phone review for individual window moves</label>
+<p class="small">Select a paired device. On your phone tap Review a window move. Then request a placement here and choose Review on phone. Only the move name and a one-time code are sent.</p>
 <select id="device" aria-label="Paired phone" hidden></select><p id="transfer" class="small" role="status"></p>
 <h3>Session timings</h3><div id="timings" class="small"></div>
 </div>

@@ -98,7 +98,7 @@ class Main : ComponentActivity() {
                     Cue.active?.refreshAvatar()
                 }
                 FilledTonalButton({ startActivity(Intent(this@Main, CompanionActivity::class.java)) }, Modifier.fillMaxWidth()) {
-                    Text("Send a draft to Windows")
+                    Text("Connect to Windows")
                 }
                 ElevatedCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
