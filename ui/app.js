@@ -251,8 +251,22 @@ async function settle(p,version){
  await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
  if(gen!==p.g)return
  if(targetVersion!==arrived&&p.a.kind==='open')throw Error('Focus changed again. I stopped the sequence.')
- if(p.a.kind==='open'&&['pictures','downloads','documents','music','videos'].includes(p.a.value)
-   &&!Engine.norm(current).includes(p.a.value))throw Error('I could not verify the folder. I stopped the sequence.')
+ if(p.a.kind!=='open'||!['pictures','downloads','documents','music','videos'].includes(p.a.value))return
+ // The initial foreground event can carry an empty or generic Explorer
+ // title. Only continue with a fresh match on the same Explorer window.
+ const deadline=performance.now()+1600
+ let backoff=45
+ do{
+ const caption=await call('folderTitle')
+ if(gen!==p.g)return
+ if(arrived!==targetVersion||caption===false)break
+ const folder=Engine.norm(caption).replace(/ - file explorer$/,'').split('\\').pop()
+ if(folder===p.a.value){current=caption;return}
+ await wait(backoff)
+ if(gen!==p.g)return
+ backoff=Math.min(backoff*2,200)
+ }while(performance.now()<deadline&&arrived===targetVersion)
+ throw Error('I could not verify the folder. I stopped the sequence.')
 }
 async function approve(){
  const p=pending;if(!p||p.g!==gen||mode!=='assist')return
