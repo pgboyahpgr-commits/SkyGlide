@@ -337,10 +337,11 @@ with sync_playwright() as pw:
  p.click('#denyShare')
  fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
  fire('focus');p.click('#hands');fire('micReady')
+ placed=count("placed")
  p.evaluate("window.placements=[false,false,true]")
  fire('heard','snap right then maximize')
  p.wait_for_timeout(560)
- assert count('placed')==3 and count('act')==12
+ assert count('placed')==placed+4 and count('act')==12
  p.evaluate("window.placements=[false,false,false]")
  fire('heard','snap left then scroll down')
  p.locator('#state').get_by_text('Next step',exact=True).wait_for(state='attached')

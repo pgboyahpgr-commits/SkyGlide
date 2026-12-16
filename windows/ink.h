@@ -278,11 +278,24 @@ bool reflow(){
  }
  return true;
 }
+#include "notes.h"
 void tick(){
  if(items.empty())return;
  DWORD age=GetTickCount()-began;
- if(age>=lifetime||!stillValid()){clear();return;}
- if(completed==int(items.size())){if(!reflow())clear();return;}
+ bool notes=items.front().shape=="note";
+ if(age>=(notes?45000:lifetime)||!stillValid()){clear();return;}
+ if(completed==int(items.size())){if(!notes&&!reflow())clear();return;}
+ if(notes){
+  while(completed<int(items.size())){
+   auto& c=items[completed];
+   if(!reduced&&age<c.start)return;
+   float progress=reduced?1.f:min(1.f,(age-c.start)/float(c.writeTime));
+   if(!paintNote(completed,progress)){clear();return;}
+   if(progress<1)return;
+   completed++;
+  }
+  SetTimer(bar,8,150,nullptr);return;
+ }
  while(completed<int(items.size())){
   auto& m=items[completed];
   if(!reduced&&age<m.start)return;

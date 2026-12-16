@@ -106,7 +106,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"stop listening",L"show controls",L"show grid",
-     L"clear annotations",L"erase drawings",L"annotate this chart",
+     L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -270,7 +270,8 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  if(!reduced)SetTimer(bar,3,16,nullptr);
  SetTimer(bar,2,click?330:4500,nullptr);
 }
-void unmark(){Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
+bool speechPreview=false;
+void unmark(){speechPreview=false;Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
 DWORD boundPid=0;
 vector<COLORREF> pixels;
@@ -422,7 +423,8 @@ void resizeBar(int height){
  if(expand||compactNative)opening=false;
  if(dock)placeDock();
 }
-void releaseField(){if(proposedField){proposedField->Release();proposedField=nullptr;}}
+#include "invoke.h"
+void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 void halt(){
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
@@ -589,6 +591,23 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
  if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
+ if(op=="preview"){
+  // A partial transcript never binds a window, captures an image or arms input.
+  if(speechPreview)unmark();
+  RECT frame{};
+  if(arg!="off"&&listening&&compactNative&&!dockBusy&&!armed&&!Ink::active()&&
+     !IsWindowVisible(marker)&&!IsWindowVisible(grid)&&target==GetForegroundWindow()&&
+     region(target,frame)&&!sensitiveApp(target)&&!protectedFocus()){
+   int x=atoi(arg.c_str()),y=atoi(a[3].c_str());
+   if(x>=0&&x<1000&&y>=0&&y<1000&&(a[4]=="circle"||a[4]=="arrow"||a[4]=="highlight")){
+    POINT p{frame.left+(frame.right-frame.left)*x/1000,frame.top+(frame.bottom-frame.top)*y/1000};
+    if(GetAncestor(WindowFromPoint(p),GA_ROOT)==target){
+     speechPreview=true;mark(p,a[4],"Preview",120);SetTimer(bar,2,1600,nullptr);
+    }
+   }
+  }
+  done(speechPreview?"true":"false");return;
+ }
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;liveTicket=0;
@@ -642,13 +661,13 @@ void bridge(const char* id,const char* raw,void*){
           ",\"y\":"+to_string((cursor.y-area.top)*1000/(area.bottom-area.top))+"}";
  done("{\"pointer\":"+pointer+",\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
- if(op=="ink"){
+ if(op=="ink"||op=="notes"){
  // Consume this view. A drawing can never leave an actionable input ticket.
  if(arg!=to_string(ticket)||!focus()||!Ink::stillValid()||protectedFocus()){
   bad("Choose an unlocked, visible window for drawing.");return;
  }
  armed=false;visionTicket=-1;releaseField();pixels.clear();ticket++;
- if(!Ink::start(a)){bad("Move the panel away or choose a visible spot in a larger window.");return;}
+ if(!(op=="notes"?Ink::startNotes(a):Ink::start(a))){bad("Move the panel away or choose a visible spot in a larger window.");return;}
  done("true");return;
  }
  if(op=="mark"||op=="act"){
@@ -697,8 +716,13 @@ void bridge(const char* id,const char* raw,void*){
  }
  }
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
+ bool invoke=kind=="click"&&a[7]=="invoke";
+ Com<IUIAutomationInvokePattern> pattern;
  if(op=="mark"){
  releaseField();
+ if(invoke&&!buttonPattern(p,value,true,pattern)){
+  bad("Choose an enabled button that supports Windows Invoke.");return;
+ }
  if(at){
   if(kind=="point")pixels.clear();
   else pixels=sample(p);
@@ -721,10 +745,20 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
+ if(invoke&&(!buttonPattern(p,value,false,pattern)||!same()||!hit(p)||protectedFocus())){
+  forgetInvoke();bad("The reviewed button changed. Ask again.");return;
+ }
+ if(!invoke&&invokeTarget){forgetInvoke();bad("The requested operation changed.");return;}
  LASTINPUTINFO finalInput{sizeof finalInput};
  if(!GetLastInputInfo(&finalInput)||finalInput.dwTime!=armedAt||GetForegroundWindow()!=bound){
  bad("Input or focus changed. Nothing sent.");return;}
  bool ok=false;
+ if(invoke){
+  forgetInvoke();ticket++;
+  if(FAILED(pattern->Invoke())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
+  if(!reduced&&bound==GetForegroundWindow()&&same())mark(p,"","",0,true);
+  done("true");return;
+ }
  if(kind=="type")ok=sendText(wide(value));
  else if(kind=="key")ok=keyInput(value);
  else if(at&&kind!="point"&&SetCursorPos(p.x,p.y)&&hit(p)){
@@ -771,6 +805,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
+ if(speechPreview&&(current!=target||!compactNative||!listening))unmark();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
  POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
