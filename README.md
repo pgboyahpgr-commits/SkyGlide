@@ -171,7 +171,8 @@ On Windows with Inno Setup 6, run `./windows/installer.ps1 -UnsignedPreview` aft
 For Android, install JDK 21, Gradle 8.11.1, the Android 35 platform and build tools 35.0.0.
 
 ```sh
-gradle -p android testDebugUnitTest lintDebug assembleDebug
+gradle -p android testDebugUnitTest assembleDebug
+gradle -p android lintDebug
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/build/outputs/apk/debug/SkyGlide-debug.apk
 ```
 
