@@ -67,6 +67,14 @@ async function walkthrough(){
  await call('trace','FINAL '+phrase)
  signal('heard',phrase)
  await wait(hold)
+ if(phrase==='Show buttons'){
+   const pos=buttonMap?.labels.findIndex(([name])=>name==='Luna')??-1
+   if(pos>=0){
+     await call('trace','AIM Point to button '+(pos+1))
+     signal('heard','Point to button '+(pos+1))
+     await wait(2300)
+   }
+ }
  if(phrase==='Click that' && pending?.code && pending.a.kind==='click' && pending.a.x===250 && current.startsWith('Atlas')){
    const confirm=pending.code
    await call('trace','CMD 1550 '+confirm)
@@ -200,12 +208,21 @@ def check_companion():
 frame=0
 ring_visible=False
 native_visible=False
+snapped=False
 try:
     while clock()-start<67000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
         if not ring_visible and 'Guide | Point to cell 33' in timeline.read_text(encoding='utf-8'):
             x,y=w//4,int((h-48)*.583)
             ring_visible=sum(1 for r,g,b in image.crop((x-48,y-70,x+48,y+70)).getdata() if r<45 and 106<g<140 and b>240)>90
+        if not snapped:
+            active=user.GetForegroundWindow()
+            kind=c.create_unicode_buffer(120)
+            user.GetClassNameW(active,kind,120)
+            if kind.value=='CabinetWClass':
+                rect=(c.c_long*4)()
+                if user.GetWindowRect(active,c.byref(rect)):
+                    snapped=abs(rect[0])<35 and abs(rect[2]-w//2)<35
         if not native_visible:
             hwnd=user.FindWindowW("GlideCueBar",None)
             native_visible=bool(hwnd and user.IsWindowVisible(hwnd))
@@ -231,4 +248,6 @@ assert 'Acting | Click the last pointer' in log and opened, 'The image did not o
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
 assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
+assert 'Guide | Here’s Luna.' in log, 'The map did not locate the image by number'
+assert snapped, 'Explorer did not reach the left side'
 assert native_visible, "The native bar did not appear"
