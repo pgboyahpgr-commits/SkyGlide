@@ -67,3 +67,12 @@ test('numbered buttons are distinct from grid cells and require fresh Windows la
  assert.throws(()=>E.resolveButton(action,null,map,700))
  assert.throws(()=>E.resolveButton(E.direct('click button 65'),map,map,700))
 })
+test('vision payload excludes unrelated windows, accessibility labels and past requests',()=>{
+ for(const provider of ['cloud','local']){
+  const req=E.plan('What do you see?',{title:'private-title',windows:['private-window'],labels:[['private-label',0,0]],image:'image-bytes'},['private-history'],['Snap right'],'assist',provider,'model')
+  const wire=JSON.stringify(req)
+  assert.doesNotMatch(wire,/private-/)
+  assert.match(wire,/Snap right/)
+  assert.match(wire,/image-bytes/)
+ }
+})

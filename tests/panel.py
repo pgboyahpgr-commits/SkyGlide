@@ -12,7 +12,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='init')return 'Untitled — Notepad'
- if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:'fixture'}
+ if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
  return true
  }""")
@@ -70,6 +70,38 @@ with sync_playwright() as pw:
  assert p.is_visible('#review')
  fire('heard','stop listening');p.wait_for_timeout(450)
  assert count('act')==5 and p.get_attribute('#hands','aria-pressed')=='false'
+ # Command selection must only prepare a draft, never act on click.
+ cmd('What can I say?')
+ p.fill('#filter','snap');snap('commands')
+ p.click('#catalog button:text("Snap right")')
+ assert p.input_value('#text')=='Snap right' and count('act')==5
+ p.fill('#text','')
+ p.evaluate("""const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#e9eef5';ctx.fillRect(0,0,640,360)
+ ctx.fillStyle='#172838';ctx.font='bold 30px Arial';ctx.fillText('Weekly report',45,75)
+ for(let i=0;i<5;i++)ctx.fillRect(45+i*108,300-[84,135,110,176,156][i],62,[84,135,110,176,156][i])
+ window.testImage=canvas.toDataURL('image/jpeg').split(',')[1]""")
+ fire('configured','{"provider":"cloud","model":"test","flags":"100000","hasKey":true}')
+ fire('focus')
+ cmd('Explain this chart');snap('consent')
+ assert p.is_visible('#share') and count('ask')==2
+ p.click('#denyShare')
+ assert not p.get_attribute('#snapshot','src') and count('ask')==2
+ cmd('Explain this chart');fire('target','Another app')
+ assert not p.is_visible('#share') and count('ask')==2
+ cmd('Explain this chart');p.click('#shareOnce');p.wait_for_timeout(100)
+ assert count('ask')==3 and not p.is_visible('#share')
+ assert p.evaluate("calls.filter(x=>x[0]==='ask').at(-1).at(-1)==='1'")
+ cmd('Explain this chart');fire('locked')
+ assert not p.get_attribute('#snapshot','src') and count('ask')==3
+ fire('focus');p.click('#historyBtn')
+ assert p.inner_text('#log')=='No requests yet.'
+ p.click('#back');p.click('#hands');fire('micReady')
+ fire('heard','snap right');p.wait_for_timeout(220)
+ assert count('act')==5
+ fire('heard','Hey Glide, snap right');p.wait_for_timeout(330)
+ assert count('act')==6
+ fire('heard','stop listening')
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -165,7 +165,7 @@ time.sleep(2)
 user.SetCursorPos(20,h-90)
 out=work/'dist/Windows'
 timeline=evidence/'timeline.log'
-app=subprocess.Popen([out/'GlideCue.exe'],cwd=evidence)
+app=subprocess.Popen([out/'SkyGlide.exe'],cwd=evidence)
 for _ in range(600):
     if timeline.exists() or app.poll() is not None:break
     time.sleep(.1)
@@ -193,6 +193,9 @@ def check_companion():
     assert post('read',token='invalid') is None
     assert post('read',origin='https://example.org') is None
     assert post('read')['provider']=='basic'
+    assert post('save|basic||000001')=='Invalid settings.'
+    assert post('save|basic||000001||keep|extra')=='Invalid settings.'
+    assert post('read')['flags']=='000000'
     health=post('health')
     assert health['automation'] and health['dock'] and len(health['keys'])==4
     assert 'Offline' in post('test|basic||000000||keep')
@@ -239,6 +242,14 @@ finally:
     opened=user.FindWindowW(None,"Atlas - Luna") or user.FindWindowW(None,"Atlas - Luna - Google Chrome")
     try:
         check_companion()
+        # Simulate the Windows lock notification in this throwaway process only.
+        overlay=user.FindWindowW(None,'SkyGlide')
+        assert overlay
+        user.PostMessageW(overlay,0x02B1,7,0)
+        for _ in range(40):
+            if 'Session cleared' in timeline.read_text(encoding='utf-8'):break
+            time.sleep(.1)
+        else: raise AssertionError('Lock event was not handled')
     finally:
         app.terminate()
     browser.terminate()

@@ -26,7 +26,7 @@ with sync_playwright() as w:
  #caption{color:white;position:absolute;top:123px;left:815px;width:392px;font-size:28px;letter-spacing:-.8px;line-height:1.28}
  #step{font:bold 12px Arial;letter-spacing:2.6px;color:#b9ddff;display:block;margin-bottom:12px}
  #pointer{position:absolute;z-index:10;width:25px;filter:drop-shadow(0 1px 2px #0006);pointer-events:none;transition:all .5s ease}
- </style><header><b>GlideCue</b><small>Windows panel preview &nbsp; / &nbsp; Simulated speech and desktop input</small></header>
+ </style><header><b>SkyGlide</b><small>Windows panel preview &nbsp; / &nbsp; Simulated speech and desktop input</small></header>
  <main><nav><em>Fieldnotes</em><span>File</span><span>Edit</span><span id="format">Format</span></nav>
  <article><label>WEEKEND JOURNAL &nbsp; / &nbsp; 08</label><h1>Along the coast</h1>
  <p>We caught the first ferry out of Kochi. The city was just waking up, and the water was perfectly still.</p><br>
@@ -55,7 +55,7 @@ with sync_playwright() as w:
  p.evaluate('doc=>{ui.srcdoc=doc}',doc.replace('<script>','<script>window.hostBridge=parent.sim;</script><script>',1))
  p.wait_for_timeout(380)
  events=[(0,"move('guide')"),(.6,"hit('guide');move('mic')"),(1.3,"hit('mic')"),(2.4,"speak('Where is Format?')"),(4.3,"move('assist')"),(5,"hit('assist');step.textContent='02   /   ASSIST';desc.textContent='Review a click before it happens.'"),(6,"speak('Click Format')"),(7.2,"move('allow')"),(8,"hit('allow')"),(10,"menu.hidden=true;step.textContent='03   /   DICTATE';desc.textContent='Put your words into the editor.'"),(11,"speak('Type We made it to the beach by sunrise.')"),(12.2,"move('allow')"),(13,"hit('allow')"),(15,"move('collapse')"),(15.7,"hit('collapse')")]
- path=root/'dist/GlideCue-Preview.mp4'
+ path=root/'dist/SkyGlide-Preview.mp4'
  ff=subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate','20','-vcodec','mjpeg','-i','-','-c:v','libx264','-preset','veryfast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',str(path)],stdin=subprocess.PIPE)
  start=time.monotonic();n=0
  while n<350:
