@@ -46,7 +46,7 @@ HWND bar,target,marker;
 WNDPROC oldproc;
 string token;
 atomic<int> epoch{1},micEpoch{0};
-bool listening=false;
+bool listening=false,locked=false;
 ISpVoice* voice;
 IUIAutomation* ua;
 IUIAutomationElement* proposedField;
@@ -111,16 +111,20 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
- if(!ok)post("micError","Install an English Windows Speech pack and allow desktop microphone access.",id);
+ // Endpointing remains with the installed speech engine. Unsupported properties
+ // leave the recognizer's own silence timeouts intact.
+ if(ok){rec->SetPropertyNum(L"ResponseSpeed",350);rec->SetPropertyNum(L"ComplexResponseSpeed",600);}
+ if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
  while(ok&&id==micEpoch){
- if(ctx->WaitForNotifyEvent(125)!=S_OK)continue;
+ if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
@@ -157,7 +161,7 @@ bool protectedFocus(){
  if(FAILED(ua->GetFocusedElement(&el.p))||!el.p)return true;
  return FAILED(el->get_CurrentIsPassword(&pw))||pw;
 }
-string capture(RECT r){
+string capture(RECT r,const vector<RECT>& masks){
  using namespace Gdiplus;
  int w=r.right-r.left,h=r.bottom-r.top;
  double scale=min(1.,1440./max(w,h));int x=max(1,int(w*scale)),y=max(1,int(h*scale));
@@ -165,7 +169,16 @@ string capture(RECT r){
  {Graphics g(&bmp);HDC dest=g.GetHDC(),src=GetDC(0);
  SetStretchBltMode(dest,HALFTONE);SetBrushOrgEx(dest,0,0,nullptr);
  bool ok=StretchBlt(dest,0,0,x,y,src,r.left,r.top,w,h,SRCCOPY);
- ReleaseDC(0,src);g.ReleaseHDC(dest);if(!ok)return "";}
+ ReleaseDC(0,src);g.ReleaseHDC(dest);if(!ok)return "";
+ SolidBrush privacy(Color(21,29,41));
+ for(auto m:masks){
+ RECT clipped{};
+ if(!IntersectRect(&clipped,&m,&r))continue;
+ int left=int((clipped.left-r.left)*scale),top=int((clipped.top-r.top)*scale);
+ if(g.FillRectangle(&privacy,left-3,top-3,int((clipped.right-clipped.left)*scale)+7,
+     int((clipped.bottom-clipped.top)*scale)+7)!=Ok)return "";
+ }
+ }
  Com<IStream> stream;CLSID jpg={0x557cf401,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
  if(FAILED(CreateStreamOnHGlobal(0,TRUE,&stream.p))||bmp.Save(stream.p,&jpg,0)!=Ok)return "";
  HGLOBAL mem;STATSTG st{};stream->Stat(&st,STATFLAG_NONAME);
@@ -218,11 +231,16 @@ POINT xy(int x,int y){
 }
 bool reduced=false;
 #include "desktop.h"
-void mark(POINT p){
- ping=GetTickCount();markPoint=p;
- SetWindowPos(marker,HWND_TOPMOST,p.x-44,p.y-44,88,88,SWP_NOACTIVATE|SWP_SHOWWINDOW);
- animateMarker();if(!reduced)SetTimer(bar,3,24,nullptr);
- SetTimer(bar,2,4500,nullptr);
+#include "observation.h"
+void mark(POINT p,string style,string label,int duration,bool click=false){
+ ping=GetTickCount();markPoint=p;ripple=click;
+ flightMs=reduced||click?0:clamp(duration,100,400);
+ shape=style;caption=wide(label).substr(0,60);
+ departure=p;
+ if(flightMs)GetCursorPos(&departure);
+ animateMarker();
+ if(!reduced)SetTimer(bar,3,16,nullptr);
+ SetTimer(bar,2,click?330:4500,nullptr);
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
@@ -273,6 +291,7 @@ bool sendText(wstring t){
  return SendInput(a.size(),a.data(),sizeof(INPUT))==a.size();
 }
 bool launch(string name){
+ if(name=="chrome"||name=="vs code"||name=="terminal")return openTool(name);
  wstring path;wchar_t sys[MAX_PATH];GetSystemDirectory(sys,MAX_PATH);
  if(name=="notepad"||name=="calculator"||name=="paint")path=wstring(sys)+L"\\"+(name=="notepad"?L"notepad.exe":name=="paint"?L"mspaint.exe":L"calc.exe");
  else if(name=="sound settings")path=L"ms-settings:sound";
@@ -289,7 +308,7 @@ bool launch(string name){
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.5",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -315,6 +334,7 @@ string http(bool local,string key,string body,int gen,bool speech=false){
 void halt();
 #include "dock.h"
 #include "settings.h"
+#include "phone.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
 // WebView on every animation frame would trigger repeated browser layouts.
 struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
@@ -360,7 +380,44 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
+ if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
+ bad("Windows is locked.");return;
+ }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="tour"){
+ DWORD flag=0,n=sizeof flag;
+ auto status=RegGetValueW(HKEY_CURRENT_USER,reg,L"Tour",RRF_RT_REG_DWORD,nullptr,&flag,&n);
+ done(quote(status||!flag?"new":"done"));return;
+ }
+ if(op=="tourDone"){
+ DWORD flag=1;RegSetKeyValueW(HKEY_CURRENT_USER,reg,L"Tour",REG_DWORD,&flag,sizeof flag);
+ done("true");return;
+ }
+ if(op=="downloads"){
+ thread([seq=string(id),gen=int(epoch)](){
+ string result=downloads();
+ reply(web,seq.c_str(),0,gen==epoch?result.c_str():"null");
+ }).detach();return;
+ }
+ if(op=="pointed"){
+ done(quote(focus()&&!protectedFocus()?pointedControl():""));return;
+ }
+ if(op=="phones"){
+ string list="[";
+ for(auto& entry:bonded()){
+ if(list.size()>1)list+=",";
+ list+="["+quote(entry.first)+","+quote(entry.second)+"]";
+ }
+ done(list+"]");return;
+ }
+ if(op=="receiveDraft"){
+ thread([seq=string(id),address=arg,gen=int(epoch)](){
+ auto draft=receiveDraft(address,gen);
+ reply(web,seq.c_str(),0,quote(gen==epoch?draft:"").c_str());
+ }).detach();return;
+ }
+ if(op=="personal"){done(quote(personal()));return;}
+ if(op=="savePersonal"){done(savePersonal(arg)?"true":"false");return;}
  if(op=="config"){done(configJSON());return;}
  if(op=="dock"){
  bool next=dock && arg=="1";
@@ -381,9 +438,13 @@ void bridge(const char* id,const char* raw,void*){
  reply(web,seq.c_str(),0,ok?"true":"false");
  }).detach();return;
  }
- if(op=="ask"){
+ if(op=="ask"||op=="chat"){
+ if(op=="chat"){
+ lock_guard<mutex> lock(prefsMutex);
+ if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
+ }
  if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
- if(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same()){
+ if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
  visionTicket=-1;
  if(arg=="cloud"){
@@ -395,6 +456,25 @@ void bridge(const char* id,const char* raw,void*){
  string result=http(local,key,body,gen);bool ok=result.size()&&result[0]=='{';
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());
  }).detach();return;
+ }
+ if(op=="watch"){
+ endWatch();
+ if(arg=="off"){done("true");return;}
+ if(!focus()||!appWindow(target)||title(target)!=a[3]||a[4]!=to_string((uintptr_t)target)||
+    protectedFocus()||title(target).find("SkyGlide settings")!=string::npos){
+ bad("Target changed or protected. Select a window again.");return;}
+ auto path=executable(target);
+ if(path.empty()){bad("Cannot identify this application.");return;}
+ watch={target,processId(target),path,GetTickCount64()+300000,watch.version};
+ if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
+ done("true");observe();return;
+ }
+ if(op=="candidate"){
+ if(!valid(target)){bad("Select another application first.");return;}
+ done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
+ }
+ if(op=="launched"){
+ done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
  }
  if(op=="folderTitle"){
  // Explorer can take focus before its first folder has loaded.
@@ -411,7 +491,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
- if(op=="stop"){armed=false;halt();}
+ if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
  unmark();ticket++;
@@ -425,11 +505,19 @@ void bridge(const char* id,const char* raw,void*){
  // Hide both the owned Win32 pill and the composer for our own snapshots.
  bool visible=IsWindowVisible(dock);
  if(visible)ShowWindow(dock,SW_HIDE);
- ShowWindow(bar,SW_HIDE);DwmFlush();image=capture(area);ShowWindow(bar,SW_SHOWNOACTIVATE);
+ ShowWindow(bar,SW_HIDE);DwmFlush();
+ vector<RECT> masks;
+ if(masksFor(bound,area,masks)&&same()&&GetForegroundWindow()==bound&&!protectedFocus()){
+  if(a[3]=="top")masks.push_back({area.left,area.top,area.right,area.top+(area.bottom-area.top)/4});
+  if(a[3]=="left")masks.push_back({area.left,area.top,area.left+(area.right-area.left)/3,area.bottom});
+  if(a[3]=="right")masks.push_back({area.right-(area.right-area.left)/3,area.top,area.right,area.bottom});
+  image=capture(area,masks);
+ }
+ ShowWindow(bar,SW_SHOWNOACTIVATE);
  if(visible)placeDock();
  if(image.empty()){bad("Could not capture this window.");return;}
  }
- if(!same()||GetForegroundWindow()!=bound){bad("Window changed. Try again.");return;}
+ if(!same()||GetForegroundWindow()!=bound||locked){bad("Window changed. Try again.");return;}
  if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
  done("{\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
@@ -437,25 +525,45 @@ void bridge(const char* id,const char* raw,void*){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
  LASTINPUTINFO info{sizeof info};
- if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){bad("User input detected. Action cancelled.");return;}
+ if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
  }
  if(op=="act"&&(kind=="switch"||kind=="media"||kind=="search"||(kind=="window"&&(value=="show desktop"||value=="restore windows"||value=="task view")))){
- bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value):globalMove(value);
+ bool ok=kind=="switch"?activateWindow(value):kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
  if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
+ if(value=="vs code"&&!a[10].empty()){
+ auto path=wide(a[10]);
+ auto attr=GetFileAttributesW(path.c_str());
+ if(path.size()<4||path.size()>240||!iswalpha(path[0])||path.substr(1,2)!=L":\\"||
+    path.find_first_of(L"\"\r\n")!=wstring::npos||path.back()==L'\\'||attr==INVALID_FILE_ATTRIBUTES||
+    !(attr&FILE_ATTRIBUTE_DIRECTORY)||!openTool(value,L"\""+path+L"\"")){
+ bad("Check the project folder and VS Code installation.");return;}
+ done("true");return;
+ }
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
- if(kind=="window"){if(op=="mark"||arrange(bound,value))done("true");else bad("This window cannot be arranged.");return;}
+ if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
  POINT p=xy(x,y);unmark();DwmFlush();
  bool at=kind=="click"||kind=="double"||kind=="scroll"||kind=="point";
+ if(at&&op=="mark"&&x>=0&&x<1000&&y>=0&&y<1000){
+ RECT panel{};GetWindowRect(bar,&panel);
+ if(PtInRect(&panel,p)){
+ MONITORINFO mi{sizeof mi};
+ if(GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi)){
+ int dest=p.y>(mi.rcWork.top+mi.rcWork.bottom)/2?mi.rcWork.top+8:mi.rcWork.bottom-(panel.bottom-panel.top)-8;
+ SetWindowPos(bar,HWND_TOPMOST,panel.left,dest,0,0,SWP_NOSIZE|SWP_NOACTIVATE);
+ DwmFlush();
+ }
+ }
+ }
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  if(op=="mark"){
  releaseField();
- if(at){pixels=sample(p);mark(p);}
+ if(at){pixels=sample(p);mark(p,a[8],value,atoi(a[9].c_str()));}
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
  done("true");return;
  }
@@ -466,9 +574,16 @@ void bridge(const char* id,const char* raw,void*){
  releaseField();bad("The focused control changed. Ask again.");return;}
  releaseField();
  }
+ if(at&&kind!="scroll"){
+ Com<IUIAutomationElement> el;BOOL pw=TRUE;
+ if(!ua||FAILED(ua->ElementFromPoint(p,&el.p))||!el.p||FAILED(el->get_CurrentIsPassword(&pw))||pw){
+ bad("This target is protected or could not be verified.");return;}
+ }
  if(at&&(pixels.empty()||sample(p)!=pixels)){bad("The target changed. Please ask again.");return;}
  if(GetAsyncKeyState(VK_CONTROL)<0||GetAsyncKeyState(VK_MENU)<0||GetAsyncKeyState(VK_SHIFT)<0||GetAsyncKeyState(VK_LWIN)<0||GetAsyncKeyState(VK_RWIN)<0){bad("Release modifier keys first.");return;}
- if(GetForegroundWindow()!=bound){bad("Another window took focus.");return;}
+ LASTINPUTINFO finalInput{sizeof finalInput};
+ if(!GetLastInputInfo(&finalInput)||finalInput.dwTime!=armedAt||GetForegroundWindow()!=bound){
+ bad("Input or focus changed. Nothing sent.");return;}
  bool ok=false;
  if(kind=="type")ok=sendText(wide(value));
  else if(kind=="key")ok=keyInput(value);
@@ -478,6 +593,7 @@ void bridge(const char* id,const char* raw,void*){
  if(kind=="scroll"){in[0].mi.dwFlags=MOUSEEVENTF_WHEEL;in[0].mi.mouseData=value=="up"?360:-360;count=1;}
  else for(int i=0;i<count;i++)in[i].mi.dwFlags=i%2?MOUSEEVENTF_LEFTUP:MOUSEEVENTF_LEFTDOWN;
  ok=SendInput(count,in,sizeof(INPUT))==count;lastPoint=p;
+ if(ok&&!reduced&&kind!="scroll")mark(p,"","",0,true);
  }
  ticket++;if(!ok){bad("Windows could not deliver that input.");return;}
  }
@@ -486,16 +602,22 @@ void bridge(const char* id,const char* raw,void*){
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
+ locked=true;endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
  ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
  }
+ if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){
+ locked=false;return 0;
+ }
+ if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER||msg==WM_APP+44||msg==WM_APP+45))return 0;
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){halt();event("configured",configJSON());return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
  if(msg==WM_TIMER&&w==6){if(reveal.start)revealFrame();return 0;}
- if(msg==WM_TIMER&&w==3){animateMarker();return 0;}
+ if(msg==WM_TIMER&&w==3){if(IsWindowVisible(marker))animateMarker();return 0;}
  if(msg==WM_TIMER&&w==4){hideGrid();return 0;}
  if(msg==WM_TIMER&&w==2){unmark();return 0;}
  if(msg==WM_TIMER&&w==1){
@@ -503,11 +625,22 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
+ if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",title(target));}
  POINT p;GetCursorPos(&p);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}
  return 0;}
+ if(msg==WM_MOVING){
+ RECT& r=*reinterpret_cast<RECT*>(l);
+ MONITORINFO info{sizeof info};
+ if(GetMonitorInfo(MonitorFromRect(&r,MONITOR_DEFAULTTONEAREST),&info)){
+ auto d=info.rcWork;int margin=MulDiv(16,GetDpiForWindow(bar),96);
+ auto snap=[&](LONG a,LONG b){return abs(a)<margin?a:abs(b)<margin?b:0L;};
+ OffsetRect(&r,snap(d.left-r.left,d.right-r.right),snap(d.top-r.top,d.bottom-r.bottom));
+ }
+ return TRUE;
+ }
  if(msg==WM_DPICHANGED){event("layout");}
  return CallWindowProc(oldproc,h,msg,w,l);
 }
@@ -540,7 +673,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  createDock(inst);
  WTSRegisterSessionNotification(bar,NOTIFY_FOR_THIS_SESSION);
  hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);
- GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,45,nullptr);
+ GetCursorPos(&lastPoint);resizeBar(0);SetTimer(bar,1,30,nullptr);
  hotkeys[0]=RegisterHotKey(bar,1,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_SPACE);
  hotkeys[2]=RegisterHotKey(bar,3,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'D');
  hotkeys[1]=RegisterHotKey(bar,2,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_PERIOD);

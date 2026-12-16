@@ -13,6 +13,12 @@ with sync_playwright() as pw:
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
+ if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
+ if(op==='pointed')return 'Save'
+ if(op==='chat')return {message:{content:'Open Chrome'}}
+ if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
+ if(op==='phones')return [['007','Demo phone']]
+ if(op==='receiveDraft')return 'Snap left'
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask')return {message:{content:JSON.stringify(calls.filter(x=>x[0]==='ask').length===1?{kind:'click',x:400,y:250,value:'Format'}:{kind:'answer',note:'The menu is open.'})}}
@@ -36,7 +42,10 @@ with sync_playwright() as pw:
  assert count('act')==1
  cmd('click save');fire('target','Another window');assert p.is_hidden('#review')
  p.click('#prefs');p.select_option('#provider','local');snap('settings');p.click('#save')
- cmd('open the format menu for me');p.click('#allow');p.wait_for_timeout(1450)
+ p.evaluate("const local=document.createElement('canvas');window.testImage=local.toDataURL('image/jpeg').split(',')[1]")
+ cmd('open the format menu for me')
+ assert count('ask')==0
+ p.click('#shareOnce');p.click('#allow');p.click('#shareOnce');p.wait_for_timeout(120)
  assert count('ask')==2 and count('act')==2 and p.inner_text('#message')=='The menu is open.'
  cmd('point to Save')
  assert count('ask')==2 and p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]==='labels'")
@@ -125,6 +134,82 @@ with sync_playwright() as pw:
  meters=count('meter')
  fire('level','70')
  assert count('meter')==meters and p.locator('#shell.reduce').count()==1
+ fire('focus');p.click('#commandsBtn');p.click('#tourReplay')
+ for label in ('Show grid','Circle number 23','Finish tour'):
+  assert p.inner_text('#tourNext')==label
+  p.click('#tourNext')
+  p.wait_for_timeout(80)
+ assert count('act')==10 and p.is_hidden('#tour')
+ # A partial can cancel an armed action, never run a replacement on its own.
+ fire('focus')
+ p.click('#mic');fire('micReady')
+ cmd('type private text');p.click('#allow')
+ fire('partial','wait');p.wait_for_timeout(440)
+ assert count('act')==10 and p.text_content('#state')=='Stopped'
+ fire('heard','wait, snap right')
+ assert p.is_visible('#review') and count('act')==10
+ p.click('#cancel')
+ p.click('#sessionBtn')
+ p.fill('#customWake','Hey Pilot')
+ p.fill('#project',r'C:\Work\Demo')
+ p.fill('#shortcut','my morning')
+ p.fill('#steps','Open Notepad\nType private data');p.click('#savePersonal')
+ assert not count('savePersonal')
+ p.fill('#steps','Open Notepad\nSnap right')
+ p.select_option('#speed','100');p.select_option('#mask','left')
+ p.select_option('#theme','light')
+ p.click('#savePersonal')
+ assert count('savePersonal')==1
+ assert 'private' not in p.evaluate("calls.find(x=>x[0]==='savePersonal')[1]")
+ snap('tools')
+ p.click('#watchStart')
+ fire('observation','20|1|0')
+ assert 'top left' in p.inner_text('#changes')
+ fire('target','Other app')
+ assert p.is_hidden('#watchStrip')
+ fire('observation','20|1|1')
+ assert p.is_hidden('#watchStrip')
+ cmd('Organize my downloads')
+ assert p.locator('#files div').count()==3 and p.locator('#files bdi b').count()==0
+ assert 'Documents' in p.inner_text('#files') and count('act')==10
+ cmd('What am I pointing at?')
+ assert p.inner_text('#message')=='Save' and not p.is_visible('#downloads')
+ cmd('Open my project in VS Code')
+ assert p.is_visible('#review') and r'C:\Work\Demo' in p.inner_text('#message')
+ p.click('#cancel')
+ cmd('Highlight Save')
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1).slice(-3,-1)")==['highlight','100']
+ cmd('Start my morning')
+ assert p.is_visible('#review') and 'notepad' in p.inner_text('#message').lower()
+ p.click('#cancel')
+ p.click('#sessionBtn');p.click('#phones')
+ p.click('#receive')
+ assert p.input_value('#text')=='Snap left' and count('act')==10 and not p.is_visible('#review')
+ p.fill('#text','')
+ fire('configured','{"provider":"cloud","model":"test","flags":"100000","hasKey":true}')
+ fire('focus');cmd('Explain this chart')
+ assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1).slice(1)")==['image','left']
+ p.click('#denyShare')
+ p.click('#mic');fire('micReady')
+ fire('heard','Hey Glide, snap left')
+ assert not p.is_visible('#review')
+ fire('heard','Hey Pilot, snap left')
+ assert p.is_visible('#review')
+ fire('locked')
+ assert p.is_hidden('#review') and not p.input_value('#text')
+ fire('focus')
+ looks=count('look')
+ cmd('Ask what a heap is')
+ assert count('chat')==0 and count('look')==looks
+ p.click('#sendChat')
+ assert p.inner_text('#message')=='Open Chrome' and count('act')==10
+ cmd('Follow up with examples')
+ assert 'Open Chrome' in p.inner_text('#outgoing') and count('look')==looks
+ p.click('#discardChat')
+ assert count('chat')==1 and p.inner_text('#outgoing')==''
+ fire('locked');fire('focus')
+ cmd('Follow up with examples')
+ assert p.is_hidden('#chatReview') and count('chat')==1
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

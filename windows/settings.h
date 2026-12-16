@@ -45,7 +45,7 @@ bool writeConfig(Prefs p){
 string probe(Prefs p){
  if(p.provider=="basic")return "Offline controls are available. No service is required.";
  bool local=p.provider=="local";
- Handle s{WinHttpOpen(L"SkyGlide/0.5",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle s{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!s.h)return "Network unavailable.";
  WinHttpSetTimeouts(s.h,3000,3000,5000,7000);
  Handle c{WinHttpConnect(s.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -144,4 +144,27 @@ bool launchSettings(){
  bool ok=(INT_PTR)ShellExecuteW(bar,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
  if(!ok)++pageEpoch;
  return ok;
+}
+
+// Separate from connection secrets. The browser settings server never exposes
+// this value. The embedded client validates each saved step again on load.
+bool savePersonal(string value){
+ if(value.size()>16384)return false;
+ if(value.empty()){
+  auto result=RegDeleteKeyValueW(HKEY_CURRENT_USER,reg,L"Personal");
+  return result==ERROR_SUCCESS||result==ERROR_FILE_NOT_FOUND;
+ }
+ DATA_BLOB in{DWORD(value.size()),(BYTE*)value.data()},out{};
+ if(!CryptProtectData(&in,L"SkyGlide routines",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return false;
+ auto result=RegSetKeyValueW(HKEY_CURRENT_USER,reg,L"Personal",REG_BINARY,out.pbData,out.cbData);
+ LocalFree(out.pbData);return result==ERROR_SUCCESS;
+}
+string personal(){
+ BYTE bytes[20000];DWORD size=sizeof bytes;
+ if(RegGetValueW(HKEY_CURRENT_USER,reg,L"Personal",RRF_RT_REG_BINARY,nullptr,bytes,&size))return "";
+ DATA_BLOB in{size,bytes},out{};
+ if(!CryptUnprotectData(&in,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return "";
+ string data((char*)out.pbData,out.cbData);
+ SecureZeroMemory(out.pbData,out.cbData);LocalFree(out.pbData);
+ return data;
 }

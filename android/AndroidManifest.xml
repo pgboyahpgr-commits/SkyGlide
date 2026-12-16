@@ -1,11 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.glidecue" android:versionCode="1" android:versionName="0.1">
- <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
- <application android:allowBackup="false" android:label="GlideCue" android:theme="@style/Glide" android:icon="@drawable/icon">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+ <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+ <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+ <application android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false" android:allowBackup="false" android:label="SkyGlide" android:theme="@style/Glide" android:icon="@drawable/icon">
   <activity android:name=".Main" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
-  <activity android:name=".Request" android:exported="false" android:excludeFromRecents="true" android:theme="@style/Request" android:taskAffinity="dev.glidecue.request"/>
-  <service android:name=".Cue" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="GlideCue voice controls">
+  <activity android:name=".CompanionActivity" android:exported="false" android:excludeFromRecents="true"/>
+  <activity android:name=".Request" android:exported="false" android:excludeFromRecents="true" android:theme="@style/Glide" android:taskAffinity="dev.glidecue.request"/>
+  <service android:name=".Cue" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="SkyGlide voice controls">
    <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
    <meta-data android:name="android.accessibilityservice" android:resource="@xml/service"/>
   </service>

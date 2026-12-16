@@ -85,3 +85,64 @@ test('window placement accepts conversational phrases and stays bounded',()=>{
  }
  assert.equal(E.sequence('snap right then show grid').length,2)
 })
+test('interrupts work through wake gating, replacements respect the wake phrase',()=>{
+ for(const phrase of ['Wait','stop.','रुको','ఆగు','hold on!','Cancel']){
+  assert.deepEqual(E.speech(phrase,'',true),{body:'',interrupt:true,woke:false})
+ }
+ assert.equal(E.speech('Hey SkyGlide, wait, Type Hello','',true).body,'Type Hello')
+ assert.equal(E.speech('Pilot, open Calculator','Pilot',true).body,'open Calculator')
+ assert.equal(E.speech('pilotage, snap left','pilot',true).body,'')
+ assert.equal(E.speech('waiter').interrupt,false)
+ assert.equal(E.speech('type stop').interrupt,false)
+ assert.equal(E.speech('stop listening').body,'stop listening')
+})
+test('search refinements expire and stay local until approved',()=>{
+ const c={query:'laptops',time:100}
+ assert.equal(E.redirect('under ₹70,000',c,400),'search for laptops under ₹70,000')
+ assert.equal(E.redirect('only gaming laptops',c,400),'search for gaming laptops')
+ assert.equal(E.redirect('under ₹70,000',c,91000),'under ₹70,000')
+ assert.equal(E.redirect('type under ₹70,000',c,400),'type under ₹70,000')
+ assert.equal(E.direct('open Chrome and search for laptops').chrome,true)
+})
+test('local commands handle mixed languages without changing dictation',()=>{
+ for(const cmd of ['Chrome खोलो','क्रोम खोलो','Chrome open cheyyi','క్రోమ్ తెరువు'])
+  assert.equal(E.direct(cmd).value,'chrome')
+ assert.equal(E.direct('type Chrome खोलो').value,'Chrome खोलो')
+ assert.equal(E.direct('नीचे स्क्रॉल करो').value,'down')
+ assert.equal(E.direct('గ్రిడ్ చూపించు').kind,'grid')
+})
+test('routines cannot store arbitrary commands, credentials or hidden control characters',()=>{
+ for(const steps of Object.values(E.recipes))assert.deepEqual(E.routine(steps),steps)
+ for(const text of ['type password','click send','enter','open cmd','search for test','show desktop','press paste','undo layout'])
+  assert.throws(()=>E.routine([text]))
+ assert.throws(()=>E.routine(Array(9).fill('scroll up')))
+ assert.throws(()=>E.check({kind:'type',value:'hidden\u202Etxt'}))
+ assert.equal(E.quick(E.direct('Open Terminal')),false)
+ assert.equal(E.direct('undo what you just did').value,'undo layout')
+})
+test('teaching commands are strictly read-only even with actionable labels',()=>{
+ for(const [text,shape] of [['circle number 12','circle'],['draw an arrow to save','arrow'],['highlight button two','highlight']]){
+  const aim=E.direct(text)
+  assert.equal(aim.kind,'point')
+  assert.equal(aim.shape,shape)
+  assert.ok(!E.quick(aim))
+ }
+ assert.equal(E.check({kind:'point',x:1,y:2,shape:'click'}).shape,'')
+})
+test('project directories reject network paths, option injection and alternate data streams',()=>{
+ assert.ok(E.validProject('C:\\Work\\SkyGlide'))
+ for(const path of ['\\\\server\\share','-open','C:\\','C:\\docs\\..\\unsafe','C:\\docs" --flags','C:\\file:extra','C:\\x\napp'])
+  assert.equal(E.validProject(path),false)
+ assert.equal(E.direct('Open my project in VS Code').project,true)
+ assert.equal(E.downloadCategory('Invoice.PDF'),'Documents')
+ assert.equal(E.downloadCategory('photo.jpg.exe'),'Review')
+ assert.equal(E.speech('cancel and open Chrome').redirect,undefined)
+ assert.equal(E.speech('wait, open Chrome').redirect,true)
+})
+test('text context is deliberate, time limited and separate from desktop history',()=>{
+ const old={question:'Q',answer:'A',time:5}
+ assert.equal(E.conversation('Ask a new question',old,50).length,2)
+ assert.deepEqual(E.conversation('Follow up, why?',old,50).slice(1).map(m=>m.content),['Q','A','why?'])
+ assert.throws(()=>E.conversation('Follow up, why?',old,300006))
+ assert.equal(E.conversation('type ask hello',old,50),null)
+})

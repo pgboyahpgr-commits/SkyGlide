@@ -109,12 +109,14 @@ bool openFolder(string name){
  bool ok=(INT_PTR)ShellExecuteW(bar,L"open",path,nullptr,nullptr,SW_SHOWNORMAL)>32;
  CoTaskMemFree(path);return ok;
 }
-bool searchWeb(string query){
+#include "workflows.h"
+bool searchWeb(string query,bool chrome){
  if(query.empty()||query.size()>600)return false;
  string link="https://www.google.com/search?q=";
  for(unsigned char c:query){
  if((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z'))link+=c;
  else{char hex[4];snprintf(hex,4,"%%%02X",c);link+=hex;}}
+ if(chrome)return openTool("chrome",wide(link));
  return (INT_PTR)ShellExecuteW(bar,L"open",wide(link).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
 }
 bool showingButtons=false;
@@ -143,32 +145,68 @@ void showGrid(bool buttons=false){
  SetWindowPos(grid,HWND_TOPMOST,area.left,area.top,area.right-area.left,area.bottom-area.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  InvalidateRect(grid,nullptr,TRUE);SetTimer(bar,4,16000,nullptr);
 }
-// Paint into a fixed, color-keyed pane. A changing window region can be
-// lost when the desktop compositor coalesces multiple animation frames.
+// This cursor is an overlay only. The physical cursor stays with the user
+// until the reviewed action passes its final hit test.
+POINT departure;
+DWORD flightMs=220;
+string shape;
+wstring caption;
+bool ripple=false;
+constexpr int paneW=280,paneH=168;
 LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_NCHITTEST)return HTTRANSPARENT;
  if(m!=WM_PAINT)return DefWindowProc(h,m,w,l);
+ using namespace Gdiplus;
  PAINTSTRUCT ps;HDC dest=BeginPaint(h,&ps);
  HDC dc=CreateCompatibleDC(dest);
- HBITMAP bitmap=CreateCompatibleBitmap(dest,88,88);
+ HBITMAP bitmap=CreateCompatibleBitmap(dest,paneW,paneH);
  auto oldBitmap=SelectObject(dc,bitmap);
- RECT bounds{0,0,88,88};FillRect(dc,&bounds,(HBRUSH)GetStockObject(BLACK_BRUSH));
- auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
- double age=GetTickCount()-ping;
- auto ring=[&](int r,int size,COLORREF color){
-   HPEN p=CreatePen(PS_SOLID,size,color);
-   auto old=SelectObject(dc,p);Ellipse(dc,44-r,44-r,45+r,45+r);
-   SelectObject(dc,old);DeleteObject(p);
- };
- int r=20+int(10*exp(-age/190.)+2*cos(age/160.));
- ring(r,9,RGB(22,47,115));
- ring(r,6,RGB(248,255,255));
- ring(r,4,RGB(30,125,255));
- ring(3,3,RGB(255,255,255));ring(2,2,RGB(30,125,255));
- BitBlt(dest,0,0,88,88,dc,0,0,SRCCOPY);
- SelectObject(dc,oldBrush);SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);
- EndPaint(h,&ps);return 0;
+ {
+ Graphics g(dc);
+ g.Clear(Color(0,0,0));
+ g.TranslateTransform(paneW/2,paneH/2);
+ DWORD age=GetTickCount()-ping;
+ float t=flightMs?min(1.f,float(age)/flightMs):1.f;
+ Pen ink(Color(21,44,89),9),white(Color(248,255,255),6),blue(Color(30,125,255),4);
+ SolidBrush mint(Color(137,250,217)),tail(Color(78,155,255)),navy(Color(17,37,64));
+ if(ripple){
+  int r=10+int(52*min(1.f,age/330.f));
+  g.DrawEllipse(&blue,-r,-r,r*2,r*2);
+  g.DrawEllipse(&white,5-r,5-r,r*2-10,r*2-10);
+ }else if(t==1){
+  int radius=flightMs?20+int(8*exp(-(age-flightMs)/170.)+2*cos(age/160.)):22;
+  for(auto pen:{&ink,&white,&blue}){
+   if(shape=="highlight")g.DrawRectangle(pen,-64,-20,128,40);
+   else if(shape=="arrow"){
+    g.DrawLine(pen,-65,41,-6,4);g.DrawLine(pen,-26,3,-6,4);g.DrawLine(pen,-6,4,-13,23);
+   }else g.DrawEllipse(pen,-radius,-radius,2*radius,2*radius);
+  }
+  if(!caption.empty()){
+   int y=markPoint.y+80>area.bottom?-78:45;
+   int x=clamp(int(area.left-markPoint.x+4),-96, -60);
+   if(markPoint.x+x+192>area.right)x=-136;
+   FontFamily family(L"Segoe UI");Font font(&family,14,FontStyleBold,UnitPixel);
+   StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
+   fmt.SetTrimming(StringTrimmingEllipsisCharacter);fmt.SetFormatFlags(StringFormatFlagsNoWrap);
+   g.FillRectangle(&navy,x,y,192,30);
+   g.DrawString(caption.c_str(),-1,&font,RectF(float(x+5),float(y),182,30),&fmt,&mint);
+  }
+ }
+ if(!ripple){
+  if(t==1)g.TranslateTransform(19,-22);
+  Point wing[]={{0,0},{30,-12},{10,7}};
+  Point fold[]={{10,7},{30,-12},{18,17}};
+  g.FillPolygon(&mint,wing,3);g.FillPolygon(&tail,fold,3);
+ }
+ }
+ BitBlt(dest,0,0,paneW,paneH,dc,0,0,SRCCOPY);
+ SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);EndPaint(h,&ps);return 0;
 }
 void animateMarker(){
+ double t=flightMs?min(1.,double(GetTickCount()-ping)/flightMs):1.;
+ double ease=1.-pow(1.-t,3.);
+ int x=int(departure.x+(markPoint.x-departure.x)*ease);
+ int y=int(departure.y+(markPoint.y-departure.y)*ease-180*ease*(1-ease));
+ SetWindowPos(marker,HWND_TOPMOST,x-paneW/2,y-paneH/2,paneW,paneH,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  InvalidateRect(marker,nullptr,FALSE);UpdateWindow(marker);
 }
