@@ -270,6 +270,7 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
 }
 void unmark(){KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
 string boundTitle;
+DWORD boundPid=0;
 vector<COLORREF> pixels;
 vector<COLORREF> sample(POINT p){
  // Read from the compositor only once per check.
@@ -527,6 +528,13 @@ void bridge(const char* id,const char* raw,void*){
  if(!valid(target)){bad("Select another application first.");return;}
  done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
  }
+ if(op=="placed"){
+  if(!bound||!valid(bound)||bound!=target||GetForegroundWindow()!=bound||
+     boundPid!=processId(bound)||arg!=to_string(ticket)){
+   bad("Focus changed. I stopped the sequence.");return;
+  }
+  done(layoutReached(bound,a[3])?"true":"false");return;
+ }
  if(op=="launched"){
  done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
  }
@@ -556,7 +564,7 @@ void bridge(const char* id,const char* raw,void*){
   liveTicket=watch.version;arg="image";
  }
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
- bound=target;boundTitle=title(bound);
+ bound=target;boundPid=processId(bound);boundTitle=title(bound);
  if(boundTitle.find("SkyGlide settings")!=string::npos||boundTitle.find("GlideCue settings")!=string::npos){bad("Switch away from SkyGlide settings first.");return;}
  if(arg!="layout"&&protectedFocus()){bad("Focus a non-password control in the target app.");return;}
  string names=arg=="basic"||arg=="layout"||arg=="image"?"[]":controls(bound,arg=="buttons");
@@ -604,7 +612,7 @@ void bridge(const char* id,const char* raw,void*){
  done("true");return;
  }
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
- if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
+ if(atoi(arg.c_str())!=ticket||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}

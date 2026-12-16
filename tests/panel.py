@@ -12,6 +12,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
+ if(op==='placed')return window.placements?.shift()??true
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
@@ -306,6 +307,18 @@ with sync_playwright() as pw:
  cmd('Explain this chart')
  assert p.is_visible('#share') and count('ask')==asks+1
  p.click('#denyShare')
+ fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
+ fire('focus');p.click('#hands');fire('micReady')
+ p.evaluate("window.placements=[false,false,true]")
+ fire('heard','snap right then maximize')
+ p.wait_for_timeout(560)
+ assert count('placed')==3 and count('act')==12
+ p.evaluate("window.placements=[false,false,false]")
+ fire('heard','snap left then scroll down')
+ p.locator('#state').get_by_text('Next step',exact=True).wait_for(state='attached')
+ fire('target','Unrelated dialog')
+ p.wait_for_timeout(450)
+ assert count('act')==13 and p.text_content('#state')=='Paused'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

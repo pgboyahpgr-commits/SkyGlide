@@ -612,10 +612,28 @@ async function settle(p,version){
  if(targetVersion===version)throw Error('No new window was detected. I stopped the sequence.')
  }
  const arrived=targetVersion
+ if(p.a.kind==='window'){
+ // A successful asynchronous move only means Windows queued it. Keep the
+ // task interruptible while the app processes the change.
+ if(!p.args[0]||p.a.value==='minimize')throw Error('The active window changed. Start a new command.')
+ const deadline=performance.now()+1500
+ let delay=24
+ do{
+ await wait(delay)
+ if(gen!==p.g)return
+ if(version!==targetVersion)break
+ const ready=await call('placed',p.args[0],p.a.value)
+ if(gen!==p.g)return
+ if(ready===true&&version===targetVersion)return
+ delay=Math.min(delay*2,160)
+ }while(performance.now()<deadline)
+ throw Error('I could not verify the window layout. Remaining steps cancelled.')
+ }
  await wait(p.a.kind==='open'?110:p.a.kind==='media'?50:140)
  if(gen!==p.g)return
- if(targetVersion!==arrived&&p.a.kind==='open')throw Error('Focus changed again. I stopped the sequence.')
+ if(p.a.kind==='switch'?targetVersion-version>1:targetVersion!==(p.a.kind==='open'?arrived:version))throw Error('Focus changed again. I stopped the sequence.')
  if(p.a.kind!=='open')return
+ if(targetVersion!==version+1)throw Error('Several windows opened. Check the target before continuing.')
  if(!['pictures','downloads','documents','music','videos'].includes(p.a.value)){
  if(!await call('launched',p.a.value))throw Error('I could not verify the opened app. Remaining steps cancelled.')
  return
@@ -643,7 +661,10 @@ async function approve(){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- await wait(quick?25:p.automatic?100:380)
+ // The native arm still rejects any intervening input. Only shorten
+ // reversible, hands-free placements and local launches with no review.
+ const fast=quick&&(p.a.kind==='open'||(p.a.kind==='window'&&p.args[0]))
+ await wait(fast?10:quick?20:p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false

@@ -80,21 +80,32 @@ bool globalMove(string op){
  }
  return false;
 }
+bool layoutRect(HWND w,const string& op,RECT& out){
+ if(op!="snap left"&&op!="snap right"&&op!="center")return false;
+ MONITORINFO m{sizeof m};if(!GetMonitorInfo(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST),&m))return false;
+ RECT r=m.rcWork;int ww=r.right-r.left;
+ int x=op=="center"?ww/8:op=="snap right"?ww/2:0;
+ int width=op=="center"?3*ww/4:ww/2;
+ out={r.left+x+8,r.top+80,r.left+x+width-8,r.bottom-6};
+ return !IsRectEmpty(&out);
+}
+bool layoutReached(HWND w,const string& op){
+ if(op=="maximize")return IsZoomed(w);
+ if(op=="restore")return !IsZoomed(w)&&!IsIconic(w);
+ RECT actual{},expected{};
+ if(!layoutRect(w,op,expected)||!GetWindowRect(w,&actual))return false;
+ return abs(actual.left-expected.left)<=12&&abs(actual.top-expected.top)<=12&&
+        abs(actual.right-expected.right)<=12&&abs(actual.bottom-expected.bottom)<=12;
+}
 bool arrange(HWND w,string op){
  if(!appWindow(w))return false;
  if(op=="minimize")return ShowWindowAsync(w,SW_MINIMIZE);
  if(op=="maximize")return ShowWindowAsync(w,SW_MAXIMIZE);
  if(op=="restore")return ShowWindowAsync(w,SW_RESTORE);
- if(op!="snap left"&&op!="snap right"&&op!="center")return false;
- MONITORINFO m{sizeof m};if(!GetMonitorInfo(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST),&m))return false;
- RECT r=m.rcWork;int ww=r.right-r.left,hh=r.bottom-r.top;
- // A freshly opened Explorer can take seconds to process a synchronous
- // window message. Queue both requests on its thread so Stop remains usable.
+ RECT r{};if(!layoutRect(w,op,r))return false;
+ // Never wait for a foreign UI thread in the input handler.
  if(IsZoomed(w)&&!ShowWindowAsync(w,SW_RESTORE))return false;
- int inset=8,top=80;
- int x=op=="center"?ww/8:op=="snap right"?ww/2:0;
- int width=op=="center"?3*ww/4:ww/2;
- return SetWindowPos(w,nullptr,r.left+x+inset,r.top+top,width-2*inset,hh-top-6,SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS);
+ return SetWindowPos(w,nullptr,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS);
 }
 bool openFolder(string name){
  const KNOWNFOLDERID *folder=nullptr;
