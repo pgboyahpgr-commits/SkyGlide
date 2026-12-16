@@ -1,0 +1,297 @@
+// A read-only scene consists of small per-pixel-alpha windows. Completed
+// strokes keep their last surface. Only the current stroke needs repainting.
+namespace Ink {
+using namespace Gdiplus;
+constexpr int limit=5;
+constexpr DWORD lifetime=20000;
+struct Item {
+ POINT at{};
+ string shape;
+ wstring text;
+ RECT card{},tile{};
+ vector<PointF> path;
+ DWORD start{},writeTime{};
+};
+struct Layer {
+ HWND hwnd{};
+ HDC dc{};
+ HBITMAP bitmap{};
+ HGDIOBJ old{};
+ void* bits{};
+ int w=0,h=0;
+ void release(){
+  if(dc){SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);}
+  dc=nullptr;bits=nullptr;w=h=0;
+ }
+ void hide(){if(hwnd&&IsWindowVisible(hwnd))ShowWindow(hwnd,SW_HIDE);}
+ bool prepare(int width,int height){
+  if(!hwnd){
+   hwnd=CreateWindowEx(WS_EX_TOPMOST|WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,
+    L"SkyGlideInk",nullptr,WS_POPUP,0,0,1,1,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
+   if(!hwnd)return false;
+  }
+  if(dc&&w==width&&h==height)return true;
+  release();
+  if(width<1||height<1||width>1800||height>1200)return false;
+  BITMAPINFO info{};
+  info.bmiHeader={sizeof(BITMAPINFOHEADER),width,-height,1,32,BI_RGB};
+  dc=CreateCompatibleDC(nullptr);
+  if(!dc)return false;
+  bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+  if(!bitmap){DeleteDC(dc);dc=nullptr;return false;}
+  old=SelectObject(dc,bitmap);w=width;h=height;
+  return true;
+ }
+ bool present(int x,int y){
+  POINT dest{x,y},source{};
+  SIZE size{w,h};
+  BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+  if(!UpdateLayeredWindow(hwnd,nullptr,&dest,&size,dc,&source,0,&blend,ULW_ALPHA))return false;
+  if(!IsWindowVisible(hwnd))ShowWindow(hwnd,SW_SHOWNOACTIVATE);
+  return true;
+ }
+};
+Layer layers[limit],plane;
+vector<Item> items;
+int completed=0;
+DWORD began=0,travel=220;
+float scale=1;
+POINT origin{};
+bool follow=true,following=false;
+float px=0,py=0;
+DWORD motion=0;
+LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_NCHITTEST)return HTTRANSPARENT;
+ if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+ return DefWindowProc(h,m,w,l);
+}
+void init(HINSTANCE inst){
+ WNDCLASS wc{};wc.lpfnWndProc=proc;wc.hInstance=inst;wc.lpszClassName=L"SkyGlideInk";
+ RegisterClass(&wc);
+}
+void clear(){
+ KillTimer(bar,8);plane.hide();following=false;
+ for(int i=0;i<int(items.size());i++){
+  auto& layer=layers[i];layer.hide();
+  if(layer.bits)SecureZeroMemory(layer.bits,layer.w*layer.h*4);
+ }
+ items.clear();completed=0;
+}
+void movePlane(float x,float y,float unit){
+ int size=int(ceil(56*unit));
+ bool newImage=!plane.dc||plane.w!=size;
+ if(!plane.prepare(size,size))return;
+ int left=int(round(x))-size/2,top=int(round(y))-size/2;
+ if(newImage){
+  {
+   Bitmap surface(size,size,4*size,PixelFormat32bppPARGB,(BYTE*)plane.bits);
+   Graphics g(&surface);g.Clear(Color(0,0,0,0));g.SetSmoothingMode(SmoothingModeAntiAlias);
+   g.ScaleTransform(unit,unit);
+   PointF wing[]={{28,28},{56,16},{46,43},{40,33}};
+   PointF fold[]={{40,33},{56,16},{46,43}};
+   PointF crease[]={{39,33},{55,17},{42,35},{40,40}};
+   SolidBrush mint(Color(142,255,229)),blue(Color(53,139,255)),deep(Color(23,66,143));
+   Pen rim(Color(220,15,35,69),3);rim.SetLineJoin(LineJoinRound);
+   g.TranslateTransform(-1.f,0.f);
+   g.DrawPolygon(&rim,wing,4);g.FillPolygon(&mint,wing,4);
+   g.FillPolygon(&blue,fold,3);g.FillPolygon(&deep,crease,4);
+  }
+  plane.present(left,top);
+ }
+ SetWindowPos(plane.hwnd,HWND_TOPMOST,left,top,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
+}
+// Follow only while listening in the compact overlay. The existing input
+// timer supplies positions. Stop scheduling animation once the plane settles.
+void hover(POINT cursor,HWND current){
+ if(!items.empty())return;
+ if(!follow||!listening||locked||!compactNative||dockBusy||current!=target||
+    !valid(target)||IsWindowVisible(marker)||IsWindowVisible(grid)||
+    GetAncestor(WindowFromPoint(cursor),GA_ROOT)!=target){
+  plane.hide();following=false;return;
+ }
+ float unit=clamp(GetDpiForWindow(target)/96.f,1.f,2.5f);
+ DWORD now=GetTickCount();
+ if(!following){px=float(cursor.x);py=float(cursor.y);motion=now;following=true;}
+ float dx=cursor.x-px,dy=cursor.y-py;
+ if(abs(dx)+abs(dy)>.6f){
+  px+=dx*(reduced?1.f:.45f);py+=dy*(reduced?1.f:.45f);motion=now;
+ }else if(now-motion>1800&&IsWindowVisible(plane.hwnd))return;
+ float lift=reduced?0.f:3.f*sin(min(1.f,(now-motion)/1800.f)*6.283185f);
+ RECT box{};GetWindowRect(target,&box);
+ float x=px+(px+55*unit>box.right?-60:17)*unit;
+ float y=py+(py-44*unit<box.top?34:-24)*unit;
+ movePlane(x,y+lift,unit);
+}
+int overlap(const RECT& a,const RECT& b){
+ RECT r{};return IntersectRect(&r,&a,&b)?(r.right-r.left)*(r.bottom-r.top):0;
+}
+void layout(Item& m,int index){
+ // All coordinates are physical screen pixels, including negative monitor origins.
+ auto u=[](float n){return int(round(n*scale));};
+ int x=m.at.x,y=m.at.y;
+ m.tile={x-u(85),y-u(58),x+u(85),y+u(58)};
+ if(!m.text.empty()){
+  int w=u(clamp(int(m.text.size())*11+55,128,288));
+  int h=u(m.text.size()>20?76:48);
+  if(w>area.right-area.left-8||h>area.bottom-area.top-8)return;
+  RECT panel{};GetWindowRect(bar,&panel);
+  int best=INT_MAX;
+  for(auto delta:vector<POINT>{{-w/2,u(46)},{-w/2,-h-u(46)},{u(86),-h/2},{-w-u(86),-h/2}}){
+   int left=clamp(x+int(delta.x),int(area.left+4),int(area.right-w-4));
+   int top=clamp(y+int(delta.y),int(area.top+4),int(area.bottom-h-4));
+   RECT r{left,top,left+w,top+h};
+   int score=overlap(r,panel)*3;
+   for(int i=0;i<int(items.size());i++){
+    POINT a=items[i].at;
+    score+=overlap(r,{a.x-u(36),a.y-u(26),a.x+u(36),a.y+u(26)})*4;
+    if(i<index)score+=overlap(r,items[i].card)*3;
+   }
+   if(score<best){best=score;m.card=r;}
+  }
+  RECT bounds{};UnionRect(&bounds,&m.card,&m.tile);m.tile=bounds;
+ }
+ auto point=[&](float dx,float dy){m.path.emplace_back(x+dx*scale,y+dy*scale);};
+ for(int i=0;i<=72;i++){
+  float t=i/72.f,a=t*6.65f-.7f;
+  if(m.shape=="circle")point((48+2*t)*cos(a),29*sin(a)-3*cos(a));
+  else if(m.shape=="underline")point(-68+136*t,18-5*sin(3.14f*t)+1.8f*sin(8*t));
+  else if(m.shape=="highlight"){
+   float f=t*4;point(f<1?-64+128*f:f<2?64:f<3?64-128*(f-2):-64,
+                    f<1?-22:f<2?-22+44*(f-1):f<3?22:22-44*(f-3));
+  }else{
+   float direction=x-area.left<u(80)?-1.f:1.f;
+   float side=area.bottom-y<u(52)?-1.f:1.f;
+   float f=min(t/.7f,1.f);
+   if(t<=.7f)point(direction*(-70+64*f),side*(38-36*f*f));
+   else{
+    float wing=(t-.7f)/.3f;
+    float k=wing<.33f?wing*3:wing<.66f?2-wing*3:(wing-.66f)*3;
+    point(direction*(-6-(wing<.66f?19:4)*k),side*(2+(wing<.66f?-3:17)*k));
+   }
+  }
+ }
+}
+bool paint(Item& m,int index,float trace,float write){
+ auto& layer=layers[index];
+ RECT r=m.tile;
+ if(!layer.prepare(r.right-r.left,r.bottom-r.top))return false;
+ {
+  Bitmap surface(layer.w,layer.h,layer.w*4,PixelFormat32bppPARGB,(BYTE*)layer.bits);
+  Graphics g(&surface);g.Clear(Color(0,0,0,0));
+  g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+  g.TranslateTransform(float(-r.left),float(-r.top));
+  g.SetClip(Rect(area.left,area.top,area.right-area.left,area.bottom-area.top));
+  Color shade(20,35,65),accent(112,255,211),blue(38,123,255);
+  int n=1+int(trace*(m.path.size()-1));
+  if(m.shape=="highlight"&&trace==1){
+   SolidBrush tint(Color(60,77,194,255));g.FillRectangle(&tint,m.at.x-64*scale,m.at.y-22*scale,128*scale,44*scale);
+  }
+  if(n>1){
+   Pen shadow(Color(140,17,38,72),8*scale),border(Color(250,255,255),6*scale),stroke(blue,3.5f*scale);
+   for(auto pen:{&shadow,&border,&stroke}){
+    pen->SetLineCap(LineCapRound,LineCapRound,DashCapFlat);pen->SetLineJoin(LineJoinRound);
+    g.DrawLines(pen,m.path.data(),n);
+   }
+  }
+  if(!m.text.empty()&&write>0){
+   float x=float(m.card.left),y=float(m.card.top),w=m.card.right-x,h=m.card.bottom-y,d=22*scale;
+   GraphicsPath card;
+   card.AddArc(x,y,d,d,180,90);card.AddArc(x+w-d,y,d,d,270,90);
+   card.AddArc(x+w-d,y+h-d,d,d,0,90);card.AddArc(x,y+h-d,d,d,90,90);card.CloseFigure();
+   SolidBrush bg(Color(242,16,29,53)),mint(accent),navy(shade),paper(Color(249,251,255));
+   g.FillPath(&bg,&card);
+   Pen edge(Color(165,146,184,237),1.4f*scale);g.DrawPath(&edge,&card);
+   g.FillEllipse(&mint,x+10*scale,y+h/2-11*scale,22*scale,22*scale);
+   FontFamily ui(L"Segoe UI"),hand(L"Segoe Print");
+   Font digit(&ui,13*scale,FontStyleBold,UnitPixel);
+   StringFormat centered;centered.SetAlignment(StringAlignmentCenter);centered.SetLineAlignment(StringAlignmentCenter);
+   g.DrawString(to_wstring(index+1).c_str(),-1,&digit,RectF(x+10*scale,y,22*scale,h),&centered,&navy);
+   RectF box(x+40*scale,y+2*scale,w-48*scale,h-4*scale);
+   StringFormat fmt;fmt.SetLineAlignment(StringAlignmentCenter);fmt.SetTrimming(StringTrimmingEllipsisCharacter);
+   // Clip the shaped text so partial frames never split a character cluster in the string.
+   if(write<1)g.SetClip(RectF(box.X,box.Y,box.Width*write,box.Height),CombineModeIntersect);
+   Font font(hand.IsAvailable()?&hand:&ui,(m.text.size()>20?15.f:17.f)*scale,FontStyleRegular,UnitPixel);
+   g.DrawString(m.text.c_str(),-1,&font,box,&fmt,&paper);
+  }
+ }
+ return layer.present(r.left,r.top);
+}
+bool stillValid(){
+ return !locked&&valid(bound)&&bound==GetForegroundWindow()&&boundPid==processId(bound)&&same()&&
+        (!liveTicket||(watch.version==liveTicket&&approved(watch)));
+}
+void tick(){
+ if(items.empty())return;
+ DWORD age=GetTickCount()-began;
+ if(age>=lifetime||!stillValid()){clear();return;}
+ if(completed==int(items.size()))return;
+ while(completed<int(items.size())){
+  auto& m=items[completed];
+  if(!reduced&&age<m.start)return;
+  DWORD elapsed=age-m.start;
+  float route=reduced?1.f:min(1.f,elapsed/float(travel));
+  float draw=reduced?1.f:clamp((float(elapsed)-travel)/350.f,0.f,1.f);
+  float write=reduced?1.f:clamp((float(elapsed)-travel-350)/m.writeTime,0.f,1.f);
+  PointF tip=m.path.front();
+  if(route<1){
+   float t=route*route*(3-2*route);
+   tip.X=origin.x+(tip.X-origin.x)*t;
+   tip.Y=origin.y+(tip.Y-origin.y)*t-148*scale*t*(1-t);
+  }else{
+   if(!paint(m,completed,draw,write)){clear();return;}
+   tip=m.path[size_t(draw*(m.path.size()-1))];
+   if(!m.text.empty()&&write>0){
+    tip.X=m.card.left+40*scale+(m.card.right-m.card.left-48*scale)*write;
+    tip.Y=m.card.top+(m.card.bottom-m.card.top)*.65f;
+   }
+  }
+  movePlane(tip.X,tip.Y,scale);
+  if(write<1)return;
+  origin={LONG(tip.X),LONG(tip.Y)};
+  completed++;
+ }
+ // No frame work while the finished notes are being read. Check their
+ // lifetime and window identity at a lower frequency.
+ SetTimer(bar,8,150,nullptr);
+}
+bool start(const vector<string>& args){
+ vector<Item> scene;
+ for(int i=4;i<4+limit&&!args[i].empty();i++){
+  const auto& raw=args[i];
+  size_t offset=0;
+  auto read=[&](){
+   auto end=raw.find(',',offset);
+   if(end==string::npos)return string{};
+   auto field=raw.substr(offset,end-offset);offset=end+1;return field;
+  };
+  auto coord=[&](){
+   string n=read();
+   return n.empty()||n.size()>3||n.find_first_not_of("0123456789")!=string::npos?-1:atoi(n.c_str());
+  };
+  int x=coord(),y=coord();
+  Item m;m.shape=read();m.text=wide(raw.substr(offset));
+  if(x<0||y<0||m.text.size()>48||(m.shape=="write"&&m.text.empty())||
+     (m.shape!="write"&&m.shape!="underline"&&m.shape!="highlight"&&m.shape!="circle"&&m.shape!="arrow"))return false;
+  for(wchar_t ch:m.text)if(ch<32||(ch>=127&&ch<=159)||(ch>=0x2028&&ch<=0x202e)||(ch>=0x2066&&ch<=0x2069))return false;
+  m.at=xy(x,y);
+  if(!hit(m.at))return false;
+  scene.push_back(std::move(m));
+ }
+ if(scene.empty()||!args[4+limit].empty())return false;
+ clear();items=std::move(scene);
+ scale=clamp(GetDpiForWindow(bound)/96.f,1.f,2.5f);
+ travel=clamp(atoi(args[3].c_str()),100,400);
+ DWORD cursor=0;
+ for(int i=0;i<int(items.size());i++){
+  auto& m=items[i];layout(m,i);
+  if(m.path.empty()){clear();return false;}
+  m.start=cursor;
+  m.writeTime=m.text.empty()?1:DWORD(200+min(650,int(m.text.size())*21));
+  cursor+=travel+350+m.writeTime;
+ }
+ GetCursorPos(&origin);
+ began=GetTickCount();
+ if(!SetTimer(bar,8,16,nullptr)){clear();return false;}
+ tick();return !items.empty();
+}
+}
