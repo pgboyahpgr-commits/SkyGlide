@@ -84,7 +84,7 @@ function choose(){
  $('key').value='';$('key').placeholder=saved?.hasKey?'Leave blank to keep current key':'Paste your API key'
  $('forget').hidden=!saved?.hasKey
  if(!cloud)$('remember').checked=$('neural').checked=false
- $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the current image, request and steps in this task. OpenAI images require a separate preview and click. Testing only checks model access.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
+ $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the current image, request and steps in this task. Review each image and click to share it once. Testing only checks model access.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
  report('');motion()
 }
 for(const n of all('input[name=provider]'))n.onchange=choose

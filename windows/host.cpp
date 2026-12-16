@@ -308,7 +308,7 @@ bool launch(string name){
 struct Handle{HINTERNET h{};~Handle(){if(h)WinHttpCloseHandle(h);}};
 string http(bool local,string key,string body,int gen,bool speech=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.5",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
@@ -384,6 +384,15 @@ void bridge(const char* id,const char* raw,void*){
  bad("Windows is locked.");return;
  }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
+ if(op=="downloads"){
+ thread([seq=string(id),gen=int(epoch)](){
+ string result=downloads();
+ reply(web,seq.c_str(),0,gen==epoch?result.c_str():"null");
+ }).detach();return;
+ }
+ if(op=="pointed"){
+ done(quote(focus()&&!protectedFocus()?pointedControl():""));return;
+ }
  if(op=="phones"){
  string list="[";
  for(auto& entry:bonded()){
@@ -511,6 +520,15 @@ void bridge(const char* id,const char* raw,void*){
  if(ok)done("true");else bad(kind=="switch"?"Use a unique open window title. Say list windows.":"Windows could not complete that request.");return;
  }
  if(kind=="open"&&op=="act"){
+ if(value=="vs code"&&!a[10].empty()){
+ auto path=wide(a[10]);
+ auto attr=GetFileAttributesW(path.c_str());
+ if(path.size()<4||path.size()>240||!iswalpha(path[0])||path.substr(1,2)!=L":\\"||
+    path.find_first_of(L"\"\r\n")!=wstring::npos||path.back()==L'\\'||attr==INVALID_FILE_ATTRIBUTES||
+    !(attr&FILE_ATTRIBUTE_DIRECTORY)||!openTool(value,L"\""+path+L"\"")){
+ bad("Check the project folder and VS Code installation.");return;}
+ done("true");return;
+ }
  if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}

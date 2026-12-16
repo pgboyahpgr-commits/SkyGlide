@@ -129,3 +129,13 @@ test('teaching commands are strictly read-only even with actionable labels',()=>
  }
  assert.equal(E.check({kind:'point',x:1,y:2,shape:'click'}).shape,'')
 })
+test('project directories reject network paths, option injection and alternate data streams',()=>{
+ assert.ok(E.validProject('C:\\Work\\SkyGlide'))
+ for(const path of ['\\\\server\\share','-open','C:\\','C:\\docs\\..\\unsafe','C:\\docs" --flags','C:\\file:extra','C:\\x\napp'])
+  assert.equal(E.validProject(path),false)
+ assert.equal(E.direct('Open my project in VS Code').project,true)
+ assert.equal(E.downloadCategory('Invoice.PDF'),'Documents')
+ assert.equal(E.downloadCategory('photo.jpg.exe'),'Review')
+ assert.equal(E.speech('cancel and open Chrome').redirect,undefined)
+ assert.equal(E.speech('wait, open Chrome').redirect,true)
+})

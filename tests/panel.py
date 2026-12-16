@@ -13,6 +13,8 @@ with sync_playwright() as pw:
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
+ if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
+ if(op==='pointed')return 'Save'
  if(op==='candidate')return {id:'100',title:'Untitled — Notepad'}
  if(op==='phones')return [['007','Demo phone']]
  if(op==='receiveDraft')return 'Snap left'
@@ -39,7 +41,10 @@ with sync_playwright() as pw:
  assert count('act')==1
  cmd('click save');fire('target','Another window');assert p.is_hidden('#review')
  p.click('#prefs');p.select_option('#provider','local');snap('settings');p.click('#save')
- cmd('open the format menu for me');p.click('#allow');p.wait_for_timeout(1450)
+ p.evaluate("const local=document.createElement('canvas');window.testImage=local.toDataURL('image/jpeg').split(',')[1]")
+ cmd('open the format menu for me')
+ assert count('ask')==0
+ p.click('#shareOnce');p.click('#allow');p.click('#shareOnce');p.wait_for_timeout(120)
  assert count('ask')==2 and count('act')==2 and p.inner_text('#message')=='The menu is open.'
  cmd('point to Save')
  assert count('ask')==2 and p.evaluate("calls.filter(x=>x[0]==='look').at(-1)[1]==='labels'")
@@ -139,6 +144,7 @@ with sync_playwright() as pw:
  p.click('#cancel')
  p.click('#sessionBtn')
  p.fill('#customWake','Hey Pilot')
+ p.fill('#project',r'C:\Work\Demo')
  p.fill('#shortcut','my morning')
  p.fill('#steps','Open Notepad\nType private data');p.click('#savePersonal')
  assert not count('savePersonal')
@@ -156,8 +162,16 @@ with sync_playwright() as pw:
  assert p.is_hidden('#watchStrip')
  fire('observation','20|1|1')
  assert p.is_hidden('#watchStrip')
+ cmd('Organize my downloads')
+ assert p.locator('#files div').count()==3 and p.locator('#files bdi b').count()==0
+ assert 'Documents' in p.inner_text('#files') and count('act')==10
+ cmd('What am I pointing at?')
+ assert p.inner_text('#message')=='Save' and not p.is_visible('#downloads')
+ cmd('Open my project in VS Code')
+ assert p.is_visible('#review') and r'C:\Work\Demo' in p.inner_text('#message')
+ p.click('#cancel')
  cmd('Highlight Save')
- assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1).slice(-2)")==['highlight','100']
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1).slice(-3,-1)")==['highlight','100']
  cmd('Start my morning')
  assert p.is_visible('#review') and 'notepad' in p.inner_text('#message').lower()
  p.click('#cancel')

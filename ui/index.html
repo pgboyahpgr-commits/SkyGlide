@@ -116,6 +116,7 @@ body{background:#0e1117}
 .light #examples button:hover{background:#e3ebfb}
 #shell.running #status:before{animation:halo 1.1s ease-in-out infinite}
 #shell.finished #status:before{background:none;box-shadow:none;width:10px;height:5px;border-radius:0;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg);animation:appear .2s}
+#files{overflow:auto;max-height:200px;margin-bottom:7px}#files div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #839bbb33;padding:5px 1px;font-size:13px}#files bdi{overflow-wrap:anywhere}#files b{white-space:nowrap;color:#6d9de6}#downloads{margin-bottom:14px}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -128,6 +129,7 @@ body{background:#0e1117}
 <div id="heard"></div><div id="message">What can I do for you?</div>
 <div id="hint">Try “Open Pictures, then snap left” in hands-free mode.</div></div>
 <div id="share" hidden><img id="snapshot" alt="Exact image for OpenAI"><div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
+<div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
@@ -141,6 +143,7 @@ body{background:#0e1117}
 <label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
+<label>VS Code project folder<input class="field" id="project" maxlength="240" placeholder="C:\Users\me\work\project" autocomplete="off"></label>
 <h3>My routine</h3>
 <p class="small">Say “Start” and your shortcut. Review each step as it runs. Use up to eight navigation commands, one per line.</p>
 <input class="field" id="shortcut" maxlength="36" placeholder="Daily setup" aria-label="Routine name">

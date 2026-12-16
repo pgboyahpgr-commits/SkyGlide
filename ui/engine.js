@@ -52,7 +52,7 @@ function speech(text,wake='',required=false){
  const trigger=body.match(/^(?:hold on|wait|stop|cancel|रुको|ఆగు|ఆపు)(?=$|[ ,.!?।])[ ,.!?।]*/i)
  const interrupt=!!trigger
  if(trigger&&norm(body)!=='stop listening')body=body.slice(trigger[0].length)
- return {interrupt,body:required&&!prefix?'':body,woke:!!prefix}
+ return {interrupt,...(trigger&&/^wait|^hold on/i.test(trigger[0])&&body?{redirect:true}:{}),body:required&&!prefix?'':body,woke:!!prefix}
 }
 function redirect(text,context,now){
  if(!context||now-context.time>90000)return text
@@ -77,8 +77,27 @@ function routine(steps){
  return step.trim()
  })
 }
+function downloadCategory(name){
+ const ext=name.toLowerCase().split('.').pop()
+ const groups={
+ Images:['jpg','jpeg','png','gif','webp','svg','heic','avif'],
+ Documents:['pdf','doc','docx','txt','odt','md','rtf'],
+ Slides:['ppt','pptx','odp'],Sheets:['csv','xlsx','xls','ods'],
+ Archives:['zip','7z','rar','gz','tar'],Video:['mkv','mp4','webm','mov'],
+ Audio:['wav','m4a','mp3','flac','ogg']
+ }
+ return Object.keys(groups).find(group=>groups[group].includes(ext))||'Review'
+}
+function validProject(path){
+ return typeof path==='string'&&path.length<=240&&/^[a-z]:\\[^\\]/i.test(path)&&
+ !/["<>|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(path)&&!path.endsWith('\\')&&
+ path.slice(3).split('\\').every(part=>part&&!part.includes(':')&&!/[ .]$/.test(part))
+}
 function direct(text){
  const q=localize(norm(text).replace(/^(please |can you )/,''))
+ if(/^(?:organize|organise|preview) (?:my )?downloads$/.test(q))return {kind:'downloads'}
+ if(/^(?:what am i pointing at|what is under (?:my |the )?(?:pointer|cursor))$/.test(q))return {kind:'pointed'}
+ if(/^open (?:my |the )?project in (?:vs code|vscode|visual studio code)$/.test(q))return {kind:'open',value:'vs code',project:true}
  const draw=q.match(/^(circle|highlight|draw an arrow (?:to|at)|draw a box around) (.+)$/)
  if(draw){
  const aim=direct('point to '+draw[2])
@@ -172,6 +191,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

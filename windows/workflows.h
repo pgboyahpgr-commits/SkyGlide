@@ -60,3 +60,32 @@ bool applyLayout(HWND h,const string& op){
  layouts.push_back(old);
  return true;
 }
+
+// Return names only. Never read file contents, follow links or perform moves.
+string downloads(){
+ PWSTR base=nullptr;
+ if(FAILED(SHGetKnownFolderPath(FOLDERID_Downloads,0,nullptr,&base)))return "null";
+ wstring pattern=wstring(base)+L"\\*";CoTaskMemFree(base);
+ WIN32_FIND_DATAW file{};
+ HANDLE find=FindFirstFileW(pattern.c_str(),&file);
+ if(find==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND?"[]":"null";
+ string items="[";
+ int scanned=0,files=0;
+ do{
+  if(file.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_SYSTEM))continue;
+  if(files++)items+=",";
+  items+=quote(utf(file.cFileName));
+ }while(++scanned<1000&&files<100&&FindNextFileW(find,&file));
+ FindClose(find);
+ return items+"]";
+}
+string pointedControl(){
+ POINT p;
+ if(!ua||!GetCursorPos(&p)||GetAncestor(WindowFromPoint(p),GA_ROOT)!=target)return "";
+ Com<IUIAutomationElement> el;
+ BOOL pw=TRUE;BSTR label=nullptr;
+ if(FAILED(ua->ElementFromPoint(p,&el.p))||!el.p||FAILED(el->get_CurrentIsPassword(&pw))||pw||
+    FAILED(el->get_CurrentName(&label))||!label)return "";
+ string text=utf(label);SysFreeString(label);
+ return text.size()<=300?text:"";
+}
