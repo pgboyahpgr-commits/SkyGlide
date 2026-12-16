@@ -1,25 +1,66 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SkyGlide settings</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#191f28;font:15px/1.5 "Segoe UI Variable","Segoe UI",Arial,sans-serif}button,input,select{font:inherit;color:inherit}button{cursor:pointer;font-weight:600;border:1px solid #dce0e5;background:white;border-radius:12px;padding:11px 18px;transition:background .16s,transform .16s}button:active{transform:scale(.975)}button:disabled{opacity:.54;cursor:default}button:hover{background:#f4f6f8}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #389879}header{border-bottom:1px solid #e3e6e9;background:#fff}header>div,main{width:min(1092px,92%);margin:auto}header>div,.logo,.row,nav,.action{display:flex;align-items:center;gap:12px}header>div{height:76px;justify-content:space-between}.logo{font-weight:650;letter-spacing:-.8px;font-size:23px;gap:9px}.logo svg{width:32px}.logo span{border-left:1px solid #ddd;font-size:15px;letter-spacing:0;padding-left:17px;margin-left:9px;color:#64707c;font-weight:500}
-#link{font-size:13px;font-weight:600;color:#4e5c69}#link:before,.dot{content:"";display:inline-block;background:#b1bbc1;width:8px;height:8px;border-radius:100%;margin-right:9px}#link.live:before{background:#139e78;box-shadow:0 0 0 4px #def7ef}main{display:grid;grid-template-columns:minmax(420px,1.72fr) minmax(300px,1fr);gap:32px;padding:42px 0 60px;align-items:start}
-h1,h2,h3,p{margin:0}h1{font-size:35px;line-height:1.18;letter-spacing:-1.35px;font-weight:650;margin:0 0 10px}h2{font-size:18px;font-weight:650;letter-spacing:-.5px}p,small{color:#626c79}small{display:block;font-size:13px;line-height:1.55;font-weight:400}nav{gap:24px;border-bottom:1px solid #dce0e5;margin:16px 0 23px}nav button{border:0;background:none;border-radius:0;color:#717b86;padding:15px 1px;border-bottom:2px solid transparent}nav button[aria-selected=true]{border-color:#127d67;color:#0b7561}
-.box{border-radius:20px;border:1px solid #dfe3e8;background:#fff;padding:24px;box-shadow:0 2px 3px #10203503}.opt{display:flex;border:1px solid #dfe3e8;align-items:center;gap:16px;padding:15px;margin-top:12px;border-radius:14px;cursor:pointer;transition:background .15s,border-color .15s}.opt:has(:checked){background:#f1fbf7;border-color:#2b987c;box-shadow:0 0 0 .5px #2b987c}.opt input{margin-left:auto;width:18px;height:18px;accent-color:#0c8368;flex-shrink:0}.opt svg{width:24px;height:24px;flex-shrink:0}.opt b{font-weight:600}.entry{display:block;font-weight:600;margin:17px 0 0}.entry input{width:100%;border:1px solid #cfd6dc;border-radius:11px;margin-top:6px;padding:11px 13px;font-weight:400;background:white}#privacy{margin-top:19px}.switch{display:flex;align-items:center;gap:18px;justify-content:space-between;font-weight:600;padding:17px 0;border-bottom:1px solid #ecedef}.switch input{appearance:none;flex-shrink:0;margin:0;width:42px;height:24px;background:#cad0d6;border-radius:30px;cursor:pointer;padding:3px;transition:background .16s}.switch input:before{content:"";display:block;background:white;border-radius:50%;width:18px;height:18px;box-shadow:0 1px 4px #0002;transition:transform .16s}.switch input:checked{background:#0d886a}.switch input:checked:before{transform:translateX(18px)}.switch:last-child{border:0;padding-bottom:0}
-.action{margin:20px 0 0;flex-wrap:wrap;justify-content:flex-end}#save{border-color:#19242f;background:#19242f;color:#fff}#save:hover{background:#264259}#result{font-size:14px;color:#106957;min-height:24px;margin-top:14px}#result.error{color:#ad382c}
-aside{margin-top:6px}.card{border-radius:21px;overflow:hidden;border:1px solid #dfe3e8;background:#fff}.sky{height:204px;position:relative;isolation:isolate;display:grid;place-items:center;background:linear-gradient(155deg,#183d54,#64abaf 60%,#acdbcc);overflow:hidden}.sky svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.pill{background:linear-gradient(120deg,#192631,#0d1017);color:white;display:flex;align-items:center;gap:12px;width:89%;padding:11px 13px;border-radius:48px;font-weight:600;font-size:14px;box-shadow:0 8px 25px #0c203a44}.pill .mic{background:#87f7d8;display:grid;place-items:center;width:38px;height:38px;border-radius:50%}.mic svg{position:static;z-index:1;width:20px;height:20px}.pill small{color:#9df0d9;font-size:10px;letter-spacing:1px}.bars{margin-left:auto;display:flex;align-items:center;gap:3px;margin-right:7px}.bars i{background:#9df0d9;border-radius:5px;width:3px;height:22px;animation:breathe .75s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.19s)}@keyframes breathe{to{transform:scaleY(.17)}}.inside{padding:23px}.inside p{margin-top:6px;font-size:14px}.keys{margin-top:22px}.keys div{display:flex;justify-content:space-between;padding:12px 0;gap:5px;font-size:14px;align-items:center;border-bottom:1px solid #eee}.keys div:last-child{border:0;padding-bottom:0}kbd{font:12px Consolas,monospace;border:1px solid #dfe3e8;background:#f6f7f9;border-radius:6px;padding:3px 6px}aside>small{padding:17px 8px}
-[hidden]{display:none!important}.reduced *{animation:none!important;transition:none!important}.pane:not([hidden]){animation:enter .26s cubic-bezier(.2,0,0,1)}@keyframes enter{from{opacity:0;transform:translateY(7px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:850px){main{display:block;max-width:640px;padding:26px 0}aside{margin-top:20px}.logo span{display:none}.box{padding:17px}nav{gap:16px}nav button{font-size:14px}.opt{gap:10px}.sky{height:170px}.pill{max-width:340px}h1{font-size:30px}}
-nav{flex-wrap:wrap;row-gap:0}.check{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #edf0f3}.check b{font-size:13px;color:#04725d;white-space:nowrap}.check b.missing{color:#945110}#checks{margin-bottom:16px}
-@media(max-width:520px){nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav button{padding:9px 0}}
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color:#162038;font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;--line:#dce2ee;--blue:#2658cf;--muted:#566680}
+body{margin:0;background:linear-gradient(160deg,#e9effc,#f7f9fc 57%,#f3f6fd);min-height:100vh}
+button,input{font:inherit;color:inherit;accent-color:var(--blue)}
+button{cursor:pointer;font-weight:600;background:white;border:1px solid var(--line);padding:11px 18px;border-radius:12px;transition:transform .2s,background .2s,box-shadow .2s}
+button:disabled,input:disabled{opacity:.55;cursor:default}button:enabled:hover{transform:translateY(-2px);box-shadow:0 6px 15px #19296714}button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #6794fc;outline-offset:3px}
+header>div,main{width:min(1120px,92%);margin:auto}header>div,.logo,nav,.switch,.action,.keys>div,.check,#link,.pill,.bars{display:flex;align-items:center}
+header>div,.switch,.check,.keys>div{justify-content:space-between}
+header>div{height:78px;border-bottom:1px solid #cbd5e6}
+.logo{font-weight:720;font-size:21px;letter-spacing:-.85px;gap:10px}.logo svg{width:32px}.logo span{margin-left:7px;padding-left:18px;border-left:1px solid #becbe2;font-size:14px;letter-spacing:0;color:var(--muted);font-weight:500}
+#link{font-size:13px;gap:9px;color:#42536c}#link:before{content:"";width:8px;height:8px;border-radius:50%;background:#aebad2}#link.live:before{background:#039670;box-shadow:0 0 0 5px #05b8811c}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(18px,4vw,56px);padding:42px 0}
+h1,h2,p{margin:0}h1{font-weight:640;font-size:clamp(34px,3vw,46px);line-height:1.1;letter-spacing:-1.7px;margin-bottom:10px}
+h2{font-size:20px;font-weight:640;letter-spacing:-.55px}
+small,p{color:var(--muted)}small{display:block;font-size:13px;line-height:1.48;font-weight:400}
+nav{margin:26px 0 20px;padding:4px;border:1px solid #dbe2f1;border-radius:15px;background:#e6ebf5}
+nav button{flex:1 0 auto;border:0;border-radius:11px;background:none;color:#55657e;padding:10px 6px;font-size:14px}
+nav [aria-selected=true]{background:#fff;box-shadow:0 2px 6px #273d6621;color:#193887}
+.box,.card{background:white;border-radius:24px;border:1px solid var(--line);box-shadow:0 10px 34px #22345c08,0 2px 4px #1b2f5510;overflow:hidden}
+.box,.inside{padding:24px 26px}
+.pane:not([hidden]){animation:enter .32s cubic-bezier(.25,1,.45,1)}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.opt{position:relative;display:grid;grid-template-columns:34px 1fr;align-content:start;align-items:center;gap:8px 11px;padding:16px 14px;cursor:pointer;border:1px solid var(--line);border-radius:16px;transition:background .18s,border .18s}
+.opt:hover{background:#f6f9ff;border-color:#99b5ed}.opt:has(:checked){background:#f0f5ff;box-shadow:inset 0 0 0 1px #3d70ee;border-color:#3d70ee}
+.opt>span{display:contents}.opt b{font-size:15px;letter-spacing:-.2px;padding-right:22px}.opt small{grid-column:1/-1}
+.opt svg{background:#dceaff;padding:7px;border-radius:11px;color:#234fbc;width:34px;height:34px}.opt:nth-child(2) svg{background:#eeebff;color:#6551c3}.opt:nth-child(3) svg{background:#d9f6ee;color:#08765b}.opt:nth-child(4) svg{background:#f0efff;color:#6a54e9}
+.opt input{position:absolute;right:14px;top:24px;width:18px;height:18px;margin:0;cursor:pointer}
+.entry{display:block;font-weight:600;font-size:14px;margin:14px 0 0}.entry input{display:block;width:100%;padding:11px;border:1px solid #cbd5e5;border-radius:10px;margin-top:6px;font-weight:400}
+.switch,.check{padding:16px 0;gap:24px;border-bottom:1px solid #edf1f6;font-weight:600}.switch small{margin-top:4px}
+.switch input{appearance:none;cursor:pointer;flex:none;width:42px;height:24px;border-radius:16px;background:#cad3e0;padding:3px;transition:background .16s}
+.switch input:before{content:"";display:block;background:white;width:18px;height:18px;border-radius:50%;transition:transform .2s}.switch input:checked{background:var(--blue)}.switch input:checked:before{transform:translateX(18px)}
+#forget{color:#a32b46;border:0;font-size:13px;padding:8px 0}
+#privacy,#localHelp{padding:12px 14px;background:#f4f7fb;border-radius:12px;margin-top:14px}#localHelp code{display:block;margin-top:5px;overflow-wrap:anywhere}
+.check b,#result{color:#03755a}.check b{font-size:13px}.missing,#result.error{color:#ab343b!important}
+#scan{margin:16px 0}.action{justify-content:flex-end;margin:20px 0 10px;gap:10px;flex-wrap:wrap}
+#save{background:#2356d3;border-color:#1c4bc0;color:white;box-shadow:0 4px 10px #1c49ab26}
+.sky{height:243px;isolation:isolate;position:relative;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 73% 73%,#ffeec6,transparent 40%),linear-gradient(#5366c0,#c6b0e7 44%,#ffbd93 67%)}
+.sky>svg{position:absolute;width:100%;height:100%;z-index:-1}
+.pill{gap:12px;background:linear-gradient(115deg,#232f46,#0b1120);width:154px;height:52px;border:1px solid #ffffff47;border-radius:32px;padding:7px;box-shadow:0 15px 35px #16123c5c;animation:float 5s ease-in-out infinite}
+.pill .mic{background:#8af7d4;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;box-shadow:0 0 0 3px #8af7d438}.mic svg{width:20px}
+.pill:after{content:"";border-top:2px solid white;border-left:2px solid white;width:7px;height:7px;transform:translateY(2px) rotate(45deg)}
+.bars{height:28px;gap:2px;width:62px}.bars i{height:17px;width:3px;background:#95f4db;border-radius:4px;animation:wave .84s ease-in-out calc(-.14s * var(--i)) infinite alternate}
+@keyframes wave{0%{transform:scaleY(.2)}62%{transform:scaleY(1.25)}100%{transform:scaleY(.48)}}@keyframes float{50%{transform:translateY(-5px)}}
+.inside p{font-size:14px;margin-top:6px}.keys{margin:18px 0}.keys h2{margin-bottom:8px}.keys>div{font-size:14px;padding:9px 0;gap:12px}kbd{background:#f5f7fb;border:1px solid #dfe5ef;border-bottom-width:2px;border-radius:7px;padding:3px 8px;font:12px/1.5 Consolas,monospace}
+aside>small{padding:0 6px}.reduced *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:950px){main{display:block;max-width:660px;padding-top:26px}aside{margin-top:16px}}
+@media(max-width:600px){nav{display:grid;grid-template-columns:1fr 1fr}.options{grid-template-columns:1fr}.logo span{display:none}.box,.inside{padding:18px}.sky{height:182px}.action button{padding:11px 12px;font-size:14px}.logo{font-size:18px}#link{font-size:12px}.opt{padding:12px}.opt input{top:20px}}
 </style></head><body>
 <header><div><div class="logo"><svg viewBox="0 0 32 32"><path fill="#80aafa" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#366cd1" d="M2 15 30 3 14 18Z"/><path fill="#0c459f" d="m14 18 4 12-8-7Z"/></svg>SkyGlide<span>Settings</span></div><span id="link">Connecting…</span></div></header>
-<main><section><h1>Desktop settings</h1><p>Choose how SkyGlide sees your screen and responds to you.</p>
+<main><section><h1>Your assistant</h1><p>Choose a model, set up voice and control what stays on this PC.</p>
 <nav><button aria-selected="true">Connections</button><button>Voice &amp; control</button><button>Appearance</button><button>PC check</button></nav>
-<div class="box pane"><h2>Screen understanding</h2>
-<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Run built-in commands locally. No API key required.</small></span><input name="provider" type="radio" value="basic" checked></label>
-<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m4 4v3m6-3v3m4-13h3m-3 6h3"/></svg><span><b>Ollama</b><small>Use a vision model running on this PC.</small></span><input name="provider" type="radio" value="local"></label>
-<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13.5-1.3A4.8 4.8 0 0 1 18 18H6Z"/></svg><span><b>OpenAI</b><small>Use cloud vision with your own API key. Usage may incur charges.</small></span><input name="provider" type="radio" value="cloud"></label>
-<div id="models" hidden><label class="entry">Vision model<input id="model" maxlength="100" autocomplete="off"></label>
+<div class="box pane"><h2>Choose a connection</h2><div class="options">
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M12 18v3m-5 0h10"/></svg><span><b>Windows controls</b><small>Offline commands and on-screen guidance. No key needed.</small></span><input name="provider" type="radio" value="basic" checked></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m4 4v3m6-3v3m4-13h3m-3 6h3"/></svg><span><b>Ollama</b><small>Local chat and vision with a model you install. No API key.</small></span><input name="provider" type="radio" value="local"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13.5-1.3A4.8 4.8 0 0 1 18 18H6Z"/></svg><span><b>OpenAI</b><small>Cloud chat, vision and optional voice. Bring your API key.</small></span><input name="provider" type="radio" value="cloud"></label>
+<label class="opt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/></svg><span><b>Gemini</b><small>Google cloud chat and vision with a Gemini API key.</small></span><input name="provider" type="radio" value="gemini"></label></div>
+<div id="models" hidden><small id="localHelp" hidden>Install Ollama, then run this once in a terminal to download the local model. Disk and memory requirements vary.<code>ollama pull qwen2.5vl:7b</code></small><label class="entry">Vision model<input id="model" maxlength="100" autocomplete="off"></label>
 <div id="cloud" hidden><label class="entry">API key<input type="password" autocomplete="off" id="key" maxlength="512" placeholder="Paste your API key"></label>
 <label class="switch"><span>Remember key on this PC<small>Encrypted for this Windows account. Leave off for session use.</small></span><input id="remember" type="checkbox"></label>
 <button id="forget" hidden>Disconnect OpenAI</button></div></div>
@@ -35,8 +76,19 @@ nav{flex-wrap:wrap;row-gap:0}.check{display:flex;justify-content:space-between;a
 <div id="checks" aria-live="polite"></div><button id="scan">Run checks</button>
 <small>For voice commands, install Windows English speech recognition and allow desktop microphone access. If a shortcut is busy, use the bar or tray menu.</small></div>
 <div class="action"><button id="test">Test connection</button><button id="save">Save changes</button></div><div id="result" role="status"></div></section>
-<aside><div class="card"><div class="sky"><svg viewBox="0 0 400 210" preserveAspectRatio="xMidYMid slice"><circle cx="286" cy="115" r="53" fill="#fcf2c3"/><path fill="#44888d" d="M0 86Q53 89 121 131T252 148T400 110V210H0"/><path fill="#235760" d="M0 178Q94 102 186 153T400 124V210H0"/><path fill="#173745" d="M0 138Q76 141 169 181T400 159V210H0"/></svg>
-<div class="pill"><span class="mic"><svg viewBox="0 0 24 24" stroke="#162637" fill="none" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></span><div><small>HANDS-FREE</small>Open Pictures</div><div class="bars"></div></div></div><div class="inside"><h2>Desktop bar preview</h2><p>The bar floats over your Windows apps. Right-click it for settings or click the arrow to type a request.</p></div></div>
+<aside><div class="card"><div class="sky">
+<svg viewBox="0 0 440 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<circle cx="330" cy="157" r="53" fill="#fff3cc"/>
+<g fill="white" opacity=".7"><circle cx="51" cy="40" r="1.2"/><circle cx="174" cy="71" r="1.2"/><circle cx="335" cy="43" r="1.5"/><circle cx="272" cy="25" r="1"/><circle cx="100" cy="86" r="1"/></g>
+<path fill="#9c85b8" d="M0 99 41 135 70 124 118 161 163 137 202 165 263 147 338 181 403 152 440 162V260H0"/>
+<path fill="#6d69a4" d="M0 143 21 151 62 138 113 155 183 194 246 176 300 196 375 153 413 161 440 135V260H0"/>
+<path fill="#474f85" d="M0 165Q34 139 138 188T288 209L351 190 405 142 440 123V260H0"/>
+<path fill="#253760" d="M0 173Q74 162 192 230L280 248 344 219 420 166 440 176V260H0"/>
+<path fill="#152442" d="M0 191 69 212 118 213 193 246 257 260H0M300 260 362 230 440 207V260"/>
+<path fill="none" stroke="#fff" opacity=".58" stroke-dasharray="4 6" d="M-20 104Q76 28 121 79T167 78Q174 54 137 69T221 42"/>
+<path fill="#fff" d="m217 42 28-13-12 27-5-11 11-11-13 10z"/></svg>
+<div class="pill" aria-hidden="true"><span class="mic"><svg viewBox="0 0 24 24" stroke="#162637" fill="none" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></span><div class="bars"></div></div></div>
+<div class="inside"><h2>Voice overlay preview</h2><p>Tap the plane on your desktop to listen. Drag the waveform to move it, or use the arrow to type.</p></div></div>
 <div class="box keys"><h2>Keyboard shortcuts</h2><div>Expand the bar<kbd>Ctrl Shift Space</kbd></div><div>Toggle microphone<kbd>Ctrl Shift D</kbd></div><div>Settings<kbd>Ctrl Shift ,</kbd></div><div>Stop and mute<kbd>Esc twice</kbd></div></div>
 <small>This private settings link expires after 15 minutes or when you reopen settings. Closing this tab leaves the desktop app running.</small></aside></main>
 <script>
@@ -78,13 +130,17 @@ async function diagnose(){
 }
 $('scan').onclick=diagnose
 function choose(){
- const p=provider(),cloud=p==='cloud'
- $('model').value=saved?.provider===p?saved.model:p==='local'?'qwen2.5vl:7b':cloud?'gpt-5-mini':''
- $('models').hidden=p==='basic';$('cloud').hidden=$('neuralRow').hidden=!cloud
- $('key').value='';$('key').placeholder=saved?.hasKey?'Leave blank to keep current key':'Paste your API key'
- $('forget').hidden=!saved?.hasKey
- if(!cloud)$('remember').checked=$('neural').checked=false
- $('privacy').textContent=(p==='basic'?'Uses visible Windows controls. No screenshots go to a model.':(cloud?'OpenAI':'Ollama on this PC')+' receives the current image, request and steps in this task. Review each image and click to share it once. Testing only checks model access.')+(saved?.hasKey&&!cloud?' Saving removes the current OpenAI key.':'')
+ const p=provider(),cloud=p==='cloud'||p==='gemini',same=saved?.provider===p
+ const name={cloud:'OpenAI',gemini:'Gemini',local:'Ollama on this PC'}[p]
+ $('model').value=same?saved.model:p==='local'?'qwen2.5vl:7b':p==='gemini'?'gemini-3.5-flash-lite':cloud?'gpt-5-mini':''
+ $('models').hidden=p==='basic';$('cloud').hidden=!cloud;$('neuralRow').hidden=p!=='cloud'
+ $('localHelp').hidden=p!=='local'
+ $('key').value='';$('key').placeholder=same&&saved.hasKey?'Leave blank to keep current key':'Paste your '+name+' API key'
+ $('forget').hidden=!(same&&saved.hasKey)
+ $('forget').textContent='Disconnect '+name
+ if(!same)$('remember').checked=false
+ if(p!=='cloud')$('neural').checked=false
+ $('privacy').textContent=(p==='basic'?'Windows reads visible control labels locally. No image goes to a model.':name+' receives reviewed requests. Live Guide allows masked window images on request for five minutes.'+(cloud?' API charges may apply.':''))+(saved?.hasKey&&!same?' Saving removes the previous key.':'')
  report('');motion()
 }
 for(const n of all('input[name=provider]'))n.onchange=choose

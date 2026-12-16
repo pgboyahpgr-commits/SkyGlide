@@ -223,6 +223,10 @@ def check_companion():
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\GlideCue') as key:
         data=winreg.QueryValueEx(key,'Settings')[0]
         assert data and b'dummy-token' not in data
+    assert post('save|gemini|gemini-test|000000||keep')=='Enter a Gemini API key.'
+    assert post('read')['provider']=='cloud'
+    assert post('save|gemini|gemini-test|000100|other-key|keep')['flags']=='000000'
+    assert post('save|cloud|test-model|000000||keep')=='Enter an OpenAI API key.'
     assert not post('save|basic||000000||keep')['hasKey']
     print('PASS local settings isolation, API key encryption and removal')
 frame=0

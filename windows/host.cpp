@@ -339,13 +339,13 @@ void postChat(int gen,string payload){
   if(c->generation==epoch)event("chatChunk",c->data);
  },new Chunk{gen,std::move(payload)});
 }
-string http(bool local,string key,string body,int gen,bool speech=false,string stream=""){
+string http(bool local,string key,string body,int gen,bool speech=false,string stream="",bool gemini=false){
  if(!local&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
  Handle session{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
- Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
- Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
+ Handle conn{WinHttpConnect(session.h,local?L"127.0.0.1":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",local?11434:443,0)};
+ Handle req{WinHttpOpenRequest(conn.h,L"POST",local?L"/api/chat":speech?L"/v1/audio/speech":gemini?L"/v1beta/openai/chat/completions":L"/v1/chat/completions",nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
  DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
  if(!req.h||!WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy))return "Provider connection unavailable.";
  wstring headers=L"Content-Type: application/json\r\n";
@@ -475,7 +475,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();startMeter();done("true");return;}
  if(op=="voice"){
- thread([seq=string(id),key=resolveKey(a[2]),body=a[3],gen=int(epoch)](){
+ thread([seq=string(id),key=providerKey("cloud"),body=a[3],gen=int(epoch)](){
  string wave=http(false,key,body,gen,true);
  bool ok=wave.size()>44&&wave.substr(0,4)=="RIFF"&&wave.substr(8,4)=="WAVE"&&gen==epoch;
  if(ok)ok=PlaySoundA(wave.data(),nullptr,SND_MEMORY|SND_SYNC|SND_NODEFAULT);
@@ -487,17 +487,15 @@ void bridge(const char* id,const char* raw,void*){
  lock_guard<mutex> lock(prefsMutex);
  if(prefs.provider!=arg||a[4].size()>32000){bad("Check your conversation settings.");return;}
  }
- if(arg!="local"&&arg!="cloud"){bad("Choose a provider.");return;}
+ if(arg!="local"&&!hosted(arg)){bad("Choose a provider.");return;}
  if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
  visionTicket=-1;
- if(arg=="cloud"){
- lock_guard<mutex> lock(prefsMutex);
- if(prefs.provider!="cloud"||a[3]!="@windows"||prefs.key.empty()){
- bad("Reconnect OpenAI in Settings.");return;}
- }
- thread([seq=string(id),local=arg=="local",key=resolveKey(a[3]),body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
- string result=http(local,key,body,gen,false,stream);
+ string credential=providerKey(arg);
+ if(hosted(arg)&&(a[3]!="@windows"||credential.empty())){
+ bad("Reconnect the selected provider in Settings.");return;}
+ thread([seq=string(id),local=arg=="local",key=credential,gemini=arg=="gemini",body=a[4],gen=int(epoch),stream=op=="chat"?a[5]:string{}](){
+ string result=http(local,key,body,gen,false,stream,gemini);
  auto first=result.find_first_not_of(" \t\r\n");
  bool ok=first!=string::npos&&(result[first]=='{'||(!stream.empty()&&(result[first]==':'||result.compare(first,5,"data:")==0)));
  reply(web,seq.c_str(),ok?0:1,quote(result).c_str());

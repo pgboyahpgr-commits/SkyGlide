@@ -24,6 +24,9 @@ let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTime
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
 let candidate=null,watching=false,watchVersion=0,saved={},recent=[],mask='',speed=220
+const providerNames={basic:'Windows',local:'Ollama',cloud:'OpenAI',gemini:'Gemini'}
+const providerName=()=>providerNames[config.provider]
+const hosted=()=>['gemini','cloud'].includes(config.provider)
 const timings=new Map()
 let speechStart=0,commandStart=0,firstPartial=false,firstLevel=false
 function record(metric,start){
@@ -215,8 +218,8 @@ function draw(){
  $('review').hidden=!pending
  $('share').hidden=!sharing
  $('shell').classList.toggle('sharing',!!sharing)
- $('connection').textContent=({basic:'Windows',local:'Ollama',cloud:'OpenAI'})[config.provider]
- $('connection').classList.toggle('cloud',config.provider==='cloud')
+ $('connection').textContent=providerName()
+ $('connection').classList.toggle('cloud',hosted())
  icon('send',busy&&!$('text').value?'stop':'send')
  $('send').title=busy&&!$('text').value?'Stop':'Send'
  $('miniText').textContent=partial||$('message').textContent
@@ -376,10 +379,10 @@ function previewImage(frame,steps){
  }
  snapshot.onerror=()=>{if(sharing===session)releasePreview(false)}
  snapshot.src='data:image/jpeg;base64,'+frame.image
- const cloud=config.provider==='cloud'
+ const cloud=hosted()
  $('shareOnce').textContent=cloud?'Share once':'Use once'
- $('snapshot').alt=cloud?'Image for OpenAI':'Image for Ollama'
- show(cloud?'Cloud preview  ·  OpenAI':'Local preview  ·  Ollama',cloud?'Share this image once?':'Use this image on this PC?',steps.length?'Includes your request and earlier steps in this task.':'Includes your current request. Check the image for private details.')
+ $('snapshot').alt='Image for '+providerName()
+ show((cloud?'Cloud preview  ·  ':'Local preview  ·  ')+providerName(),cloud?'Share this image once?':'Use this image on this PC?',steps.length?'Includes your request and earlier steps in this task.':'Includes your current request. Check the image for private details.')
  timer=setTimeout(()=>releasePreview(false),30000)
  })
 }
@@ -394,13 +397,13 @@ function releaseChat(allow){
 $('sendChat').onclick=()=>releaseChat(true)
 $('discardChat').onclick=()=>releaseChat(false)
 async function chat(messages,g){
- if(config.provider==='basic')throw Error('Connect Ollama or OpenAI in Preferences for text questions.')
+ if(config.provider==='basic')throw Error('Connect Ollama, Gemini or OpenAI in Preferences for text questions.')
  compact=false;view('main')
  const local=config.provider==='local'
  const question=messages.at(-1).content
  $('outgoing').textContent=messages.slice(1).map(m=>(m.role==='user'?'You · ':'Assistant · ')+m.content).join('\n\n')
  $('chatReview').hidden=false
- show('Text only · '+(local?'Ollama':'OpenAI'),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
+ show('Text only · '+providerName(),'Send this conversation?',local?'No screen capture.':'No screen capture. API charges may apply.')
  const allowed=await new Promise(resolve=>{
  chatConsent={resolve,expires:Date.now()+30000}
  timer=setTimeout(()=>releaseChat(false),30000)
@@ -545,7 +548,7 @@ async function next(task,steps,g){
  const consent=await previewImage(frame,steps)
  if(g!==gen)return
  if(!consent){stop(true);show('Private','Image discarded.');return}
- show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using OpenAI vision…')
+ show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using '+providerName()+' vision…')
  let req=Engine.plan(task,frame,[],steps,frame.redacted?'guide':mode,config.provider,config.model)
  let raw=await call('ask',config.provider,config.key,JSON.stringify(req),frame.id)
  if(g!==gen)return
@@ -830,7 +833,7 @@ function applyConfig(c,startup){
  quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
  $('shell').classList.toggle('reduce',quietMotion)
  compact=true;view('main')
- show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='cloud'?'OpenAI vision':c.provider==='local'?'Ollama vision':'Windows controls')
+ show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':hosted()?providerName()+' vision':c.provider==='local'?'Ollama vision':'Windows controls')
 }
 function settings(){
  let p=$('provider').value

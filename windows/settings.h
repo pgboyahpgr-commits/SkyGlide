@@ -4,9 +4,12 @@ struct Prefs{string provider="basic",model="",flags="000000",key="";};
 Prefs prefs;
 mutex prefsMutex;
 const wchar_t* reg=L"Software\\GlideCue";
-string resolveKey(string key){
- if(key!="@windows")return key;
- lock_guard<mutex> lock(prefsMutex);return prefs.key;
+bool hosted(const string& provider){return provider=="cloud"||provider=="gemini";}
+// Read a key only for its selected host, under the same lock as the check.
+// In particular the OpenAI speech route must never receive a Gemini key.
+string providerKey(const string& provider){
+ lock_guard<mutex> lock(prefsMutex);
+ return prefs.provider==provider?prefs.key:"";
 }
 string configJSON(){
  lock_guard<mutex> lock(prefsMutex);
@@ -14,10 +17,12 @@ string configJSON(){
 }
 bool validPrefs(const Prefs& p){
  if(p.flags.size()!=6||p.flags.find_first_not_of("01")!=string::npos)return false;
- if(p.provider!="basic"&&p.provider!="local"&&p.provider!="cloud")return false;
+ if(p.provider!="basic"&&p.provider!="local"&&!hosted(p.provider))return false;
  if(p.provider!="basic"&&(p.model.empty()||p.model.size()>100))return false;
  for(unsigned char c:p.model)if(!isalnum(c)&&string("_.:-/").find(c)==string::npos)return false;
- if(p.provider=="cloud"&&(p.model.find('/')!=string::npos||p.model=="."||p.model==".."))return false;
+ if(hosted(p.provider)&&(p.model.find('/')!=string::npos||p.model=="."||p.model==".."))return false;
+ if(p.provider=="gemini"&&p.model.rfind("gemini-",0)!=0)return false;
+ if(p.provider=="cloud"&&p.model.rfind("gemini",0)==0)return false;
  if(p.key.size()>512)return false;
  for(unsigned char c:p.key)if(c<33||c>126)return false;
  return true;
@@ -31,7 +36,7 @@ void readConfig(){
  istringstream s(raw);Prefs p;
  if(!getline(s,p.provider)||!getline(s,p.model)||!getline(s,p.flags))return;
  getline(s,p.key);
- if(validPrefs(p)){if(p.provider=="cloud"&&p.key.empty())p=Prefs{};prefs=p;}
+ if(validPrefs(p)){if(hosted(p.provider)&&p.key.empty())p=Prefs{};prefs=p;}
 }
 bool writeConfig(Prefs p){
  string raw=p.provider+"\n"+p.model+"\n"+p.flags+"\n"+(p.flags[5]=='1'?p.key:"");
@@ -44,19 +49,19 @@ bool writeConfig(Prefs p){
 }
 string probe(Prefs p){
  if(p.provider=="basic")return "Offline controls are available. No service is required.";
- bool local=p.provider=="local";
+ bool local=p.provider=="local",gemini=p.provider=="gemini";
  Handle s{WinHttpOpen(L"SkyGlide/0.6",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!s.h)return "Network unavailable.";
  WinHttpSetTimeouts(s.h,3000,3000,5000,7000);
- Handle c{WinHttpConnect(s.h,local?L"127.0.0.1":L"api.openai.com",local?11434:443,0)};
- wstring path=local?L"/api/show":L"/v1/models/"+wide(p.model);
+ Handle c{WinHttpConnect(s.h,local?L"127.0.0.1":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",local?11434:443,0)};
+ wstring path=local?L"/api/show":(gemini?L"/v1beta/models/":L"/v1/models/")+wide(p.model);
  Handle r{WinHttpOpenRequest(c.h,local?L"POST":L"GET",path.c_str(),nullptr,nullptr,nullptr,local?0:WINHTTP_FLAG_SECURE)};
  DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
- wstring header=local?L"Content-Type: application/json\r\n":L"Authorization: Bearer "+wide(p.key)+L"\r\n";
+ wstring header=local?L"Content-Type: application/json\r\n":(gemini?L"x-goog-api-key: ":L"Authorization: Bearer ")+wide(p.key)+L"\r\n";
  string data=local?"{\"model\":"+quote(p.model)+"}":"";
  if(!r.h||!WinHttpSetOption(r.h,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof policy)||
  !WinHttpSendRequest(r.h,header.c_str(),-1,data.empty()?nullptr:data.data(),data.size(),data.size(),0)||!WinHttpReceiveResponse(r.h,0))
- return local?"Ollama is not responding on port 11434.":"Could not reach OpenAI.";
+ return local?"Ollama is not responding on port 11434.":"Could not reach the selected provider.";
  DWORD status=0,len=sizeof status;
  WinHttpQueryHeaders(r.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr);
  if(status==200)return "Model found. Vision support was not tested.";
@@ -77,10 +82,11 @@ string settingRequest(string body){
  auto f=unpack("[\""+body+"\"]");
  if(f[5]!="keep"||(f[0]!="test"&&f[0]!="save"))return quote("Invalid settings.");
  Prefs p{f[1],f[2],f[3],f[4]};
- if(p.provider!="cloud")p.key="";
- else if(p.key.empty()&&f[5]=="keep")p.key=resolveKey("@windows");
+ if(!hosted(p.provider))p.key="";
+ else if(p.key.empty()&&f[5]=="keep")p.key=providerKey(p.provider);
+ if(p.provider!="cloud"&&p.flags.size()==6)p.flags[3]='0';
  if(!validPrefs(p))return quote("Check the model name and API key.");
- if(p.provider=="cloud"&&p.key.empty())return quote("Enter an OpenAI API key.");
+ if(hosted(p.provider)&&p.key.empty())return quote(p.provider=="cloud"?"Enter an OpenAI API key.":"Enter a Gemini API key.");
  if(f[0]=="test")return quote(probe(p));
  if(!writeConfig(p))return quote("Windows could not save these settings.");
  PostMessage(bar,WM_APP+45,0,0);
