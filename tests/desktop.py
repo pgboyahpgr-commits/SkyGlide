@@ -28,7 +28,7 @@ class Reply(BaseHTTPRequestHandler):
         self.send_header('Content-Type','application/x-ndjson')
         self.end_headers()
         for part,done in [('Hello తెలుగు',False),(' world',True)]:
-            line=(json.dumps(dict(message=dict(content=part),done=done),ensure_ascii=False)+'\\n').encode()
+            line=(json.dumps(dict(message=dict(content=part),done=done),ensure_ascii=False)+'\n').encode()
             split=line.find('త'.encode())+1
             self.wfile.write(line[:split])
             self.wfile.flush()
@@ -322,7 +322,7 @@ finally:
     fixture.shutdown()
     fixture.server_close()
 log=timeline.read_text(encoding='utf-8')
-print(log)
+print(log.encode('ascii','backslashreplace').decode('ascii'))
 assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
