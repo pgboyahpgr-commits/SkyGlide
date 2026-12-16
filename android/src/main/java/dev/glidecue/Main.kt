@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +91,7 @@ class Main : ComponentActivity() {
                 Text(if (connected) "Voice button active" else "Set up voice control", color = colors.primary)
                 var selected by remember { mutableStateOf(avatar()) }
                 AvatarPicker(selected) { choice ->
-                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("avatar", choice.name).apply()
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit { putString("avatar", choice.name) }
                     selected = choice
                     Cue.active?.refreshAvatar()
                 }
@@ -147,7 +148,7 @@ class Request : ComponentActivity() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
-                        FilterChip(language == code, { language = code; prefs.edit().putString("language", code).apply() }, { Text(label) })
+                        FilterChip(language == code, { language = code; prefs.edit { putString("language", code) } }, { Text(label) })
                     }
                 }
                 OutlinedButton(onClick = {
