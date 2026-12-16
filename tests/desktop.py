@@ -262,3 +262,19 @@ assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
 assert 'Guide | Here’s Luna.' in log, 'The map did not locate the image by number'
 assert snapped, 'Explorer did not reach the left side'
 assert native_visible, "The native bar did not appear"
+
+# Keep the same boundaries as the 0.4 walkthrough. Never time live user data.
+import json, statistics
+events=[(int(t),label) for t,label in (line.split('\t',1) for line in log.splitlines())]
+timings={}
+for command in ('Snap right','Open Pictures','Large icons','Switch to Atlas',
+                'Maximize','Scroll down','Show desktop','Restore windows','Center this window'):
+    index=next(i for i,(_,label) in enumerate(events) if label=='Working | '+command)
+    finish=next(i for i in range(index+1,len(events))
+                if events[i][1].startswith(('Listening | ','Next step | ','Working | ')))
+    assert sum(label.startswith('SENT ') for _,label in events[index:finish])==1, command
+    timings[command]=events[finish][0]-events[index][0]
+report={'metric':'Working to Listening or Next step, excluding recognition and rendering',
+        'milliseconds':timings,'median_ms':statistics.median(timings.values())}
+(evidence/'timings.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+print(report)

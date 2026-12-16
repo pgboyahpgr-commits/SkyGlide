@@ -76,3 +76,12 @@ test('vision payload excludes unrelated windows, accessibility labels and past r
   assert.match(wire,/image-bytes/)
  }
 })
+test('window placement accepts conversational phrases and stays bounded',()=>{
+ for(const text of ['Put this window on the right side of my screen','Send it over to the right','Place the app on the right half of the display']){
+  assert.deepEqual(E.direct(text),{kind:'window',value:'snap right'})
+ }
+ for(const text of ['show grid then maximize','list windows and snap right','type snap left and then snap right','move it to the right then click that']){
+  assert.deepEqual(E.sequence(text),[text])
+ }
+ assert.equal(E.sequence('snap right then show grid').length,2)
+})
