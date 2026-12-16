@@ -2,10 +2,14 @@ name: Windows desktop walkthrough
 on:
   workflow_dispatch:
   push:
-    branches: [main]
     paths:
       - '.github/workflows/desktop.yml'
       - 'tests/desktop.py'
+      - 'ui/**'
+      - 'windows/**'
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
