@@ -25,6 +25,13 @@ native.write_text(source.replace('if(op=="init")',r'''
  }
  if(op=="mic"){event("micReady");done("true");return;}
  if(op=="init")''',1),encoding='utf-8')
+# Point the browser launch at a test client. The URL stays in the
+# temporary build folder, never in the log or the uploaded evidence.
+settings=work/'windows/settings.h'
+settings.write_text(settings.read_text(encoding='utf-8').replace(
+ 'bool ok=(INT_PTR)ShellExecuteW(bar,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;',
+ 'FILE* f=fopen("../dist/test/private-url","wb"); bool ok=f!=nullptr; if(f){fputs(utf(url).c_str(),f);fclose(f);}'
+),encoding='utf-8')
 panel=work/'ui/app.js'
 script=panel.read_text(encoding='utf-8').replace("partial='';$('state')","call('trace',state+' | '+msg);partial='';$('state')")
 demo="""
@@ -67,6 +74,7 @@ async function walkthrough(){
    await wait(1400)
  }
  }
+ await call('preferences')
  await call('trace','finished')
 }
 walkthrough()
@@ -156,14 +164,46 @@ assert timeline.exists(),'Missing WebView startup event'
 ff=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{w}x{h}','-framerate','20','-i','-','-an','-c:v','libx264','-preset','ultrafast','-crf','17','-pix_fmt','yuv420p',str(evidence/'capture.mp4')],stdin=subprocess.PIPE)
 start=clock()
 (evidence/'epoch.txt').write_text(str(start))
+def check_companion():
+    import json,http.client,urllib.parse
+    private=work/'private-url'
+    url=urllib.parse.urlsplit(private.read_text())
+    private.unlink()
+    assert url.hostname=='127.0.0.1' and url.fragment
+    def post(body,origin=None,token=None):
+        conn=http.client.HTTPConnection(url.hostname,url.port,timeout=8)
+        conn.request('POST','/settings',body=body,headers={'Origin':origin or 'http://'+url.netloc,'X-Glide':token or url.fragment})
+        try:
+            return json.loads(conn.getresponse().read())
+        except http.client.RemoteDisconnected:
+            return None
+        finally:
+            conn.close()
+    assert post('read',token='invalid') is None
+    assert post('read',origin='https://example.org') is None
+    assert post('read')['provider']=='basic'
+    assert 'Offline' in post('test|basic||000000||keep')
+    assert isinstance(post('act|click|33'),str)
+    checked=post('save|cloud|test-model|000001|dummy-token|keep')
+    assert checked['hasKey'] and 'dummy-token' not in str(post('read'))
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\GlideCue') as key:
+        data=winreg.QueryValueEx(key,'Settings')[0]
+        assert data and b'dummy-token' not in data
+    assert not post('save|basic||000000||keep')['hasKey']
+    print('PASS local settings isolation, API key encryption and removal')
 frame=0
 ring_visible=False
+native_visible=False
 try:
     while clock()-start<67000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
         if not ring_visible and 'Guide | Point to cell 33' in timeline.read_text(encoding='utf-8'):
             x,y=w//4,int((h-48)*.583)
             ring_visible=sum(1 for r,g,b in image.crop((x-48,y-70,x+48,y+70)).getdata() if r<45 and 106<g<140 and b>240)>90
+        if not native_visible:
+            hwnd=user.FindWindowW("GlideCueBar",None)
+            native_visible=bool(hwnd and user.IsWindowVisible(hwnd))
         data=image.tobytes()
         now=clock()
         while frame*50<=now-start:
@@ -175,10 +215,14 @@ finally:
     ff.stdin.close()
     assert ff.wait()==0
     opened=user.FindWindowW(None,"Atlas - Luna") or user.FindWindowW(None,"Atlas - Luna - Google Chrome")
-    app.terminate()
+    try:
+        check_companion()
+    finally:
+        app.terminate()
     browser.terminate()
 log=timeline.read_text(encoding='utf-8')
 print(log)
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
+assert native_visible, "The native bar did not appear"

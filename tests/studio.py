@@ -1,0 +1,55 @@
+"""Verify settings UI on a closed test transport without real credentials."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import json,os
+from urllib.parse import unquote
+root=Path(__file__).resolve().parents[1]
+with sync_playwright() as pw:
+ browser=pw.chromium.launch(executable_path=os.environ.get('CHROME'),args=['--no-sandbox'])
+ page=browser.new_page(viewport={'width':1280,'height':855})
+ errors=[];calls=[]
+ page.on('pageerror',lambda err:errors.append(err))
+ def handler(route):
+    req=route.request
+    if req.url=='http://127.0.0.1:8675/':
+        return route.fulfill(path=root/'ui/studio.html',content_type='text/html; charset=utf-8')
+    assert req.url=='http://127.0.0.1:8675/settings'
+    assert req.headers['x-glide']=='fixture'
+    fields=[unquote(x) for x in req.post_data.split('|')]
+    calls.append(fields)
+    content={'provider':'basic','model':'','flags':'000000','hasKey':False}
+    if fields[0]=='test':content="Model found. Vision support was not tested."
+    if fields[0]=='save':content={'provider':fields[1],'model':fields[2],'flags':fields[3],'hasKey':fields[1]=='cloud'}
+    route.fulfill(json=content)
+ page.route('**/*',handler)
+ page.goto('http://127.0.0.1:8675/#fixture')
+ page.wait_for_selector('#link.live',timeout=3000)
+ assert page.url.endswith('/'),page.url
+ page.wait_for_timeout(350)
+ page.screenshot(path=root/'dist/Settings.png',full_page=True)
+ page.click('input[value=local]')
+ assert page.input_value('#model')=='qwen2.5vl:7b'
+ page.click('#test')
+ page.get_by_text('Model found.',exact=False).wait_for()
+ assert calls[-1][1]=='local'
+ page.click('input[value=cloud]')
+ page.fill('#key','fixture-key')
+ page.check('#remember')
+ page.click('text=Voice & control')
+ page.check('#wake')
+ page.click('text=Appearance')
+ page.check('#motion')
+ page.click('#save')
+ page.get_by_text('Saved. Close',exact=False).wait_for()
+ assert calls[-1]==['save','cloud','gpt-5-mini','100011','fixture-key','keep']
+ assert page.input_value('#key')==''
+ page.click('text=Connections')
+ page.click('#forget')
+ page.wait_for_function("document.getElementById('save').disabled===false")
+ assert calls[-1][1]=='basic' and calls[-1][4]==''
+ for width in (360,768,1280):
+    page.set_viewport_size({'width':width,'height':780})
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+ assert not errors, errors
+ browser.close()
+ print('PASS settings transport, provider switching, saved credentials, disconnect and responsive layout')
