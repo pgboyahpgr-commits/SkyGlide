@@ -1,7 +1,7 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
 namespace Speech {
 string request(bool decode,string body,int generation){
- Handle session{WinHttpOpen(L"SkyGlide/0.7",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.8",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return {};
  WinHttpSetTimeouts(session.h,1500,1500,4000,20000);
  Handle conn{WinHttpConnect(session.h,L"127.0.0.1",decode?8080:5000,0)};

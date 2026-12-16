@@ -127,7 +127,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.7.0-preview
+      TAG: v0.8.0-preview
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -155,6 +155,6 @@ jobs:
           sha256sum --check SkyGlide-debug.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.7.0 preview" \
-            --notes "New companions, local speech options, multilingual commands and safer guided workflows. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
+            --title "SkyGlide 0.8.0 preview" \
+            --notes "Write side notes beside a window, preview spoken grid targets and activate supported buttons with your mouse still. Live Guide can detect sustained visual changes with permission. Android adds notes, circles, underlines and heading excerpts. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt
