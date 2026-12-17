@@ -1123,7 +1123,7 @@ window.signal=(name,data)=>{
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
- case 'micError':listening=false;hands=false;stop(true);reject(data);break
+ case 'micError':if(voiceScan)watchOff();listening=false;hands=false;stop(true);reject(data);break
  case 'micReady':
  if(listening&&!busy&&saved.speechInput==='whisper'){
  const quick=hands&&saved.offlineNav
@@ -1154,6 +1154,7 @@ window.signal=(name,data)=>{
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)
  if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}
+ if(offer){clearOffer();show('Cancelled','Unclear confirmation. No access granted.');return}
  if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
  compact=false;view('main');$('text').value=turn.body.slice(0,800)
  show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
@@ -1301,6 +1302,7 @@ $('clear').onclick=()=>{discardWorkspace();lastChat=[];searchContext=null;recent
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})
+const initialGeneration=gen
 const loadedPersonal=call('personal').then(data=>{
  if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
  }).catch(()=>show('Paused','Saved choices could not be read.'))
@@ -1310,6 +1312,5 @@ Promise.all([call('init'),call('config'),loadedPersonal]).then(([title,c])=>{
   mode='guide';setMic(true)
  }
 })
-const initialGeneration=gen
 draw()
 })()

@@ -314,6 +314,11 @@ async function walkthrough(){
    if($('state').textContent!=='Verified')throw Error('Placement failed for '+command)
    if(foreground!==await call('folderTitle'))throw Error('Window move changed focus')
   }
+  await submit('Scroll Skylark Reader down in background',false)
+  if(!pending?.scroll)throw Error('Missing background scroll review: '+$('message').textContent)
+  await approve()
+  if($('state').textContent!=='Verified'||foreground!==await call('folderTitle'))throw Error('Background scroll failed or changed focus')
+  await call('trace','BACKGROUND SCROLL VERIFIED')
   const now=await call('inkProof')
   if(now[0]!==cursor[0]||now[1]!==cursor[1])throw Error('Window move changed mouse')
   await call('trace','BACKGROUND UNDO VERIFIED')
@@ -341,7 +346,9 @@ async function walkthrough(){
 }
 walkthrough().catch(async err=>{await call('trace','FAILED '+String(err));await call('trace','finished')})
 """
-panel.write_text(script.replace("call('init').then",demo+"\ncall('init').then"),encoding='utf-8')
+anchor="const loadedPersonal=call('personal')"
+assert script.count(anchor)==1, 'Walkthrough bootstrap missing'
+panel.write_text(script.replace(anchor,demo+"\n"+anchor),encoding='utf-8')
 subprocess.run([sys.executable,'windows/build.py'],cwd=work,check=True)
 user=c.windll.user32
 user.SetProcessDPIAware()
@@ -402,6 +409,39 @@ def clear_test_desktop(hwnd,_):
     return 1
 user.EnumWindows(clear_test_desktop,0)
 time.sleep(1)
+# Exercise a real WPF ScrollPattern provider in a separate process. Its own
+# ScrollChanged event is independent evidence of movement on the host.
+scroll_script=work/'scroll.ps1'
+scroll_script.write_text(r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework
+$window = New-Object System.Windows.Window
+$window.Title = 'Skylark Reader'
+$window.WindowStartupLocation = 'Manual'
+$window.Left=110
+$window.Top=160
+$window.Width=320
+$window.Height=250
+$window.ShowInTaskbar=$true
+$view = New-Object System.Windows.Controls.ScrollViewer
+$body = New-Object System.Windows.Controls.TextBlock
+$body.Text = (1..300 | ForEach-Object { "Section $_" }) -join [Environment]::NewLine
+$view.Content=$body
+$window.Content=$view
+$view.Add_ScrollChanged({
+    if ($view.VerticalOffset -gt 0) {
+        [IO.File]::WriteAllText("$PSScriptRoot/scrolled.txt", "moved")
+    }
+})
+$window.Add_ContentRendered({[IO.File]::WriteAllText("$PSScriptRoot/ready.txt","ready")})
+$window.ShowDialog() | Out-Null
+""",encoding='utf-8')
+reader=subprocess.Popen(['powershell.exe','-NoProfile','-STA','-File',str(scroll_script)])
+for _ in range(250):
+    if (work/'ready.txt').exists():break
+    if reader.poll() is not None:raise RuntimeError("Reader exited")
+    time.sleep(.1)
+else:raise RuntimeError("Reader did not open")
 chrome=next(Path(os.environ[d])/'Google/Chrome/Application/chrome.exe' for d in ['ProgramFiles','ProgramFiles(x86)'] if (Path(os.environ[d])/'Google/Chrome/Application/chrome.exe').exists())
 browser=subprocess.Popen([chrome,'--no-first-run','--no-default-browser-check','--disable-search-engine-choice-screen','--user-data-dir='+str(work/'profile'),'--force-renderer-accessibility','--window-position=60,95',f'--window-size={w-120},{h-160}','--app='+page.as_uri()])
 # Both Chrome and WebView2 may take longer on a cold runner.
@@ -536,11 +576,13 @@ finally:
         else: raise AssertionError('Lock event was not handled')
     finally:
         app.terminate()
+    reader.terminate()
     browser.terminate()
     fixture.shutdown()
     fixture.server_close()
 log=timeline.read_text(encoding='utf-8')
 print(log.encode('ascii','backslashreplace').decode('ascii'))
+assert 'BACKGROUND SCROLL VERIFIED' in log and (work/'scrolled.txt').read_text()=='moved'
 assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'

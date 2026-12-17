@@ -38,6 +38,8 @@ with sync_playwright() as pw:
  if(op==='sendReply')return 'received'
  if(op==='reviewMove')return window.badNonce?'deny':args[1]
  if(op==='receiveDraft')return 'Snap left'
+ if(op==='personal'&&location.hash==='#launch')return JSON.stringify({launchMic:true})
+ if(op==='config'&&location.hash==='#launch')return {provider:'basic',model:'',flags:'000000'}
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask'&&window.holdInk)await new Promise(resolve=>window.releaseInk=resolve)
@@ -561,6 +563,14 @@ with sync_playwright() as pw:
  fire('heard','explain as I scroll')
  assert count('watch')==old and p.text_content('#state')=='Local model required'
  fire('heard','stop listening')
+ # Explicit startup preference opens only the microphone, in Guide.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?startup#launch')
+ p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
+ fire('micReady')
+ assert p.get_attribute('#guide','aria-pressed')=='true' or p.locator('#guide.on').count()==1
+ assert count('mic')==1 and not count('watch') and not count('act')
+ fire('heard','Stop listening')
+ assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
