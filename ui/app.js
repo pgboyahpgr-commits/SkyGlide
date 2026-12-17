@@ -821,7 +821,9 @@ async function next(task,steps,g){
  const project=d?.project?saved.project:''
  if(d?.project&&!project)throw Error('Save your project folder in Tools first.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.invoke&&a.kind==='click'?'invoke':d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
- if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
+ // Local layouts have no pointer or text field to preview. The native act
+ // handler still rechecks the captured window and cancellation ticket.
+ if(frame.id&&!['open','media','search','switch','window'].includes(a.kind))await call('mark',...args)
  if(g!==gen)return
  if(a.kind==='point'&&!frame.redacted&&!live)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
@@ -923,9 +925,9 @@ async function approve(fromPhone=false){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- // Yield to stop events before local navigation. The native arm checks
- // intervening input again. Keep the full delay on every reviewed step.
- await wait(quick?0:p.automatic?100:380)
+ // The awaited native arm already yields to the host. Avoid an extra
+ // timer only on eligible navigation. Native dispatch rechecks user input.
+ if(!quick)await wait(p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false

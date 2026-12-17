@@ -16,9 +16,10 @@ function endTalk(){
 $('talkStart').onclick=()=>{
  if(!['local','studio'].includes(config.provider)||!config.model||saved.speechInput==='whisper'){
   $('sessionNote').textContent='Select Ollama or LM Studio and Windows recognition first.'
-  $('talkHelp').textContent=$('sessionNote').textContent
+  $('talkError').textContent=$('sessionNote').textContent
   return
  }
+ $('talkError').textContent=''
  stop(true);watchOff()
  hands=false;compact=true;view('main')
  talk={provider:config.provider,model:config.model,turns:[],output:'',until:0,
@@ -27,14 +28,20 @@ $('talkStart').onclick=()=>{
 }
 function speakProgress(text,final=false){
  const session=talk
- if(!session||session.output&& !text.startsWith(session.output))return
+ if(!session||!text.startsWith(session.output))return
  const rest=text.slice(session.output.length)
  const phrase=final?rest:rest.match(/^[\s\S]*?[.!?।。](?:\s|$)/u)?.[0]
  if(!phrase)return
  if(!session.output)record('Question to first speech request',session.started)
  session.output+=phrase
  session.until=performance.now()+Math.max(1800,session.output.length*110)
- call('phrase',phrase,String(gen)).catch(()=>{if(session===talk)endTalk()})
+ const turn=gen
+ call('phrase',phrase,String(turn)).catch(()=>{
+  if(session===talk&&turn===gen){
+   endTalk();compact=false;view('main')
+   show('Conversation ended','Windows speech is unavailable.','Microphone off. Check your installed voices.')
+  }
+ })
 }
 async function talkTurn(text){
  const session=talk
