@@ -317,7 +317,7 @@ async function walkthrough(){
   await submit('Scroll Skylark Reader down in background',false)
   if(!pending?.scroll)throw Error('Missing background scroll review: '+$('message').textContent)
   await approve()
-  if($('state').textContent!=='Verified'||foreground!==await call('folderTitle'))throw Error('Background scroll failed or changed focus')
+  if($('state').textContent!=='Verified'||foreground!==await call('folderTitle'))throw Error('Background scroll failed: '+$('message').textContent)
   await call('trace','BACKGROUND SCROLL VERIFIED')
   const now=await call('inkProof')
   if(now[0]!==cursor[0]||now[1]!==cursor[1])throw Error('Window move changed mouse')
@@ -428,9 +428,10 @@ $body = New-Object System.Windows.Controls.TextBlock
 $body.Text = (1..300 | ForEach-Object { "Section $_" }) -join [Environment]::NewLine
 $view.Content=$body
 $window.Content=$view
+$proofFile=Join-Path $PSScriptRoot 'scrolled.txt'
 $view.Add_ScrollChanged({
     if ($view.VerticalOffset -gt 0) {
-        [IO.File]::WriteAllText("$PSScriptRoot/scrolled.txt", "moved")
+        [IO.File]::WriteAllText($proofFile, "moved")
     }
 })
 $window.Add_ContentRendered({[IO.File]::WriteAllText("$PSScriptRoot/ready.txt","ready")})

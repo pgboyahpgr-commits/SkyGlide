@@ -1010,7 +1010,7 @@ async function approve(fromPhone=false){
   }
   if(gen!==p.g)return
   if(p.scroll){
-   if(result!=='verified')throw Error('Could not verify scrolling. Check the window. No automatic retry.')
+   if(result!=='verified')throw Error('Scroll unverified ('+result+'). Check the window. No automatic retry.')
    return finish('Verified',p.desc,'Scroll position changed. Your original application stayed in front.')
   }
   if(result!=='verified')throw Error('Could not confirm the placement. Check the background window before continuing.')

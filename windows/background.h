@@ -9,8 +9,9 @@ struct Move {
  int token=0;
  ULONGLONG expires=0,started=0;
  shared_ptr<IUIAutomationElement> pane;
+ shared_ptr<IUIAutomationScrollPattern> provider;
  int direction=0;
- double position=0,observed=0;
+ double position=0;
  bool undo=false,retried=false;
 };
 Move pending;
@@ -58,30 +59,46 @@ bool paneFor(Move& m,Com<IUIAutomationScrollPattern>& pattern,bool review){
   }else{
    BOOL equal=FALSE;
    if(!m.pane||FAILED(ua->CompareElements(m.pane.get(),item.p,&equal))||!equal)return false;
-   if(!m.started&&position!=m.position)return false;
-   if(m.started)m.observed=position;
+   if(position!=m.position)return false;
   }
   pattern.p=scroll.p;scroll.p=nullptr;
  }
  return pattern.p!=nullptr;
 }
 string scrollOnce(Move m,bool begin){
- Com<IUIAutomationScrollPattern> pattern;
  RECT now{};
  auto current=[&]{
   return pending.token==m.token&&ticket==m.token&&GetTickCount64()<m.expires&&
          !watch.hwnd&&safe(m)&&GetWindowRect(m.window,&now)&&EqualRect(&now,&m.before);
  };
- if(begin==bool(m.started)||!safe(m)||protectedFocus()||!paneFor(m,pattern,false)||!current())return "changed";
+ if(begin==bool(m.started))return "expired";
+ if(begin&&(!armed||!focus()))return "review expired";
+ if(!current()||protectedFocus())return "focus or input changed";
  if(begin){
-  if(!armed)return "changed";
+  Com<IUIAutomationScrollPattern> pattern;
+  if(!paneFor(m,pattern,false))return "pane changed";
+  double view=0;
+  if(FAILED(pattern->get_CurrentVerticalViewSize(&view))||!(view>0&&view<100))return "unknown page size";
+  // View size is a percentage of the whole document. Scroll percent is
+  // measured over just the remaining travel (document minus viewport).
+  double destination=clamp(m.position+m.direction*100.*view/(100.-view),0.,100.);
+  if(!armed||!current()||destination==m.position)return "window changed";
   pending.started=GetTickCount64();
-  if(FAILED(pattern->Scroll(ScrollAmount_NoAmount,
-      m.direction>0?ScrollAmount_LargeIncrement:ScrollAmount_LargeDecrement))||!current())return "changed";
-  return "waiting";
+  pending.provider.reset(pattern.p,[](IUIAutomationScrollPattern* p){p->Release();});
+  pattern.p=nullptr;
+  auto provider=pending.provider;
+  // -1 leaves the horizontal position untouched. Never dispatch a second
+  // operation if the provider refuses or verification times out.
+  if(FAILED(provider->SetScrollPercent(-1.,destination)))return "unsupported scroll";
+  return current()?"waiting":"focus changed after scroll";
  }
- if((m.observed-m.position)*m.direction>0)return "verified";
- return m.observed==m.position&&GetTickCount64()-m.started<1100?"waiting":"changed";
+ // Probe the exact object that received the request. A fresh subtree walk
+ // can encounter recycled children while the app is rendering a new page.
+ double observed=-1;
+ if(!m.provider||FAILED(m.provider->get_CurrentVerticalScrollPercent(&observed))||
+     !(observed>=0&&observed<=100)||!current())return "pane unavailable";
+ if((observed-m.position)*m.direction>0)return "verified";
+ return observed==m.position&&GetTickCount64()-m.started<1100?"waiting":"position unchanged";
 }
 bool prepare(string query,string operation){
  pending={};
