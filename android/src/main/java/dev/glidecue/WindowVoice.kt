@@ -2,7 +2,6 @@ package dev.glidecue
 
 import android.app.*
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,6 +25,7 @@ class WindowVoice : Service() {
     private var deadline = 0L
     private var stopped = false
     private var misses = 0
+    private lateinit var route: GuideSpeech
     private lateinit var meter: SpeechMeter
     private lateinit var caption: TextView
     private lateinit var panel: LinearLayout
@@ -33,23 +33,26 @@ class WindowVoice : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Build.VERSION.SDK_INT < 31 || intent?.action != "listen" || cue != null || stopped) {
+        if (intent?.action != "listen" || cue != null || stopped) {
             end()
             return START_NOT_STICKY
         }
         try {
+            route = GuideSpeech.entries.firstOrNull { it.name == intent.getStringExtra("route") }
+                ?: error("Missing voice permission")
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("guide", "Voice guide", NotificationManager.IMPORTANCE_LOW))
             val stop = PendingIntent.getService(this, 0, Intent(this, WindowVoice::class.java).setAction("stop"),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             startForeground(73, Notification.Builder(this, "guide")
                 .setSmallIcon(R.drawable.icon).setContentTitle("SkyGlide is listening")
-                .setContentText("On this device · tap to stop").setContentIntent(stop)
+                .setContentText("${route.description} · tap to stop").setContentIntent(stop)
                 .setOngoing(true).build())
             ticket = intent.getLongExtra("session", -1)
-            deadline = now() + 60_000
+            deadline = now() + route.duration
+            handler.postDelayed({ end() }, route.duration)
             cue = Cue.active
-            if (cue == null || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            if (cue == null || !route.available(this)) {
                 end()
                 return START_NOT_STICKY
             }
@@ -70,7 +73,7 @@ class WindowVoice : Service() {
                 maxLines = 2
                 textSize = 14f
                 setPadding(dp(10), 0, 0, 0)
-                text = "Listening · tap to stop"
+                text = "${route.description} · tap to stop"
             }
             panel.addView(meter, dp(36), dp(26))
             panel.addView(caption, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -104,10 +107,9 @@ class WindowVoice : Service() {
     }
 
     private fun listen() {
-        if (Build.VERSION.SDK_INT < 31) return end()
         if (!valid()) return end()
         try {
-            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            val recognizer = route.create(this)
             listener = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 private var onset = -1L
@@ -116,7 +118,10 @@ class WindowVoice : Service() {
                 override fun onBeginningOfSpeech() { if (current()) { onset = now(); caption.text = "Listening…" } }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() { if (current()) meter.reset() }
+                private var speechEnd = -1L
+                override fun onEndOfSpeech() {
+                    if (current()) { speechEnd = now(); meter.reset() }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
@@ -131,10 +136,14 @@ class WindowVoice : Service() {
                     if (!current()) return
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                         finishTurn(emptyList(), null)
-                    else end()
+                    else {
+                        android.widget.Toast.makeText(this@WindowVoice, speechFailure(error), android.widget.Toast.LENGTH_LONG).show()
+                        end()
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     if (!current()) return
+                    if (speechEnd >= 0) VoiceTimings.finalResult.add(now() - speechEnd)
                     finishTurn(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().take(3),
                         results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull())
                 }
@@ -154,7 +163,9 @@ class WindowVoice : Service() {
         release()
         if (!valid() || options.any(::endConversation)) return end()
         val command = context.safeFinal(options, confidence, now())
-        val success = command != null && cue?.applyVoice(ticket, command) == true
+        val success = try {
+            command != null && valid() && cue?.applyVoice(ticket, command) == true
+        } catch (_: RuntimeException) { return end() }
         if (stopped) return
         if (success) VoiceTimings.action.add(now() - finalAt)
         context.remember(if (success) command else null, now())
@@ -172,7 +183,7 @@ class WindowVoice : Service() {
     private fun release() {
         val old = listener
         listener = null
-        old?.destroy()
+        try { old?.destroy() } catch (_: RuntimeException) { /* Provider already disconnected. */ }
     }
 
     private fun end() {

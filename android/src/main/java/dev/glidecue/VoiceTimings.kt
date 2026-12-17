@@ -22,13 +22,16 @@ internal class Durations {
 
 internal object VoiceTimings {
     val firstPartial = Durations()
+    val finalResult = Durations()
     val action = Durations()
     fun report() = listOfNotNull(
         firstPartial.summary("Speech event to first words"),
+        finalResult.summary("Speech end to recognition result"),
         action.summary("Final words to local action request")
     )
     fun clear() {
         firstPartial.clear()
+        finalResult.clear()
         action.clear()
     }
 }
