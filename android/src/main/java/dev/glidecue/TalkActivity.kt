@@ -35,6 +35,7 @@ class TalkActivity : ComponentActivity() {
     private val context = Conversation()
     private val handler = Handler(Looper.getMainLooper())
     private var job: Job? = null
+    private var thinking by mutableStateOf(false)
     private var recognizer: SpeechRecognizer? = null
     private var speech: TextToSpeech? = null
     private var voiceReady = false
@@ -65,18 +66,19 @@ class TalkActivity : ComponentActivity() {
                 if (!ready && !downloadable) OutlinedButton({ checkModel(false) }) { Text("Check again") }
                 Row {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
-                        FilterChip(language == code, { language = code }, { Text(label) }, enabled = !active && ready)
+                        FilterChip(language == code, { language = code }, { Text(label) }, enabled = !active && ready && !thinking)
                     }
                 }
                 if (active) {
                     Button({ stopTalk() }, Modifier.fillMaxWidth()) { Text("End conversation") }
                     if (question.isNotEmpty()) Text(question)
                 } else if (ready) {
-                    Button({ startTalk() }, Modifier.fillMaxWidth()) { Text("Start voice conversation") }
+                    Button({ startTalk() }, Modifier.fillMaxWidth(), enabled = !thinking) { Text("Start voice conversation") }
                     OutlinedTextField(question, { if (it.length <= 400) question = it },
-                        label = { Text("Type a question") }, modifier = Modifier.fillMaxWidth())
-                    FilledTonalButton({ ask(question, version) }, enabled = question.isNotBlank() && job?.isActive != true) { Text("Ask") }
+                        enabled = !thinking, label = { Text("Type a question") }, modifier = Modifier.fillMaxWidth())
+                    FilledTonalButton({ ask(question, version) }, enabled = question.isNotBlank() && !thinking) { Text("Ask") }
                 }
+                if (!active && (answer.isNotBlank() || thinking)) TextButton({ stopTalk() }) { Text("Clear conversation") }
                 if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -136,6 +138,7 @@ class TalkActivity : ComponentActivity() {
             status = "Install a local speech voice for this language, or type a question."
             return
         }
+        stopTalk()
         active = true
         val token = ++version
         deadline = SystemClock.elapsedRealtime() + 300_000
@@ -186,6 +189,11 @@ class TalkActivity : ComponentActivity() {
 
     private fun ask(text: String, token: Int) {
         if (!started || text.isBlank() || job?.isActive == true) return
+        if (!active && deadline == 0L) {
+            deadline = SystemClock.elapsedRealtime() + 300_000
+            handler.postDelayed({ if (token == version) stopTalk() }, 300_000)
+        }
+        thinking = true
         question = text
         status = "Thinking on this phone…"
         answer = ""
@@ -193,6 +201,7 @@ class TalkActivity : ComponentActivity() {
             try {
                 val reply = model.generateContent(context.prompt(text, language)).candidates.first().text.trim()
                 if (!started || token != version || (active && !current(token))) return@launch
+                thinking = false
                 check(reply.isNotEmpty())
                 answer = reply.take(1600)
                 context.remember(text, answer)
@@ -212,6 +221,8 @@ class TalkActivity : ComponentActivity() {
     private fun stopTalk(message: String = "Conversation ended.") {
         ++version
         active = false
+        deadline = 0L
+        thinking = false
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
