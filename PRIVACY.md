@@ -1,6 +1,8 @@
-# SkyGlide 0.12.0 release candidate 1
+# SkyGlide 0.12.0 release candidate 3
 
-The app starts muted by default. You can explicitly enable read-only listening on launch in Tools. Turn this off and save locally to return to muted startup. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
+The app starts muted by default. In Tools you can opt into read-only listening or voice standby on launch. Choose Microphone off and save to return to muted startup. The independent Windows installer option adds a per-user Startup shortcut. You can disable it in Windows Startup Apps or deselect it on reinstall.
+
+**Voice standby** leaves the mic on and uses local speech recognition even before the wake phrase. Speech can be processed in memory while the bar displays STANDBY. Unaddressed standby transcripts do not go to chat, history or a model provider. A recognized wake phrase enables hands-free navigation for 15 seconds, including speech from other people or a playback device. The stricter per-request wake setting still applies when enabled. Reviews, conversations and window sessions have separate deadlines. Say **Go to sleep** to return to standby from navigation, or **Stop listening** to mute for this session. The launch preference persists. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
 ## What leaves the app
 

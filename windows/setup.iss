@@ -5,8 +5,8 @@ AppName=SkyGlide
 AppVersion=0.12.0
 VersionInfoProductTextVersion=0.12.0
 #else
-AppVersion=0.12.0-rc.2
-VersionInfoProductTextVersion=0.12.0-rc.2
+AppVersion=0.12.0-rc.3
+VersionInfoProductTextVersion=0.12.0-rc.3
 #endif
 VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
@@ -43,6 +43,13 @@ Source: "..\dist\Windows\README.md"; DestDir: "{app}"
 Source: "..\dist\Windows\PRIVACY.md"; DestDir: "{app}"
 Source: "..\dist\Windows\ROADMAP.md"; DestDir: "{app}"
 
+[Tasks]
+Name: "signin"; Description: "Open SkyGlide when I sign in to Windows"; Flags: unchecked
+
+[InstallDelete]
+Type: files; Name: "{userstartup}\SkyGlide.lnk"; Tasks: not signin
+
 [Icons]
+Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; Tasks: signin
 Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"
 Name: "{group}\Privacy"; Filename: "{app}\PRIVACY.md"

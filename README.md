@@ -6,9 +6,9 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download 0.12.0 release candidate 2
+## Download 0.12.0 release candidate 3
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK is a non-debuggable release build with a temporary development key. It may conflict with an older installation. Removing an installed app erases its local data. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
@@ -49,9 +49,18 @@ Start with one of these examples while listening. The follow-up uses the last su
 
 General questions can open a local conversation after spoken review. SkyGlide sends the first question as text after you confirm. The conversation cannot issue desktop actions. The navigation vocabulary is bounded. An open-ended request may still require a model or clarification. Clicks, typing and other sensitive steps keep their existing approval rules.
 
-### Start listening on Windows
+### Control Windows without a keyboard shortcut
 
-Open **Tools → Offline speech**, enable **Listen on launch for read-only help** and choose **Save voice settings**. This starts a read-only microphone session on the next launch with built-in or Windows speech. By default the mic stays muted. In a shared room use the wake phrase and a headset.
+1. Optionally select **Open SkyGlide when I sign in to Windows** in the installer. The microphone still defaults to off.
+2. In **Tools → Offline speech**, select built-in Whisper or Windows speech. Check the microphone first. Set **When SkyGlide opens** to **Voice standby · hands-free navigation** and choose **Save and listen**.
+3. Wait for **STANDBY**. Say **Hey SkyGlide, scroll down** or **Hey Glide**, pause for **LISTENING**, then say **Scroll down**. Try **The other way** within 15 seconds of waking. If you require a wake phrase for every request, keep using it each time. A saved custom phrase replaces both names.
+4. Say **Go to sleep** to return to standby with the mic on. Say **Stop listening** to mute. A true mute or Windows lock needs a manual microphone start to resume in this session. To keep the mic off on future launches, choose **Microphone off** and save.
+
+Standby filters speech locally and allows nearby voices to wake the app. The follow-up window closes after 15 seconds. In-progress reviews and separately approved watching or conversation sessions have their own limits. Existing approval rules still apply. External Whisper server mode requires a manual start.
+
+### Start in read-only mode
+
+Open **Tools → Offline speech**, choose **Listen for read-only help** and choose **Save voice settings**. This starts a read-only microphone session on the next launch with built-in or Windows speech. By default the mic stays muted. In a shared room use the wake phrase and a headset.
 
 Once listening, try one of these commands. To start a session, read the three colors and “Glide” prefix exactly as shown within 15 seconds. Use the wake phrase on the request if enabled. The displayed reply is the complete confirmation. Say **Stop** to cancel, or **Stop listening** to mute. Restarting after a mute requires an explicit microphone action.
 
@@ -268,7 +277,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.12.0 release candidate 2 | Current boundary |
+| Interaction | SkyGlide 0.12.0 release candidate 3 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
