@@ -528,6 +528,21 @@ with sync_playwright() as pw:
  fire('heard','stop')
  fire('heard','Start hands free');confirm()
  assert p.get_attribute('#hands','aria-pressed')=='true'
+ # Natural requests and follow-ups stay in the active window.
+ n=count('act')
+ fire('partial','Show me more')
+ assert count('act')==n
+ fire('heard','Show me more')
+ fire('heard','A little further')
+ fire('heard','The other way')
+ assert p.evaluate("calls.filter(x=>x[0]==='act').slice(-3).map(x=>x[3])")==['down','down','up']
+ fire('target','Another app')
+ fire('heard','Again')
+ assert count('act')==n+3
+ fire('heard','Where can I find the Save button?')
+ fire('heard','Circle it')
+ assert p.evaluate("calls.filter(x=>x[0]==='mark').at(-1)[7]")=='circle'
+ assert count('act')==n+3
  before=count('moveWindow')
  fire('heard','scroll Atlas down in background')
  assert p.is_visible('#review') and count('moveWindow')==before
@@ -552,6 +567,14 @@ with sync_playwright() as pw:
  assert count('ask')==asks+1
  fire('heard','stop listening')
  assert p.is_hidden('#watchStrip')
+ fire('toggleMic');fire('micReady')
+ prior=(count('look'),count('chat'),count('act'))
+ fire('heard','How does gravity work?')
+ assert p.text_content('#state')=='Voice review' and prior==(count('look'),count('chat'),count('act'))
+ confirm()
+ assert (count('look'),count('chat'),count('act'))==(prior[0],prior[1]+1,prior[2])
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='chat').at(-1)[3]).messages.at(-1).content")=='How does gravity work?'
+ fire('heard','stop listening')
  fire('toggleMic');fire('micReady')
  mic=count('mic')
  fire('heard','start local conversation');confirm()

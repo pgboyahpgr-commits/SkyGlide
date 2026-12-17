@@ -6,9 +6,9 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.10.0 preview
+## Download the 0.11.0 preview
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
@@ -24,7 +24,21 @@ gh attestation verify .\SkyGlide-Setup-x64-unsigned.exe --repo sivasaiboggu/SkyG
 
 This checks which workflow built the exact bytes. It cannot certify the code as safe, verify a Windows publisher or guarantee a warning-free download. [Microsoft explains how reputation works](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
-## Try the 0.10 voice controls
+## Speak naturally in the 0.11 preview
+
+Start with one of these examples while listening. The follow-up uses the last successful action in the same window. Leaving the window, stopping or waiting more than 20 seconds clears the reference. On Windows, label references expire after 16 seconds. SkyGlide looks up the label again before highlighting it.
+
+| Ask | Follow up | Where |
+| --- | --- | --- |
+| “Where can I find the Search button?” | “Circle it.” | Windows and Android |
+| “Show me more.” | “A little further.” Then “The other way.” | Windows Hands-free and Android Voice guide |
+| “Could you put this on the left half of my screen?” | “The other side.” | Windows Hands-free |
+| “Make the text bigger.” | “Again.” | Windows Hands-free |
+| “How does gravity work?” | After voice review, “Why is it different on the moon?” | Windows with Ollama or LM Studio |
+
+General questions can open a local conversation after spoken review. SkyGlide sends the first question as text after you confirm. The conversation cannot issue desktop actions. The navigation vocabulary is bounded. An open-ended request may still require a model or clarification. Clicks, typing and other sensitive steps keep their existing approval rules.
+
+### Start listening on Windows
 
 With Windows speech selected, open **Tools → Offline speech**, enable **Start listening in Guide when SkyGlide opens** and choose **Save locally**. The next launch starts the microphone in read-only Guide. The default stays muted. This does not install a startup task. In a shared room use the wake phrase and a headset.
 
@@ -226,7 +240,7 @@ For hands-free mode, select the correct default input device in Windows Sound se
 | Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
 | Interact | Click File, double click number 24, type Hello, press Enter, search for sunset photos | Requires review. Approved web searches send the query to Google in your browser. |
 
-Eligible hands-free launches, switches, window and media commands yield to the event loop and recheck native input before dispatch. Automatic keyboard and scroll input still wait 100 ms. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
+Eligible hands-free launches, switches, window changes, media controls, key navigation and scrolling yield to the host and recheck native input before dispatch. The extra 100 ms timer for automatic key navigation and scrolling has been removed. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
 
 Chain up to four supported navigation commands with **then**. After an app launch, the sequence pauses until a new foreground target appears. Keep other apps from stealing focus. Check the target if the result looks unexpected. Say **Cancel** to interrupt. Commands from people nearby or from speakers can be misheard. Turn off listening when you step away.
 
@@ -243,7 +257,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.10.0 preview | Current boundary |
+| Interaction | SkyGlide 0.11.0 preview | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
@@ -271,6 +285,13 @@ Guide converts proposed actions into explanations or pointers. Standard Assist p
 The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs always require manual approval. Live Guide permits model images for the selected window but cannot act. Always review the target, especially when using the grid.
 
 ## Android
+
+**Voice guide** works on Android 12+ phones with an installed on-device recognizer. Enable Accessibility, open the app you want help with and tap the floating companion. Choose your language, tap **Start listening** and grant microphone access. For up to one minute, ask to find or mark a visible label, scroll, show headings or display notes in that window. Try “Where is Search?” followed by “Underline it.” No Gemini download is needed for this mode.
+
+Say **Stop**, tap the meter or companion, or tap the foreground notification. Two consecutive empty recognition turns also end the session. Android may stop listening sooner. Switching windows, locking or entering a password field revokes access. Use **One request** to review taps, global actions and other unsupported requests. The main screen shows recent software timings after use.
+
+The speech meter adapts the [Joyride animation](https://github.com/fundotinc/joyride/blob/690d633d5e1e47be00dffb5ea840c455a1f53e9d/kernel/service/src/inc/fun/joyride/skydive/VoiceBars.kt) to recent recognition levels on Android and a single level on Windows. It uses elapsed frame time and rests when silent. See [NOTICE.txt](NOTICE.txt) for the MIT license.
+
 
 **Talk on this phone** uses Gemini Nano through Android AICore on [supported devices](https://developers.google.com/ml-kit/genai/prompt/android). Download the model when offered. Ask a typed question, or start a voice conversation with an installed offline recognizer and local voice. Choose English, Hindi or Telugu. Language availability and answer quality depend on the installed components. On-device speech needs Android 12 or later. The microphone pauses for a reply and resumes automatically. Say **Stop** when listening, tap **End conversation** or leave the screen. The app keeps up to three recent exchanges for five minutes in memory. This mode cannot control apps or send messages to a PC.
 

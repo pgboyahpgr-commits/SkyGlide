@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 class TalkActivity : ComponentActivity() {
     private val model by lazy { Generation.getClient() }
     private val context = Conversation()
+    private val meter by lazy { SpeechMeter(this) }
     private val handler = Handler(Looper.getMainLooper())
     private var job: Job? = null
     private var thinking by mutableStateOf(false)
@@ -70,6 +72,7 @@ class TalkActivity : ComponentActivity() {
                     }
                 }
                 if (active) {
+                    androidx.compose.ui.viewinterop.AndroidView({ meter }, Modifier.size(70.dp, 32.dp))
                     Button({ stopTalk() }, Modifier.fillMaxWidth()) { Text("End conversation") }
                     if (question.isNotEmpty()) Text(question)
                 } else if (ready) {
@@ -159,9 +162,11 @@ class TalkActivity : ComponentActivity() {
             listener.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = Unit
                 override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (recognizer === listener) meter.level(rmsdB)
+                }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
+                override fun onEndOfSpeech() { if (recognizer === listener) meter.reset() }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) {
                     if (current(token) && recognizer === listener) stopTalk("Listening stopped. Check the language pack or start again.")
@@ -220,6 +225,7 @@ class TalkActivity : ComponentActivity() {
 
     private fun stopTalk(message: String = "Conversation ended.") {
         ++version
+        if (active) meter.reset()
         active = false
         deadline = 0L
         thinking = false

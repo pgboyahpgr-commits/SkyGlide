@@ -107,11 +107,20 @@ bool interruption(const string& transcript){
  }
  return false;
 }
+bool compactLevel(int);
 void post(string name,string payload,int id){
  struct Msg{string a,b;int generation;};
  dispatch(web,[](View,void* x){
   unique_ptr<Msg> m((Msg*)x);
   if(m->generation!=micEpoch||locked)return;
+  // The compact meter lives in this process. Avoid a WebView round trip
+  // for every level sample. Keep the first onset event for Tools timing.
+  static int onset=-1;
+  if(m->a=="soundStart")onset=m->generation;
+  if(m->a=="level"&&compactLevel(atoi(m->b.c_str()))){
+   if(onset==m->generation){event("meterOnset");onset=-1;}
+   return;
+  }
   // Purge native audio and revoke any armed input before the WebView round trip.
   if((m->a=="partial"||m->a=="heard"||m->a=="uncertain")&&interruption(m->b))halt();
   event(m->a,m->b);
@@ -126,6 +135,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
      L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
      L"explain as I scroll",L"guide mode",L"assist mode",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
+     L"again",L"a little further",L"the other way",L"circle it",L"show me more",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -367,7 +377,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  bool studio=provider=="studio",claude=provider=="claude";
  bool loopback=local||studio;
  if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.11",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
@@ -514,7 +524,7 @@ void bridge(const char* id,const char* raw,void*){
  dockStatus=wide(a[3]);dockMessage=wide(a[4]);Ink::follow=a[8]!="off";
  if(dockBusy&&a[5]=="0")Ink::celebrate=GetTickCount();
  Ink::avatar=a[9].empty()?"plane":a[9];
- dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";dockTalk=a[7]=="talk";dockRead=a[7]=="read";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";dockTalk=a[7]=="talk";dockRead=a[7]=="read";reduced=a[6]=="1";if(reduced){meter={};KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
@@ -522,7 +532,7 @@ void bridge(const char* id,const char* raw,void*){
  if(next){startMeter();InvalidateRect(dock,nullptr,FALSE);}
  done("true");return;
  }
- if(op=="meter"){dockLevel=clamp(atoi(arg.c_str()),0,100);lastLevel=GetTickCount();startMeter();done("true");return;}
+ if(op=="meter"){compactLevel(atoi(arg.c_str()));done("true");return;}
  if(op=="piper"){
   if(arg.empty()||arg.size()>6000){bad("Invalid speech request");return;}
   thread([seq=string(id),message=arg,gen=int(epoch)](){
@@ -619,7 +629,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
- if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(listening){
+ if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(!listening)meter={};if(listening){
   if(a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
   else thread(mic,id).detach();
  }}

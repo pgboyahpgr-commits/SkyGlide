@@ -136,10 +136,55 @@ class Cue : AccessibilityService() {
             setImageResource(avatar().drawable)
             contentDescription = getString(R.string.review_voice)
             setBackgroundColor(0)
-            setOnClickListener { if (followingUntil != 0L) cancel() else begin() }
+            setOnClickListener { if (stopVoice != null || followingUntil != 0L) cancel() else begin() }
             setOnLongClickListener { disableSelf(); true }
             manager.addView(this, placement)
         }
+    }
+
+    private var stopVoice: (() -> Unit)? = null
+    private var voicePanel: View? = null
+
+    // Only the transition from the approval activity can briefly have no target.
+    internal fun voiceWindow(id: Long): Boolean? {
+        if (id != session || active !== this || locked() || followingUntil != 0L ||
+            (stopVoice == null && SystemClock.elapsedRealtime() - started > 60_000)) return false
+        val root = rootInActiveWindow ?: return null
+        if (root.packageName?.toString() == packageName) return null
+        return root.windowId == windowId && root.packageName?.toString() == app &&
+            root.findFocus(Node.FOCUS_INPUT)?.isPassword != true
+    }
+
+    internal fun attachVoice(id: Long, panel: View, stop: () -> Unit): Boolean {
+        if (stopVoice != null || voiceWindow(id) != true) return false
+        val params = layout(-2, -2).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = (36 * resources.displayMetrics.density).toInt()
+            flags = flags or WindowManager.LayoutParams.FLAG_SECURE
+        }
+        try { manager.addView(panel, params) } catch (_: RuntimeException) { return false }
+        voicePanel = panel
+        stopVoice = stop
+        button?.contentDescription = "Stop listening"
+        return true
+    }
+
+    internal fun detachVoice(id: Long) {
+        if (id != session || stopVoice == null) return
+        stopVoice = null
+        voicePanel?.let { if (it.isAttachedToWindow) manager.removeView(it) }
+        voicePanel = null
+        button?.contentDescription = getString(R.string.review_voice)
+        session++
+        clearHighlight()
+    }
+
+    internal fun applyVoice(id: Long, action: Command): Boolean {
+        if (action.verb !in setOf("up","down","note","find","circle","underline","headings") ||
+            stopVoice == null || voiceWindow(id) != true) return false
+        val root = rootInActiveWindow ?: return false
+        return root.windowId == windowId && root.packageName?.toString() == app &&
+            root.findFocus(Node.FOCUS_INPUT)?.isPassword != true && perform(action, root)
     }
 
     private fun begin() {
@@ -161,7 +206,7 @@ class Cue : AccessibilityService() {
     }
 
     fun allow(id: Long, command: Command) {
-        if (id != session || locked() || SystemClock.elapsedRealtime() - started > 60_000) {
+        if (stopVoice != null || id != session || locked() || SystemClock.elapsedRealtime() - started > 60_000) {
             message("Review expired. Tap your companion again.")
             return
         }
@@ -341,6 +386,7 @@ class Cue : AccessibilityService() {
         highlight = null
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (stopVoice != null && voiceWindow(session) != true) { cancel(); return }
         if (followingUntil != 0L) {
             if (!canFollow(rootInActiveWindow)) {
                 cancel()
@@ -361,6 +407,7 @@ class Cue : AccessibilityService() {
         if (locked()) cancel()
     }
     private fun cancel() {
+        stopVoice?.invoke()
         if (followingUntil != 0L) {
             followingUntil = 0
             button?.setBackgroundColor(0)
