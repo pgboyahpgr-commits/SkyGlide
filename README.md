@@ -6,9 +6,9 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download 0.12.0 release candidate 1
+## Download 0.12.0 release candidate 2
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.2/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK is a non-debuggable release build with a temporary development key. It may conflict with an older installation. Removing an installed app erases its local data. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
@@ -26,7 +26,12 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 ## Check the microphone before your first request
 
-Open **Tools → Test Windows microphone** with observation stopped. Wait for the first prompt, then say each phrase separately. You have 30 seconds. SkyGlide shows the input level, counts confident matches and lists available recognition timings under **Session timings**. The check uses Windows speech even if you selected Whisper for regular requests. It runs no commands. Say “Stop listening” to finish early.
+1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The blue Joy icon and one microphone identify this preview.
+2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
+3. Select the microphone you speak into. Use **Test microphone** before saving. This check asks for three English phrases in 30 seconds, measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
+4. Focus an app, tap Joy once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
+
+After three missed phrases, **Check input and language** takes you directly to the microphone settings. For a flat level meter, check the hardware mute switch and desktop microphone permission in Windows. If the selected device disconnects, reconnect it or explicitly choose another. For Windows speech, set the default device in Windows Sound settings and install a compatible speech pack. Existing Windows speech selections are preserved on upgrade.
 
 For Android, choose the [speech service](#android) that fits your phone and privacy needs. Compare timings separately for each provider.
 
@@ -46,7 +51,7 @@ General questions can open a local conversation after spoken review. SkyGlide se
 
 ### Start listening on Windows
 
-With Windows speech selected, open **Tools → Offline speech**, enable **Start listening in Guide when SkyGlide opens** and choose **Save locally**. The next launch starts the microphone in read-only Guide. The default stays muted. This does not install a startup task. In a shared room use the wake phrase and a headset.
+Open **Tools → Offline speech**, enable **Listen on launch for read-only help** and choose **Save voice settings**. This starts a read-only microphone session on the next launch with built-in or Windows speech. By default the mic stays muted. In a shared room use the wake phrase and a headset.
 
 Once listening, try one of these commands. To start a session, read the three colors and “Glide” prefix exactly as shown within 15 seconds. Use the wake phrase on the request if enabled. The displayed reply is the complete confirmation. Say **Stop** to cancel, or **Stop listening** to mute. Restarting after a mute requires an explicit microphone action.
 
@@ -57,11 +62,11 @@ Once listening, try one of these commands. To start a session, read the three co
 | Follow visible text | Follows accessible excerpts in this window while you scroll. No vision model needed. |
 | Watch this window | Tracks changes to controls locally. Try “Circle Save”. |
 | Explain as I scroll | With a local vision model, watches the approved window for five minutes and presents short side notes. Up to three automatic masked images, at least 15 seconds apart, plus images you request. Use a public sample document. |
-| Scroll Atlas down in background | In Assist, with watching off, review one page up or down in a restored window by title. Say the displayed phrase. SkyGlide checks the same accessible pane and the direction of movement. No mouse fallback, retry or undo for scrolling. |
+| Scroll Atlas down in background | With watching off, review one page up or down in a restored window by title. Say the displayed phrase. SkyGlide checks the same accessible pane and the direction of movement. No mouse fallback, retry or undo for scrolling. |
 
 A voice review is a safeguard against misrecognition. Anyone who can see the phrase and speak into the microphone can respond. Image support depends on your model and only covers visible content. Some PDF readers expose no usable text or scroll pane.
 
-Whisper capture requests Windows communications processing on the default recording endpoint. The driver decides which effects are available. SkyGlide falls back to legacy capture if setup fails. Windows speech in Talk uses its own audio path. Test echo on your own device before using speakers.
+Whisper capture requests Windows communications processing on the selected recording endpoint. The driver decides which effects are available. Only the default input can fall back to legacy capture. Windows speech in Talk uses its own audio path. Test echo on your own device before using speakers.
 
 [![Two notes appear beside the gallery while the photos remain visible](desktop-notes.gif)](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49860244437)
 
@@ -87,7 +92,7 @@ Focus a public document and choose **Tools → Follow visible text → Follow th
 
 ### Arrange another window without switching apps
 
-In Assist, with observation off, try **Move Atlas to the left in background**. Replace Atlas with a unique part of another window’s title. You can also ask for the right side or center. Check the title and approve manually. SkyGlide moves a visible, restored window and verifies its final bounds. It can retry the same placement once if the old bounds are unchanged. No click or keystroke is retried.
+With observation off, try **Move Atlas to the left in background**. Replace Atlas with a unique part of another window’s title. You can also ask for the right side or center. Check the title and approve manually. SkyGlide moves a visible, restored window and verifies its final bounds. It can retry the same placement once if the old bounds are unchanged. No click or keystroke is retried.
 
 **Undo background move** restores the last verified placement after another review. The app checks its identity, title and geometry again. Up to twelve moves are held in memory. If you resize the window yourself, the old undo request is rejected. Background control is limited to these placements. Ordinary button activation still requires the foreground app.
 
@@ -122,7 +127,7 @@ The button command only works in the current target app. It needs a manual decis
 | --- | --- |
 | “Wait, snap right” | An interim interruption can cancel pending work. The final replacement gets a new review. |
 | “Open Chrome and search for laptops” then “Only gaming laptops under ₹70,000” | Review each query. Refinements use the last approved search for up to 90 seconds. |
-| “Circle number 23”, “Highlight Save” or “Draw an arrow to Help” | A plane travels to the target. The physical pointer stays put during guidance. |
+| “Circle number 23”, “Highlight Save” or “Draw an arrow to Help” | Joy travels to the target. The physical pointer stays put during guidance. |
 | “What am I pointing at?” | Read the accessible name under the pointer locally. |
 | “Start coding mode” | Review opening VS Code, snapping it left, opening Chrome, snapping it right and opening Terminal. Save an optional local project folder under Tools. |
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
@@ -132,9 +137,9 @@ The button command only works in the current target app. It needs a manual decis
 
 ### Draw over a window
 
-With the compact mic listening, move the mouse over the active window. A plane, robot, fox, cat, astronaut or orb follows the pointer. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
+With the compact mic listening, move the mouse over the active window. Joy, a robot, fox, cat, astronaut or orb follows the pointer. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
 
-1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. The plane traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
+1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. Joy traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
 2. Say **“Show grid”** to see the 60 numbered cells. Try **“Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45”**. Named controls also work when Windows reports a unique label, for example **“Underline Save”**.
 3. Say **“Clear annotations”** to erase the marks. A new command replaces the drawing. It also disappears after 20 seconds, on Escape twice or when the target loses focus, changes title or moves.
 
@@ -144,7 +149,7 @@ Built-in drawing works locally without an image or key. To ask a vision model to
 
 Expand the bar and choose **Tools**. Select **Watch window** to check one window’s accessible controls once a second for up to five minutes. The indicator reports changed areas and possible error labels. Switching apps, a protected field detected during a scan, locking, stopping or expiry ends observation. There is no background video upload. One-off image requests are separate.
 
-**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Start Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
+**Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Allow Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Outside that session, every model image needs individual approval.
 
 **Explain visible changes automatically** is off by default. Select it before starting Live Guide. The first scan establishes a baseline. Later changes to visible control names, positions or sustained changes in the brightness of a region can trigger up to three extra masked images, at least 15 seconds apart. This Tools option pauses while listening, typing or working. The separate local “Explain as I scroll” session allows listening and waits for a pause in speech. An observed title change ends that grant. The same title can represent different content, so keep private tabs out of that window. Cloud charges may apply. Automatic explanations are read-only and silent.
 
@@ -160,8 +165,8 @@ Choose a light or dark panel, cursor speed, a mask, a VS Code project directory 
 
 ### Offline speech and models
 
-1. For normal English hands-free control, use Windows speech. For multilingual dictation start a trusted multilingual whisper.cpp server on loopback port 8080 with the /inference endpoint. In **Tools → Offline speech**, choose whisper.cpp and the language, then **Save locally**.
-2. Whisper collects short clips and displays an editable transcript. For hands-free placement, scrolling and the grid, enable the extra navigation checkbox, choose Hands-free and say “Hey SkyGlide, snap left” or “Hey SkyGlide, नीचे स्क्रॉल करो”. A custom wake phrase replaces the default. Voice cannot approve a pending action through Whisper. Recognition depends on the microphone and language model.
+1. The installer includes multilingual Whisper. The portable archive uses Windows speech unless the local decoder and model are installed beside the app. To use your own whisper.cpp server on loopback port 8080 with the /inference endpoint, choose the external server under **Tools → Offline speech**.
+2. Whisper collects short clips and displays an editable transcript. For hands-free placement, scrolling and the grid, enable the extra navigation checkbox, tap the microphone and say “Hey SkyGlide, snap left” or “Hey SkyGlide, नीचे स्क्रॉल करो”. A custom wake phrase replaces the default. Voice cannot approve a pending action through Whisper. Recognition depends on the microphone and language model.
 3. For local replies, run a Piper server supporting POST /synthesize on 127.0.0.1 port 5000. Select Piper and enable spoken replies. Unavailable synthesis falls back to Windows speech.
 4. For local vision, start Ollama and open the settings page. The download button requests qwen2.5vl:3b or qwen2.5vl:7b from the local Ollama service based on installed RAM. The download needs network access and several GB of storage. The recommendation does not measure GPU memory. Alternatively, load an image-capable model in LM Studio and enter its model ID.
 
@@ -206,7 +211,7 @@ The walkthrough measures from “Working” to “Listening” or “Next step�
 
 </details>
 
-SkyGlide is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). The local control path and PC checks also draw on [DeskDive](https://github.com/lymvista/DeskDive). SkyGlide has no affiliation with those projects.
+SkyGlide is an independent Windows controller with a separate Android accessibility app. Its design was inspired by [Skydive](https://openai.com/index/meet-skydive/), [OpenDive](https://github.com/zicojiao/opendive) and [Freefall](https://github.com/walidboulanouar/freefall). The local control path and PC checks also draw on [DeskDive](https://github.com/lymvista/DeskDive). The Joy cursor and voice meter adapt [Joyride](https://github.com/fundotinc/joyride) under its MIT license. See [credits](NOTICE.txt). SkyGlide has no affiliation with those projects.
 
 ## Desktop controls
 
@@ -215,7 +220,7 @@ SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The 
 - Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
 - Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
 - Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
-- Click the plane on the 154 × 52 overlay to listen. In Assist this starts Hands-free. In Guide you keep read-only control. Listening at launch is optional. Use the arrow to type, review actions or open history.
+- Click Joy on the floating bar or tap the microphone in the expanded panel to start voice navigation. Use the arrow to type a request, review actions or open history.
 - Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move SkyGlide to another display, right-click its tray icon on that display and select **Move to this monitor**.
 - Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama**, **LM Studio**, **Claude**, **OpenAI** or **Gemini**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
 - Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
@@ -229,12 +234,12 @@ Settings persist in the current Windows account under `HKCU\Software\GlideCue`. 
 ## Start on Windows
 
 1. Run the preview installer from the download link above as a standard user. Start SkyGlide from the Start menu. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Start Chrome or another app. Click the floating plane once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
+2. Start Chrome or another app. Click the floating Joy icon once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
 3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
-4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. In Assist, **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
+4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
 5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or waveform to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
 
-For hands-free mode, select the correct default input device in Windows Sound settings, allow desktop microphone access and install the English speech recognition pack. SkyGlide runs a short navigation vocabulary alongside dictation. Low-confidence transcripts are offered for editing when the panel is free. They cannot approve actions. If the microphone is unavailable, type a single request in the panel. A tap on the expanded panel microphone enables continuous speech with action reviews. Hands-free is a separate opt-in mode.
+A single microphone starts continuous voice navigation. Low-confidence transcripts cannot approve actions. Tap Joy again to mute, or type a request in the expanded panel.
 
 ### What can run by voice?
 
@@ -263,7 +268,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.12.0 release candidate 1 | Current boundary |
+| Interaction | SkyGlide 0.12.0 release candidate 2 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
@@ -286,7 +291,7 @@ Use the sliders icon for settings. For chat and screen help without a paid API, 
 
 Vision sends the visible rectangle of the active window, the request and steps from the same task. Overlapping windows, titles and notifications can appear in the image. Choose **Discard** if you see anything private. All providers require approval for each image outside Live Guide. Drag on the preview to cover details, or use **Undo mask**. A hand-masked image is limited to guidance. Check the exact preview, since custom controls and rapidly changing content can defeat masking. The optional cloud voice sends response text separately. See [Privacy and security](PRIVACY.md) before enabling either feature.
 
-Guide converts proposed actions into explanations or pointers. Standard Assist proposes one input at a time. Hands-free runs eligible spoken navigation directly. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
+A request to point or explain stays read-only. A request to act proposes one input at a time. Hands-free runs eligible spoken navigation directly. A model task has a six-step limit. Reviews expire after 30 seconds. Pointer movement during model thinking or the short approval countdown cancels the action. The controller checks the target window, visible point or focused element again before input. It cannot guarantee a control is safe. Always inspect the preview. Avoid payments, account changes, credentials, terminal prompts and destructive operations.
 
 The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs always require manual approval. Live Guide permits model images for the selected window but cannot act. Always review the target, especially when using the grid.
 
@@ -315,11 +320,11 @@ The speech meter adapts the [Joyride animation](https://github.com/fundotinc/joy
 
 The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID remains `dev.glidecue` for compatibility. Use a test device. Use a clean device if the old app has a different signing key.
 
-- **On the phone** — Read the disclosure before enabling SkyGlide in Accessibility. Choose Plane, Ember, Pip, Luna, Bolt, Iris, Astro or Halo. Drag your companion away from controls. Open another app and tap the companion. Speak or type “Find Search” to highlight an exact label or “Tap Search” to activate it. Choose English, Hindi or Telugu for speech. If the recognizer provides alternatives, tap a transcript to correct it. Verify the app and command, then choose **Allow once** within a minute. The service checks the original package and window before acting. Long-press the companion to disable it.
+- **On the phone** — Read the disclosure before enabling SkyGlide in Accessibility. Choose Joy, Ember, Pip, Luna, Bolt, Iris, Astro or Halo. Drag your companion away from controls. Open another app and tap the companion. Speak or type “Find Search” to highlight an exact label or “Tap Search” to activate it. Choose English, Hindi or Telugu for speech. If the recognizer provides alternatives, tap a transcript to correct it. Verify the app and command, then choose **Allow once** within a minute. The service checks the original package and window before acting. Long-press the companion to disable it.
 - **Notes on the phone** — Try “Note Check the dates”, “Circle Search” or “Underline Help”. On Android 9 or newer, “Show headings” displays up to three visible headings that the app exposes to Accessibility. Say “Note Check dates next note Confirm venue” to review two cards. Hindi “अगला नोट” and Telugu “తర్వాతి నోట్” also separate notes. Try “Search circle karo” or “Save underline cheyi”. Review the command before allowing it. The temporary overlay clears after 20 seconds or when you scroll away. These commands do not send a screenshot to a model.
 - **To Windows** — Pair the devices in system Bluetooth settings. In SkyGlide on Android choose **Connect to Windows**, speak or paste text and select the paired PC. Within 45 seconds, use **Tools → Paired devices → Receive once** on the PC. The text lands in the composer. The PC retains final control. This feature works independently of the accessibility service and requires Bluetooth Classic on both devices.
 
-- **One placement approval** — On the PC choose **Tools → Paired devices**, pick your phone and enable phone review for this session. On the phone select **Review a window move**. Type “Snap left”, “Snap right”, “Maximize” or “Center” in Assist on the PC, then choose **Review on phone**. Check the actual target on Windows before deciding on the phone. A changed target, input on the PC or a late approval cancels the move.
+- **One placement approval** — On the PC choose **Tools → Paired devices**, pick your phone and enable phone review for this session. On the phone select **Review a window move**. Type “Snap left”, “Snap right”, “Maximize” or “Center” on the PC, then choose **Review on phone**. Check the actual target on Windows before deciding on the phone. A changed target, input on the PC or a late approval cancels the move.
 - **One text reply** — After a text-only chat, select **Receive reply** on the phone. On the PC choose **Paired devices** again, check the target and open **Send last chat reply**. Review the text and select **Send once**. Only the latest reply up to 800 characters and under five minutes old is eligible. The phone displays it as text. A fresh phone draft can start a follow-up on the PC.
 
 The phone’s speech provider may use a network even when offline recognition is requested. The app itself requests no Internet permission. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.

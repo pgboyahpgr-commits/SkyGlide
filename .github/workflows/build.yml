@@ -225,7 +225,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.1
+      TAG: v0.12.0-rc.2
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -273,6 +273,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 1" \
-            --notes "Test your Windows microphone in Tools without executing commands. Try hands-free scrolling with fewer drawing delays. Android 8+ adds an optional phone speech service for 30 seconds. This provider may send audio online. On-device recognition stays separate on supported Android 12+ devices. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
+            --title "SkyGlide 0.12.0 release candidate 2" \
+            --notes "Quit the older app from its tray menu before installing. Tap Joy once to start hands-free navigation. The x64 installer includes local Whisper for AVX2 PCs. Select and test your mic in Tools. Clicks and typing still require approval. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt

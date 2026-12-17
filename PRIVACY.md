@@ -1,12 +1,12 @@
 # SkyGlide 0.12.0 release candidate 1
 
-The app starts muted by default. You can explicitly enable Windows speech in Guide on launch in Tools. Turn this off and save locally to return to muted startup. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
+The app starts muted by default. You can explicitly enable read-only listening on launch in Tools. Turn this off and save locally to return to muted startup. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
 ## What leaves the app
 
 | Feature | Destination | User control |
 | --- | --- | --- |
-| Built-in commands | Windows speech and desktop APIs | Turn the microphone on or off. Opening apps or web searches can make their own connections. |
+| Built-in commands | Built-in Whisper or Windows speech and desktop APIs | Turn the microphone on or off. Opening apps or web searches can make their own connections. |
 | OpenAI vision | The approved image, request and previous actions for that task go to api.openai.com | Outside Live Guide, share once or discard within 30 seconds. |
 | Ollama vision | The same inputs go directly to the local Ollama service on port 11434 | Use a local model and check how your server handles data. Individual review applies outside Live Guide. |
 | whisper.cpp and Piper | Microphone clips of up to 15 seconds go to 127.0.0.1 port 8080. Spoken text goes to port 5000 if Piper is selected. | These services are optional. Use trusted processes on your PC. Check their logging and network settings. |
@@ -37,13 +37,17 @@ Live Guide uses the same capture and automatic masks. It skips manual preview, s
 
 Watch lasts up to five minutes. Switching to another application, locking, expiry or stopping revokes the grant. A scan already in progress can finish, but a revoked result is discarded. The watch indicator summarizes changes and keyword matches. It is not a guarantee that the screen is safe. A new tab inside the same window remains in scope.
 
+## Local voice input
+
+The installer bundles a multilingual whisper.cpp model. Built-in recognition processes short clips on the PC. A provisional transcript can cancel work or preview a target. Only a final recognition can request an action. Choosing a specific microphone stores its endpoint ID in your local encrypted preferences. Its name and ID are never attached to a provider request. The selected device must be available to start that built-in session. A session cannot silently change to another microphone. The Windows and external recognition options use their own default inputs.
+
 ## Conversation, reading and background windows
 
 Natural Windows follow-ups reuse only recent local navigation or a label in the same window. With a local server selected, a general question can offer TALK. The first question is sent only after voice confirmation and uses no screen image.
 
-**Test Windows microphone** starts Windows speech for three phrases or 30 seconds. Test results are isolated from command execution and model requests. SkyGlide keeps only the match count and software event timings in memory after the check. Locking the session clears them.
+**Test microphone** uses the selected built-in or Windows recognizer in English for three phrases or 30 seconds. Test results are isolated from command execution and model requests. SkyGlide keeps only the match count and software event timings in memory after the check. Locking the session clears them.
 
-**TALK** is an explicit five-minute microphone session. Recognized questions and up to three recent conversation pairs go to the configured local service on port 11434 or 1234 without individual send prompts. Windows speech handles recognition and playback. The local service can log or forward requests. Audio pickup from speakers and nearby people is possible. Talk mode does not request screenshots, run desktop actions or add turns to the regular chat history. Ending it clears the session context and stops the microphone. Requests already delivered to the server cannot be recalled.
+**TALK** is an explicit five-minute microphone session. Recognized questions and up to three recent conversation pairs go to the configured local service on port 11434 or 1234 without individual send prompts. Built-in Whisper or Windows speech handles recognition. Windows speech provides playback. The local service can log or forward requests. Audio pickup from speakers and nearby people is possible. Talk mode does not request screenshots, run desktop actions or add turns to the regular chat history. Ending it clears the session context and stops the microphone. Requests already delivered to the server cannot be recalled.
 
 **READ** is a separate five-minute permission. Short UI Automation text excerpts appear directly over the desktop. SkyGlide skips edit and password elements and suppresses the cards if the password or overlap check fails. Excerpts stay in native memory and can be visible to others. There is no semantic secret detector. Use only public material. Stop by tapping READ before opening confidential content.
 
