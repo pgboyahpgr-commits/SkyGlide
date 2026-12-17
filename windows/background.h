@@ -8,6 +8,7 @@ struct Move {
  RECT before{},after{};
  int token=0;
  ULONGLONG expires=0,started=0;
+ shared_ptr<IUIAutomation2> client;
  shared_ptr<IUIAutomationElement> pane;
  shared_ptr<IUIAutomationScrollPattern> provider;
  int direction=0;
@@ -29,13 +30,24 @@ bool safe(const Move& m){
 // Re-resolve on approval and compare UIA identity, geometry and starting position.
 // Ambiguous panes, virtualized replacements and unsupported controls fail closed.
 bool paneFor(Move& m,Com<IUIAutomationScrollPattern>& pattern,bool review){
+ // UIA normally focuses a control before changing it. Use a dedicated
+ // no-focus client for both discovery and dispatch, never the shared
+ // client used for foreground controls. Refuse if this setting is absent.
+ if(review){
+  Com<IUIAutomation2> client;
+  if(FAILED(CoCreateInstance(CLSID_CUIAutomation8,nullptr,CLSCTX_INPROC_SERVER,
+      IID_IUIAutomation2,(void**)&client.p))||!client.p||FAILED(client->put_AutoSetFocus(FALSE)))return false;
+  m.client.reset(client.p,[](IUIAutomation2* p){p->Release();});client.p=nullptr;
+ }
+ BOOL autoFocus=TRUE;
+ if(!m.client||FAILED(m.client->get_AutoSetFocus(&autoFocus))||autoFocus)return false;
  Com<IUIAutomationElement> root;
  Com<IUIAutomationCondition> cond;
  Com<IUIAutomationElementArray> list;
  VARIANT available{};available.vt=VT_BOOL;available.boolVal=VARIANT_TRUE;
  int count=0;
- if(!ua||FAILED(ua->ElementFromHandle(m.window,&root.p))||!root.p||
-    FAILED(ua->CreatePropertyCondition(UIA_IsScrollPatternAvailablePropertyId,available,&cond.p))||!cond.p||
+ if(FAILED(m.client->ElementFromHandle(m.window,&root.p))||!root.p||
+    FAILED(m.client->CreatePropertyCondition(UIA_IsScrollPatternAvailablePropertyId,available,&cond.p))||!cond.p||
     FAILED(root->FindAll(TreeScope_Subtree,cond.p,&list.p))||!list.p||
     FAILED(list->get_Length(&count))||count>32)return false;
  for(int i=0;i<count;i++){
@@ -58,7 +70,7 @@ bool paneFor(Move& m,Com<IUIAutomationScrollPattern>& pattern,bool review){
    m.pane.reset(item.p,[](IUIAutomationElement* p){p->Release();});item.p=nullptr;
   }else{
    BOOL equal=FALSE;
-   if(!m.pane||FAILED(ua->CompareElements(m.pane.get(),item.p,&equal))||!equal)return false;
+   if(!m.pane||FAILED(m.client->CompareElements(m.pane.get(),item.p,&equal))||!equal)return false;
    if(position!=m.position)return false;
   }
   pattern.p=scroll.p;scroll.p=nullptr;
@@ -90,7 +102,8 @@ string scrollOnce(Move m,bool begin){
   // -1 leaves the horizontal position untouched. Never dispatch a second
   // operation if the provider refuses or verification times out.
   if(FAILED(provider->SetScrollPercent(-1.,destination)))return "unsupported scroll";
-  return current()?"waiting":"focus changed after scroll";
+  if(GetForegroundWindow()!=m.front)return "app took focus";
+  return current()?"waiting":"input or window changed";
  }
  // Probe the exact object that received the request. A fresh subtree walk
  // can encounter recycled children while the app is rendering a new page.
