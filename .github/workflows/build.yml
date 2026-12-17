@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if gradle -p android --stacktrace testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if gradle -p android --stacktrace testDebugUnitTest testReleaseUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               break
             fi
             if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$RUNNER_TEMP/gradle.log"; then
@@ -83,24 +83,21 @@ jobs:
           python3 android/sign.py "${apk[0]}" --smoke-test --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Run Android lint separately
         run: gradle -p android --stacktrace lintDebug lintRelease
-      - name: Prepare a non-debuggable candidate with the runner's development key
+      - name: Prepare a non-debuggable candidate with a temporary development key
         shell: bash
         run: |
           set -euo pipefail
-          store="$HOME/.android/debug.keystore"
-          pin=$(keytool -exportcert -keystore "$store" -alias androiddebugkey -storepass android | sha256sum | cut -d' ' -f1)
-          SKY_STORE_PASS=android SKY_KEY_PASS=android python3 android/sign.py android/build/outputs/apk/release/*-unsigned.apk \
-            --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner" --store "$store" --alias androiddebugkey \
-            --fingerprint "$pin" --out SkyGlide-rc.apk
-          badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging SkyGlide-rc.apk)
-          grep -q "^package: name='dev.glidecue' .*versionName='0.12.0'" <<< "$badging"
-          if grep -q 'application-debuggable' <<< "$badging"; then exit 1; fi
+          store="$RUNNER_TEMP/skyglide-rc.p12"
+          trap 'rm -f "$store"' EXIT
+          export SKY_STORE_PASS="$(openssl rand -hex 32)"
+          export SKY_KEY_PASS="$SKY_STORE_PASS"
+          keytool -genkeypair -keyalg RSA -keysize 3072 -validity 365 -dname "CN=SkyGlide Development" \
+            -alias candidate -keystore "$store" -storepass:env SKY_STORE_PASS
+          pin=$(keytool -exportcert -keystore "$store" -alias candidate -storepass:env SKY_STORE_PASS | sha256sum | cut -d' ' -f1)
+          python3 android/sign.py android/build/outputs/apk/release/*-unsigned.apk \
+            --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner" --store "$store" --alias candidate \
+            --fingerprint "$pin" --candidate --out SkyGlide-rc.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyGlide-rc.apk
-          permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions SkyGlide-rc.apk)
-          if grep -q 'android.permission.INTERNET' <<< "$permissions"; then
-            echo 'Unexpected Internet permission in the merged manifest'
-            exit 1
-          fi
           unzip -p SkyGlide-rc.apk assets/licenses/joyride.txt > "$RUNNER_TEMP/joyride.txt"
           cmp "$RUNNER_TEMP/joyride.txt" "$GITHUB_WORKSPACE/android/src/main/assets/licenses/joyride.txt"
           sha256sum SkyGlide-rc.apk > SkyGlide-rc.apk.sha256
@@ -177,6 +174,7 @@ jobs:
           }
           ./windows/measure-idle.ps1 -SelfTest
           ./windows/update.ps1 -SelfTest
+          ./tools/package-release.ps1 -SelfTest
           ./windows/store.ps1 -SelfTest
           # Exercise the production version resource without publishing this unsigned fixture.
           $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue

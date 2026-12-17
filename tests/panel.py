@@ -597,6 +597,17 @@ with sync_playwright() as pw:
  fire('heard','explain as I scroll')
  assert count('watch')==old and p.text_content('#state')=='Local model required'
  fire('heard','stop listening')
+ # Skip the temporary marker only for instant, hands-free scrolling.
+ fire('focus');p.click('#hands');fire('micReady')
+ fire('heard','scroll down')
+ p.wait_for_timeout(420)
+ assert p.evaluate("calls.filter(c=>c[0]==='mark').at(-1).at(-1)==='instant'")
+ fire('heard','stop listening');fire('focus')
+ cmd('scroll down')
+ assert p.is_visible('#review') and p.evaluate("calls.filter(c=>c[0]==='mark').at(-1).at(-1)!=='instant'")
+ fire('stop');p.click('#sessionBtn');p.click('#micCheck');fire('check:micReady')
+ fire('check:heard','open pictures');fire('locked');fire('check:heard','snap right')
+ assert not p.text_content('#micPrompt') and not p.text_content('#micScore')
  # Explicit startup preference opens only the microphone, in Guide.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'?startup#launch')
  p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")

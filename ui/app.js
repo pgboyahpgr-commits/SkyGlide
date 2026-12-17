@@ -1160,7 +1160,7 @@ window.signal=(name,data)=>{
   if(['heard','partial','uncertain','unclear','whisper','micReady','level','soundStart'].includes(name))return
   if(['configured','preferences','target'].includes(name))endCheck()
  }
- if(name==='locked')$('micScore').textContent=$('micPrompt').textContent=''
+ if(name==='locked'){endCheck();$('micScore').textContent=$('micPrompt').textContent=''}
 
  if(talkEvent(name,data))return
  switch(name){

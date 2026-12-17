@@ -109,12 +109,18 @@ class WindowVoice : Service() {
     private fun listen() {
         if (!valid()) return end()
         try {
+            val requestedAt = now()
             val recognizer = route.create(this)
             listener = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 private var onset = -1L
                 private fun current() = listener === recognizer && !stopped
-                override fun onReadyForSpeech(params: Bundle?) = Unit
+                private var ready = false
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!current() || ready) return
+                    ready = true
+                    VoiceTimings[route].ready.add(now() - requestedAt)
+                }
                 override fun onBeginningOfSpeech() { if (current()) { onset = now(); caption.text = "Listening…" } }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -127,7 +133,7 @@ class WindowVoice : Service() {
                     if (!current()) return
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
                     if (text.isNotBlank() && onset >= 0) {
-                        VoiceTimings.firstPartial.add(now() - onset)
+                        VoiceTimings[route].firstPartial.add(now() - onset)
                         onset = -1L
                     }
                     if (endConversation(text)) end() else caption.text = text.take(70)
@@ -143,7 +149,7 @@ class WindowVoice : Service() {
                 }
                 override fun onResults(results: Bundle?) {
                     if (!current()) return
-                    if (speechEnd >= 0) VoiceTimings.finalResult.add(now() - speechEnd)
+                    if (speechEnd >= 0) VoiceTimings[route].finalResult.add(now() - speechEnd)
                     finishTurn(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().take(3),
                         results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull())
                 }
@@ -167,7 +173,7 @@ class WindowVoice : Service() {
             command != null && valid() && cue?.applyVoice(ticket, command) == true
         } catch (_: RuntimeException) { return end() }
         if (stopped) return
-        if (success) VoiceTimings.action.add(now() - finalAt)
+        if (success) VoiceTimings[route].action.add(now() - finalAt)
         context.remember(if (success) command else null, now())
         misses = if (options.isEmpty()) misses + 1 else 0
         if (misses >= 2) return end()
