@@ -56,10 +56,37 @@ struct VoiceGate {
  }
  bool voiced(int volume) const {return volume>onset()*2/3;}
 };
+// Enumerate active capture endpoints only. IDs stay inside the local panel.
+string inputs(){
+ Com<IMMDeviceEnumerator> api;
+ Com<IMMDeviceCollection> list;
+ UINT count=0;
+ if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
+     IID_IMMDeviceEnumerator,(void**)&api.p))||
+    FAILED(api->EnumAudioEndpoints(eCapture,DEVICE_STATE_ACTIVE,&list.p))||
+    FAILED(list->GetCount(&count)))return "[]";
+ string out="[";
+ for(UINT i=0;i<min(count,64u);i++){
+  Com<IMMDevice> mic;
+  Com<IPropertyStore> properties;
+  LPWSTR id=nullptr;
+  if(FAILED(list->Item(i,&mic.p))||FAILED(mic->OpenPropertyStore(STGM_READ,&properties.p))||
+     FAILED(mic->GetId(&id))||!id)continue;
+  PROPVARIANT value{};
+  if(SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName,&value))&&
+     value.vt==VT_LPWSTR&&value.pwszVal){
+   if(out.size()>1)out+=",";
+   out+="["+quote(utf(id))+","+quote(utf(value.pwszVal))+"]";
+  }
+  PropVariantClear(&value);
+  CoTaskMemFree(id);
+ }
+ return out+"]";
+}
 // Request the driver's communications processing graph. Available effects
 // depend on the endpoint. Never switch devices halfway through an utterance.
 template<class Consume>
-bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume){
+bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,const string& choice){
  Com<IMMDeviceEnumerator> devices;
  Com<IMMDevice> device;
  Com<IAudioClient2> client;
@@ -70,7 +97,12 @@ bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume){
                    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
  if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
          IID_IMMDeviceEnumerator,(void**)&devices.p))||
-    FAILED(devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p))||
+    FAILED(choice.empty()?devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p):
+      devices->GetDevice(wide(choice).c_str(),&device.p)))return false;
+ Com<IMMEndpoint> endpoint;
+ EDataFlow flow=eRender;
+ if(FAILED(device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
+    FAILED(endpoint->GetDataFlow(&flow))||flow!=eCapture||
     FAILED(device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
     FAILED(client->SetClientProperties(&props))||
     FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
@@ -106,7 +138,7 @@ bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume){
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
-void listen(int id,string language,bool embedded,bool diagnostic){
+void listen(int id,string language,bool embedded,bool diagnostic,string choice){
  shared_ptr<LocalVoice::Decoder> engine;
  if(embedded){
   engine=make_shared<LocalVoice::Decoder>(id);
@@ -143,13 +175,13 @@ void listen(int id,string language,bool embedded,bool diagnostic){
    if(!clip.empty()||onset){
     clip.append((const char*)samples,length);
     if(gate.voiced(volume)){silence=0;voiced++;}else ++silence;
-    if(engine&&!previewed&&voiced>=105&&!silence){
+    if(engine&&!previewed&&voiced>=70&&!silence){
      previewed=true;
      LocalVoice::dispatchClip(engine,clip,language,true);
     }
-    if(silence>=(engine?42:27)||clip.size()>=480000){
+    if(silence>=(engine?36:27)||clip.size()>=480000){
      if(engine){
-      if(voiced>=14){
+      if(voiced>=12){
        post("soundEnd","",id);
        if(clip.size()>=480000){
         ++engine->revision;post("unclear","",id);
@@ -170,9 +202,15 @@ void listen(int id,string language,bool embedded,bool diagnostic){
   }
  };
  if(signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
-  bool handled=communications(id,fmt,signal,consume);
+  bool handled=communications(id,fmt,signal,consume,choice);
   CoUninitialize();
   if(handled){CloseHandle(signal);return;}
+ }
+ // An explicitly chosen mic is a privacy boundary. Do not try another one.
+ if(!choice.empty()){
+  if(signal)CloseHandle(signal);
+  post("micError","Selected mic unavailable. Reconnect it or choose an input in Tools.",id);
+  return;
  }
  if(!signal||waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT)){
   if(signal)CloseHandle(signal);

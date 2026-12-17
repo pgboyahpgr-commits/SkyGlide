@@ -54,6 +54,19 @@ function localize(q){
 // Resolve only complete, final speech. Preserve literal notes, searches,
 // dictated text and unmatched requests for their existing review routes.
 const everyday=new Map([
+ ['scroll down a little','scroll down'],['scroll down a bit','scroll down'],
+ ['scroll up a little','scroll up'],['scroll up a bit','scroll up'],
+ ['go to the top','home'],['go to the bottom','end'],
+ ['make this window bigger','maximize'],['make this window full size','maximize'],
+ ['show me my open apps','list windows'],['show all open windows','list windows'],
+ ['what can i click here','show buttons'],['show me what i can click','show buttons'],
+ ['number everything i can click','show buttons'],['put a grid on this window','show grid'],
+ ['show me the grid','show grid'],['show me the buttons','show buttons'],
+ ['show me my pictures','open pictures'],['open my photos','open pictures'],
+ ['open my files','open explorer'],['show my downloads folder','open downloads'],
+ ['కిందకి స్క్రోల్ చెయ్','scroll down'],['పైకి స్క్రోల్ చెయ్','scroll up'],
+ ['కొంచెం కిందకి వెళ్ళు','scroll down'],['थोड़ा नीचे जाओ','scroll down'],
+ ['थोड़ा ऊपर जाओ','scroll up'],['ग्रिड दिखाइए','show grid'],
  ['show me more','scroll down'],['go down a bit','scroll down'],['move down a little','scroll down'],
  ['go up a bit','scroll up'],['move up a little','scroll up'],['go back up','scroll up'],
  ['show me the top','home'],['take me to the bottom','end'],
@@ -94,6 +107,16 @@ function spokenRequest(raw,last,now){
  const shape=phrase.match(/^(?:now )?(circle|underline|highlight|point to) (?:it|that|that one)$/)
  if(shape)return ref?.label?shape[1]+' '+ref.label:''
  if(everyday.has(phrase))return everyday.get(phrase)
+ // Whisper often inserts a sentence boundary before 'then'. Normalize only
+ // a complete chain of supported navigation, never arbitrary dictated text.
+ const chain=phrase.split(/(?:[,.] *| +)(?:and then|then) +/)
+ if(chain.length>1&&chain.length<=4){
+  const steps=chain.map(s=>everyday.get(s)||localize(s))
+  if(steps.some((s,i)=>s!==chain[i])||phrase.includes('. then ')||phrase.includes('. and then ')){
+   if(steps.every(s=>quick(direct(s)))&&sequence(steps.join(' then ')).length===steps.length)
+    return steps.join(' then ')
+  }
+ }
  if(/^(?:now )?(?:click|tap|press) (?:it|that|that one|there)(?: for me)?$/.test(phrase))return 'click that'
  if(/^(?:what(?:'s| is) (?:on (?:the |my )?screen|in this window)|what can you see(?: (?:here|on my screen))?|describe (?:my screen|this window)|show me the controls)$/.test(phrase))return 'what is on my screen'
  const side=phrase.match(/^(?:put|move|keep|fit) (?:this|it|this window) (?:on|to|in) (?:the )?(left|right)(?: half| side)?(?: of (?:my |the )?screen)?$/)

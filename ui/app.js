@@ -159,12 +159,13 @@ function observation(data){
  submit('Summarize the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',launchMic=false,offlineNav=false,piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput=hasEmbedded?'embedded':'windows',inputDevice='',language=speechInput==='embedded'?'en':'auto',launchMic=false,offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
+ if(typeof inputDevice!=='string'||inputDevice.length>512||/[\u0000-\u001f\u007f]/.test(inputDevice))throw Error('Choose a microphone from the list.')
  if(!['windows','whisper','embedded'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper,offlineNav,launchMic}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,inputDevice,language,piper,offlineNav,launchMic}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -325,18 +326,78 @@ function renderTimings(){
  }
  if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
 }
+// Only the built-in recognizer accepts a pinned WASAPI endpoint. A stale
+// selection must remain visible so that saving another preference can't silently
+// grant access to the default mic.
+function voiceChoices(){
+ return {speechInput:$('speechInput').value,inputDevice:$('inputDevice').value,
+  language:$('language').value,launchMic:$('launchMic').checked,
+  offlineNav:$('offlineNav').checked,piper:$('piper').checked}
+}
+function inputHint(){
+ const engine=$('speechInput').value
+ $('inputPicker').hidden=engine!=='embedded'
+ $('inputHelp').textContent=engine==='embedded'?'Audio stays on this PC. If your headset disconnects, listening stops.':
+  engine==='windows'?'Uses the Windows speech input. Check the default device in Sound settings.':
+  'Audio goes to your local Whisper server using the default input.'
+}
+$('speechInput').onchange=inputHint
+function listInputs(){
+ const list=$('inputDevice'),id=saved.inputDevice||'',version=gen
+ list.replaceChildren(new Option('Windows default',''))
+ if(id)list.add(new Option('Saved microphone · disconnected',id))
+ list.value=id
+ inputHint()
+ call('microphones').then(items=>{
+  if(version!==gen||$('session').hidden||!Array.isArray(items))return
+  const selected=list.value
+  for(const [key,name] of items){
+   if(key===id&&list.options[1])list.options[1].textContent=name
+   else list.add(new Option(name,key))
+  }
+  list.value=selected
+ }).catch(()=>{})
+}
+$('saveVoice').onclick=async()=>{
+ if(micTest)return
+ const version=gen
+ try{
+  const value=validatePersonal({...saved,...voiceChoices()})
+  const data=JSON.stringify(value)
+  if(new TextEncoder().encode(data).length>16384||!await call('savePersonal',data))throw Error('Could not save voice settings.')
+  if(version!==gen)return
+  applyPersonal(value)
+  $('micPrompt').textContent='Saved. Tap the microphone to start.'
+  $('micScore').textContent=''
+ }catch(e){$('micPrompt').textContent=e.message||String(e)}
+}
+$('fixMic').onclick=()=>{
+ $('fixMic').hidden=true
+ $('sessionBtn').click()
+ $('speechChoices').open=true
+ $('session').scrollTop=0
+}
+function missedSpeech(){
+ retries++
+ if(retries>=3){
+  compact=false;view('main')
+  $('fixMic').hidden=false
+ }
+ show('Listening',retries<3?'Say that again':'Check your microphone',
+  retries<3?'Try “Show grid”. I’m still listening.':'I’m still listening. Choose the mic and language you use, then test them without running commands.')
+}
 const checkPhrases=['Open Pictures','Snap right','Show grid']
 let micTest=null
 function endCheck(message='Check stopped'){
  if(!micTest)return
  clearTimeout(micTest.timeout)
- const {index,matches}=micTest
+ const {index,matches,peak}=micTest
  micTest=null
  call('mic','off')
  $('session').classList.remove('testing')
- $('micCheck').textContent='Test microphone'
+ $('micCheck').textContent='Test microphone';$('saveVoice').disabled=false
  $('micLevel').hidden=true
- $('micPrompt').textContent=message
+ $('micPrompt').textContent=message==='Time’s up'&&!peak?'No signal. Check mute, microphone access and your input device.':message
  $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check your default input.':''):''
  renderTimings()
 }
@@ -346,14 +407,15 @@ $('micCheck').onclick=()=>{
   $('micPrompt').textContent='Stop the current session before testing.'
   return
  }
- const test=micTest={index:0,matches:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
+ const test=micTest={index:0,matches:0,peak:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
  $('session').classList.add('testing')
- $('micCheck').textContent='Stop microphone check'
+ $('micCheck').textContent='Stop microphone check';$('saveVoice').disabled=true
  $('micPrompt').textContent='Starting speech recognition…'
  $('micScore').textContent=''
  $('micLevel').value=0
  $('micLevel').hidden=false
- call('mic','test',speechRoute()==='embedded'?'embedded':'windows','en').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
+ const builtIn=$('speechInput').value==='embedded'
+ call('mic','test',builtIn?'embedded':'windows','en',builtIn?$('inputDevice').value:'').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
 }
 function checkEvent(name,data){
  const t=micTest
@@ -366,7 +428,7 @@ function checkEvent(name,data){
  case 'soundStart':t.start=performance.now();t.end=0;t.partial=t.level=false;break
  case 'soundEnd':t.end=performance.now();break
  case 'level':
-  $('micLevel').value=Number(data)||0
+  $('micLevel').value=Number(data)||0;t.peak=Math.max(t.peak,$('micLevel').value)
   if(t.start&&!t.level){record('Check · first level after onset',t.start);t.level=true}
   break
  case 'draft':case 'partial':
@@ -387,7 +449,7 @@ function checkEvent(name,data){
 }
 $('sessionBtn').onclick=async()=>{
  stop(true);if(listening)setMic(false)
- view('session');fillPersonal()
+ view('session');fillPersonal();listInputs()
  $('sessionNote').textContent='Save only what you want to keep on this PC.'
  renderTimings()
  candidate=null;$('watchStart').disabled=true;$('liveOffer').hidden=true
@@ -463,11 +525,11 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- launchMic:$('launchMic').checked,offlineNav:$('offlineNav').checked,speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ ...voiceChoices(),avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
- applyPersonal(value);fillPersonal(remove?0:index)
+ applyPersonal(value);fillPersonal(remove?0:index);listInputs()
  if(forget){discardWorkspace();recent=[]}
  const item=value.routines[index]
  $('sessionNote').textContent=forget?'Saved choices removed.':remove?'Routine removed.':'Saved on this PC.'+(item?' Say “Start '+item.name+'”.':'')
@@ -789,12 +851,20 @@ function setMic(on){
  clearOffer()
  if(!on&&voiceScan)watchOff()
  if(!on&&talk)return endTalk()
+ if(on&&speechRoute()==='embedded'&&!hasEmbedded){
+  hands=false;compact=false;view('main')
+  $('fixMic').hidden=false
+  return show('Microphone off','Built-in speech unavailable','Use the x64 installer on an AVX2 PC or choose Windows speech.')
+ }
  if(on&&readingPage){watchOff();hands=false}
  if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){cancelPreview();speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
  if(!on)startupOnly=false
  retries=0;partial='';clearTimeout(speechTimer);$('heard').textContent=''
- listening=on;call('mic',on?'on':'off',speechRoute(),speechLanguage())
+ $('fixMic').hidden=true
+ listening=on
+ const endpoint=on&&speechRoute()==='embedded'?saved.inputDevice:''
+ call('mic',on?'on':'off',speechRoute(),speechLanguage(),...(endpoint?[endpoint]:[]))
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }
@@ -1205,6 +1275,7 @@ window.signal=(name,data)=>{
  case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  discardWorkspace()
+ $('fixMic').hidden=true;$('inputDevice').replaceChildren()
  $('tour').hidden=true
  watchOff(false);$('allowPhone').checked=false;$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
@@ -1257,7 +1328,7 @@ window.signal=(name,data)=>{
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
  case 'stop':stop();if(listening){setMic(false);show('Stopped','Microphone off.')}break
- case 'micError':if(voiceScan)watchOff();stop(true);setMic(false);reject(data);break
+ case 'micError':if(voiceScan)watchOff();stop(true);setMic(false);reject(data);$('fixMic').hidden=false;break
  case 'micReady':
  if(listening&&!busy&&saved.speechInput==='whisper'){
  const quick=hands&&saved.offlineNav
@@ -1268,10 +1339,8 @@ window.signal=(name,data)=>{
  case 'unclear':
  cancelPreview();partial='';clearTimeout(speechTimer);$('heard').textContent=''
  if(offer){clearOffer();show('Cancelled','No access granted.');break}
- if(listening&&!busy&&!pending&&!sharing&&!chatConsent&&Date.now()>=quietUntil&&!config.wake){
-  retries++
-  show('Listening',retries<3?'Say that again':'Check microphone in Tools',
-       retries<3?'I’m still listening.':'Try Test microphone or choose a different speech language in Tools.')
+ if(listening&&!busy&&!pending&&!sharing&&!chatConsent&&!$('main').hidden&&Date.now()>=quietUntil&&!config.wake){
+  missedSpeech()
  }else draw()
  break
  case 'whisper':{
@@ -1294,15 +1363,15 @@ window.signal=(name,data)=>{
  if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}
  if(offer){clearOffer();show('Cancelled','Unclear confirmation. No access granted.');return}
  if(busy||pending||sharing||chatConsent||!turn.body||Date.now()<quietUntil||$('text').value)return
- if(compact&&speechRoute()==='embedded'){
-  show('Listening','Say that again','I wasn’t confident enough to run that.')
+ if(speechRoute()==='embedded'&&(compact||retries>=3)){
+  missedSpeech()
   return
  }
  compact=false;view('main');$('text').value=turn.body.slice(0,800)
  show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
  break}
  case 'heard':{
- retries=0;clearTimeout(speechTimer);cancelPreview();partial='';$('heard').textContent=''
+ $('fixMic').hidden=true;retries=0;clearTimeout(speechTimer);cancelPreview();partial='';$('heard').textContent=''
  if(!listening)return
  data=String(data).trim()
  const turn=Engine.speech(data,wakePhrase,config.wake)
@@ -1454,13 +1523,18 @@ $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})
 const initialGeneration=gen
-const loadedPersonal=call('personal').then(data=>{
- if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
- }).catch(()=>show('Paused','Saved choices could not be read.'))
-Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false)]).then(([title,c,,available])=>{
+const loadedPersonal=call('personal').catch(()=>null)
+Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false)]).then(([title,c,data,available])=>{
  hasEmbedded=available===true
+ if(typeof data==='string'&&data){
+  try{applyPersonal(JSON.parse(data))}catch{show('Paused','Saved choices could not be read.')}
+ }
  $('speechInput').querySelector('option[value=embedded]').disabled=!hasEmbedded
- if(!hasEmbedded&&saved.speechInput==='embedded')saved.speechInput='windows'
+ if(!hasEmbedded&&saved.speechInput==='embedded'){
+  // Never switch a pinned input to the Windows default on startup.
+  saved.launchMic=false
+  if(!saved.inputDevice)saved.speechInput='windows'
+ }
  current=title;applyConfig(c,true)
  if(saved.launchMic&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
   startupOnly=true;hands=false;setMic(true)

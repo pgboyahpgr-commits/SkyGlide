@@ -13,6 +13,7 @@
 #include <cctype>
 #include <initguid.h>
 #include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <audioclient.h>
 #include <uiautomation.h>
 #include <sapi.h>
@@ -100,6 +101,9 @@ void halt();
 bool interruption(const string& transcript){
  // Match only an initial stop phrase. Dictation such as "type wait" is literal.
  wstring words=wide(transcript);
+ auto start=words.find_first_not_of(L" \t");
+ if(start==wstring::npos)return false;
+ words.erase(0,start);
  if(words.empty()||words.size()>800)return false;
  CharLowerBuffW(words.data(),DWORD(words.size()));
  for(wstring prefix:{L"stop",L"wait",L"cancel",L"hold on",L"pause now",L"ruko",L"aagu",L"रुको",L"ఆగు",L"ఆపు"}){
@@ -125,6 +129,7 @@ void post(string name,string payload,int id){
    return;
   }
   // Purge native audio and revoke any armed input before the WebView round trip.
+  if(m->a=="draft"&&interruption(m->b))m->a="partial";
   if((m->a=="partial"||m->a=="heard"||m->a=="uncertain")&&interruption(m->b))halt();
   event(m->a,m->b);
  },new Msg{name,payload,id});
@@ -645,6 +650,7 @@ void bridge(const char* id,const char* raw,void*){
     GetClassNameW(target,cls,64)&&!wcscmp(cls,L"CabinetWClass");
  done(explorer?quote(title(target)):"false");return;
  }
+ if(op=="microphones"){done(Speech::inputs());return;}
  if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
@@ -652,7 +658,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
   if(a[3]=="embedded"||(id!=checkEpoch&&a[3]=="whisper"))
-   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch).detach();
+   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch,a[5]).detach();
   else thread(mic,id,id==checkEpoch).detach();
  }}
  if(op=="phrase"){

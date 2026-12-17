@@ -62,7 +62,7 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   bool ok=scene.update(levels)==0;
   for(int j=24;j<36;j++)levels[j]=10;
   ok=ok&&scene.update(levels)==0&&scene.update(levels)==4&&scene.update(levels)==0;
-  ok=ok&&interruption("Wait, snap right")&&interruption("ఆగు")&&
+  ok=ok&&interruption("  Stop listening.")&&interruption("Wait, snap right")&&interruption("ఆగు")&&
      interruption("रुको")&&!interruption("type stop")&&!interruption("stopwatch");
   done(ok?"true":"false");return;
  }
@@ -197,7 +197,7 @@ async function walkthrough(){
  await wait(650)
  const before=await call('inkProof')
  if(!left[4]||!before[4]||before[5]-left[5]<100||Math.abs(before[5]-before[0])>100)
-  throw Error('Plane did not follow the pointer '+JSON.stringify([left,before]))
+  throw Error('Joy did not follow the pointer '+JSON.stringify([left,before]))
  await call('trace','HOVER VERIFIED')
  signal('partial','Circle number twenty three')
  await wait(550)

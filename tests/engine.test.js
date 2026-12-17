@@ -316,3 +316,14 @@ test('punctuated speech, orientation and pointing follow-ups',()=>{
  assert.equal(E.spokenRequest('Can you click that one for me?'),'click that')
  assert.equal(E.spokenRequest('Write What can you see here?'),'Write What can you see here?')
 })
+test('voice shortcuts cover spoken variants but preserve literal and unsupported requests',()=>{
+ for(const [phrase,command] of [
+  ['Can you scroll down a little?', 'scroll down'],
+  ['Open Pictures. Then snap left.', 'open pictures then snap left'],
+  ['Could you show me the grid?', 'show grid'],
+  ['थोड़ा नीचे जाओ।','scroll down'],['పైకి స్క్రోల్ చెయ్','scroll up']
+ ])assert.equal(E.spokenRequest(phrase),command)
+ for(const literal of ['Type Open Pictures. Then snap left.', 'Open Pictures. Then click Buy.',
+   'Search for scroll down a bit', 'Do not open my files', 'troops'])
+  assert.equal(E.spokenRequest(literal),literal)
+})

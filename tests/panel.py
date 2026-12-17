@@ -40,6 +40,8 @@ with sync_playwright() as pw:
  if(op==='receiveDraft')return 'Snap left'
  if(op==='personal'&&location.hash==='#launch')return JSON.stringify({launchMic:true})
  if(op==='config'&&location.hash==='#launch')return {provider:'basic',model:'',flags:'000000'}
+ if(op==='microphones')return [['builtin','Laptop microphone'],['headset','USB headset']]
+ if(op==='personal'&&location.hash==='#pinned')return JSON.stringify({speechInput:'embedded',inputDevice:'lost'})
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask'&&window.holdInk)await new Promise(resolve=>window.releaseInk=resolve)
@@ -636,6 +638,31 @@ with sync_playwright() as pw:
  assert count('mic')==1 and not count('watch') and not count('act')
  fire('heard','Stop listening')
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
+ # A missing or mismatched device must never silently fall back to the default.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'#pinned')
+ fire('dockMic');fire('micError','Selected mic unavailable.')
+ assert p.is_visible('#fixMic') and not count('act')
+ p.click('#fixMic')
+ assert p.input_value('#inputDevice')=='lost'
+ p.select_option('#inputDevice','headset')
+ p.click('#micCheck')
+ assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1).slice(1)")==['test','embedded','en','headset']
+ fire('check:timeout')
+ assert 'No signal' in p.inner_text('#micPrompt')
+ p.click('#saveVoice')
+ assert p.evaluate("JSON.parse(calls.filter(c=>c[0]==='savePersonal').at(-1)[1]).inputDevice")== 'headset'
+ p.click('#sessionBack');p.click('#mic')
+ assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1).slice(1)")==['on','embedded','en','headset']
+ fire('micReady')
+ for _ in range(3):
+  fire('draft','troops');fire('unclear')
+ assert p.is_visible('#fixMic') and not p.text_content('#heard')
+ assert not count('act') and not count('ask')
+ snap('mic-recovery')
+ fire('heard','Can you scroll down a little?')
+ p.wait_for_function("calls.filter(c=>c[0]==='act').length===1")
+ assert p.is_hidden('#fixMic')
+ fire('heard','Stop listening.')
  assert not errors,errors
  print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
