@@ -12,6 +12,8 @@
 #include <map>
 #include <cctype>
 #include <initguid.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
 #include <uiautomation.h>
 #include <sapi.h>
 #include <shlobj.h>
