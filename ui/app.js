@@ -309,10 +309,7 @@ function editRoutine(){
 }
 $('routineList').onchange=editRoutine
 $('removeRoutine').onclick=()=>markRemoval(!$('steps').disabled)
-$('sessionBtn').onclick=async()=>{
- stop(true);if(listening)setMic(false)
- view('session');fillPersonal()
- $('sessionNote').textContent='Save only what you want to keep on this PC.'
+function renderTimings(){
  $('timings').replaceChildren()
  for(const [name,values] of timings){
  const sorted=values.slice().sort((a,b)=>a-b),middle=Math.floor(sorted.length/2)
@@ -321,6 +318,72 @@ $('sessionBtn').onclick=async()=>{
  $('timings').append(metric)
  }
  if(!timings.size)$('timings').textContent='Use voice or run a command to collect samples.'
+}
+const checkPhrases=['Open Pictures','Snap right','Show grid']
+let micTest=null
+function endCheck(message='Check stopped'){
+ if(!micTest)return
+ clearTimeout(micTest.timeout)
+ const {index,matches}=micTest
+ micTest=null
+ call('mic','off')
+ $('session').classList.remove('testing')
+ $('micCheck').textContent='Test Windows microphone'
+ $('micLevel').hidden=true
+ $('micPrompt').textContent=message
+ $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check your default input.':''):''
+ renderTimings()
+}
+$('micCheck').onclick=()=>{
+ if(micTest)return endCheck()
+ if(listening||busy||pending||talk||watching||live){
+  $('micPrompt').textContent='Stop the current session before testing.'
+  return
+ }
+ const test=micTest={index:0,matches:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
+ $('session').classList.add('testing')
+ $('micCheck').textContent='Stop microphone check'
+ $('micPrompt').textContent='Starting Windows speech…'
+ $('micScore').textContent=''
+ $('micLevel').value=0
+ $('micLevel').hidden=false
+ call('mic','test').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
+}
+function checkEvent(name,data){
+ const t=micTest
+ if(!t)return
+ const prompt=()=>{$('micPrompt').textContent=(t.index+1)+'/3 · Say “'+checkPhrases[t.index]+'”'}
+ switch(name){
+ case 'micReady':prompt();break
+ case 'micError':endCheck(data);break
+ case 'timeout':endCheck('Time’s up');break
+ case 'soundStart':t.start=performance.now();t.end=0;t.partial=t.level=false;break
+ case 'soundEnd':t.end=performance.now();break
+ case 'level':
+  $('micLevel').value=Number(data)||0
+  if(t.start&&!t.level){record('Check · first level after onset',t.start);t.level=true}
+  break
+ case 'partial':
+  if(t.start&&!t.partial){record('Check · first partial after onset',t.start);t.partial=true}
+  break
+ case 'heard':case 'uncertain':case 'unclear':{
+  const words=String(data||'').trim().toLowerCase().replace(/[.!?]+$/,'')
+  if(['stop','stop listening','cancel'].includes(words))return endCheck()
+  if(name==='heard'&&t.end)record('Check · sound end to final',t.end)
+  t.start=t.end=0
+  const match=name==='heard'&&words===checkPhrases[t.index].toLowerCase()
+  if(match)t.matches++
+  $('micScore').textContent=match?'Matched':'No confident match'
+  if(++t.index===checkPhrases.length)return endCheck('Check complete')
+  prompt()
+ }
+ }
+}
+$('sessionBtn').onclick=async()=>{
+ stop(true);if(listening)setMic(false)
+ view('session');fillPersonal()
+ $('sessionNote').textContent='Save only what you want to keep on this PC.'
+ renderTimings()
  candidate=null;$('watchStart').disabled=true;$('liveOffer').hidden=true
  try{
  const c=await call('candidate')
@@ -514,6 +577,7 @@ function show(state,msg,hint=''){
  if(!(compact&&dockEnabled)&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
+ if(id!=='session')endCheck()
  for(const name of ['main','settings','archive','commands','session','whiteboard'])$(name).hidden=name!==id
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
@@ -686,6 +750,7 @@ function closeFiles(){
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
+ endCheck()
  verbalRef=null
  clearOffer()
  cancelPreview()
@@ -704,6 +769,7 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ endCheck()
  verbalRef=null
  clearOffer()
  if(!on&&voiceScan)watchOff()
@@ -897,6 +963,9 @@ async function next(task,steps,g){
  const project=d?.project?saved.project:''
  if(d?.project&&!project)throw Error('Save your project folder in Tools first.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.invoke&&a.kind==='click'?'invoke':d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
+ const manual=!!d?.invoke||workflow||viaModel||(repeat&&lastPoint?.model)||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
+ const automatic=!workflow&&!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
+ if(automatic&&a.kind==='scroll')args.push('instant')
  // Local layouts have no pointer or text field to preview. The native act
  // handler still rechecks the captured window and cancellation ticket.
  if(frame.id&&!['open','media','search','switch','window'].includes(a.kind))await call('mark',...args)
@@ -908,11 +977,9 @@ async function next(task,steps,g){
  const desc=(d?.invoke?'Without moving your mouse · ':'')+(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
  if(steps.includes(desc)&&a.kind!=='scroll')throw Error('That step repeated. Check the window before continuing.')
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
- const manual=!!d?.invoke||workflow||viaModel||(repeat&&lastPoint?.model)||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
  const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
- const automatic=!workflow&&!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
@@ -1087,6 +1154,14 @@ async function submit(text,spoken=false,automaticScan=false){
  try{await next(text,[],g)}catch(e){if(g===gen)reject(e)}
 }
 window.signal=(name,data)=>{
+ if(name.startsWith('check:'))return checkEvent(name.slice(6),data)
+ if(micTest){
+  if(['toggleMic','dockMic'].includes(name))return endCheck()
+  if(['heard','partial','uncertain','unclear','whisper','micReady','level','soundStart'].includes(name))return
+  if(['configured','preferences','target'].includes(name))endCheck()
+ }
+ if(name==='locked'){endCheck();$('micScore').textContent=$('micPrompt').textContent=''}
+
  if(talkEvent(name,data))return
  switch(name){
  case 'chatChunk':chatChunk(data);break

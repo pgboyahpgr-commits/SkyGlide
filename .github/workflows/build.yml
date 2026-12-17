@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if gradle -p android --stacktrace testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if gradle -p android --stacktrace testDebugUnitTest testReleaseUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               break
             fi
             if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$RUNNER_TEMP/gradle.log"; then
@@ -82,24 +82,73 @@ jobs:
           python3 android/measure.py --self-test
           python3 android/sign.py "${apk[0]}" --smoke-test --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Run Android lint separately
-        run: gradle -p android --stacktrace lintDebug
-      - name: Verify development signature
+        run: gradle -p android --stacktrace lintDebug lintRelease
+      - name: Prepare a non-debuggable candidate with a temporary development key
+        shell: bash
         run: |
-          cd android/build/outputs/apk/debug
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyGlide-debug.apk
-          permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions SkyGlide-debug.apk)
-          if grep -q 'android.permission.INTERNET' <<< "$permissions"; then
-            echo 'Unexpected Internet permission in the merged manifest'
-            exit 1
-          fi
-          unzip -p SkyGlide-debug.apk assets/licenses/joyride.txt > "$RUNNER_TEMP/joyride.txt"
+          set -euo pipefail
+          store="$RUNNER_TEMP/skyglide-rc.p12"
+          trap 'rm -f "$store"' EXIT
+          export SKY_STORE_PASS="$(openssl rand -hex 32)"
+          export SKY_KEY_PASS="$SKY_STORE_PASS"
+          keytool -genkeypair -keyalg RSA -keysize 3072 -validity 365 -dname "CN=SkyGlide Development" \
+            -alias candidate -keystore "$store" -storepass:env SKY_STORE_PASS
+          pin=$(keytool -exportcert -keystore "$store" -alias candidate -storepass:env SKY_STORE_PASS | sha256sum | cut -d' ' -f1)
+          python3 android/sign.py android/build/outputs/apk/release/*-unsigned.apk \
+            --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner" --store "$store" --alias candidate \
+            --fingerprint "$pin" --candidate --out SkyGlide-rc.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyGlide-rc.apk
+          unzip -p SkyGlide-rc.apk assets/licenses/joyride.txt > "$RUNNER_TEMP/joyride.txt"
           cmp "$RUNNER_TEMP/joyride.txt" "$GITHUB_WORKSPACE/android/src/main/assets/licenses/joyride.txt"
-          sha256sum SkyGlide-debug.apk > SkyGlide-debug.apk.sha256
+          sha256sum SkyGlide-rc.apk > SkyGlide-rc.apk.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: SkyGlide-Android-debug
+          name: SkyGlide-Android-candidate
           if-no-files-found: error
-          path: android/build/outputs/apk/debug/SkyGlide-debug.apk*
+          path: SkyGlide-rc.apk*
+  device:
+    needs: android
+    name: Android runtime (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '8.11.1'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: SkyGlide-Android-candidate
+          path: candidate
+      - name: Allow this runner to use the emulator accelerator
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            bash android/check-candidate.sh
+            gradle -p android connectedDebugAndroidTest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: voice-tests-${{ matrix.api }}
+          path: android/build/reports/androidTests/
+          retention-days: 5
   installer:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -125,7 +174,18 @@ jobs:
           }
           ./windows/measure-idle.ps1 -SelfTest
           ./windows/update.ps1 -SelfTest
+          ./tools/package-release.ps1 -SelfTest
           ./windows/store.ps1 -SelfTest
+          # Exercise the production version resource without publishing this unsigned fixture.
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $compiler = if ($iscc) { $iscc.Source } else { 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' }
+          & $compiler /Qp /DSkyGlideProduction=1 "/O$env:RUNNER_TEMP" "$PWD\windows\setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Stable compilation failed with $LASTEXITCODE" }
+          $fixture = "$env:RUNNER_TEMP/SkyGlide-Setup-x64.exe"
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($fixture)
+          Write-Host "Stable installer product version '$($info.ProductVersion)'"
+          if ($info.ProductVersion.Trim() -cne '0.12.0') { throw 'Wrong stable metadata' }
+          Remove-Item $fixture
           ./windows/installer.ps1 -UnsignedPreview
           $setup = 'dist/SkyGlide-Setup-x64-unsigned.exe'
           $rejected = $false
@@ -148,7 +208,7 @@ jobs:
   preview:
     name: Publish direct preview downloads
     if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [android, installer, desktop]
+    needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -158,7 +218,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.11.0-preview
+      TAG: v0.12.0-rc.1
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -174,7 +234,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: steps.version.outputs.published != 'true'
         with:
-          name: SkyGlide-Android-debug
+          name: SkyGlide-Android-candidate
           path: downloads
       - name: Check the Windows and Android downloads
         if: steps.version.outputs.published != 'true'
@@ -182,9 +242,9 @@ jobs:
         run: |
           set -euo pipefail
           test -s SkyGlide-Setup-x64-unsigned.exe
-          test -s SkyGlide-debug.apk
-          sha256sum --check SkyGlide-debug.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
-          sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
+          test -s SkyGlide-rc.apk
+          sha256sum --check SkyGlide-rc.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
+          sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk > SHA256SUMS.txt
       - name: Attest both installer digests from the main workflow
         if: steps.version.outputs.published != 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -196,7 +256,7 @@ jobs:
         working-directory: downloads
         run: |
           set -euo pipefail
-          for file in SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk; do
+          for file in SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk; do
             for i in 1 2 3 4 5; do
               if gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/build.yml" --source-digest "$GITHUB_SHA" --source-ref refs/heads/main; then
                 break
@@ -206,6 +266,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.11.0 preview" \
-            --notes "Try natural voice follow-ups, smoother microphone feedback and quicker local scrolling. Android 12+ adds a one-minute voice guide on phones with on-device recognition. Both files have GitHub build attestations. These do not replace publisher signatures. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
-            SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt
+            --title "SkyGlide 0.12.0 release candidate 1" \
+            --notes "Test your Windows microphone in Tools without executing commands. Try hands-free scrolling with fewer drawing delays. Android 8+ adds an optional phone speech service for 30 seconds. This provider may send audio online. On-device recognition stays separate on supported Android 12+ devices. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
+            SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt

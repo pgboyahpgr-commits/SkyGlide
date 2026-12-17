@@ -133,6 +133,9 @@ body{background:#0e1117}
 .extras{margin-top:13px;border-radius:14px;background:#6796d512;border:1px solid #6895d339;padding:12px}
 .extras summary{font-weight:600;cursor:pointer}
 .extras p{margin:9px 0 0}#session label{color:inherit}
+#session.testing>:not(#micLab){display:none!important}
+#micLevel{width:100%;accent-color:var(--mint)}
+#micPrompt{font-size:18px;margin:10px 0}
 #timings div{font-variant-numeric:tabular-nums;padding:6px;border-bottom:1px solid #8297b333}
 #faces{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:10px}
 #faces button{flex-direction:column;gap:5px;font-size:11px;padding:10px 0 6px;border-radius:12px;border:1px solid #93b3e128;background:#87aff310}
@@ -179,6 +182,12 @@ body{background:#0e1117}
 <div id="session" hidden>
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
 <div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
+<div id="micLab" class="extras">
+<button class="chip" id="micCheck">Test Windows microphone</button>
+<p class="small">Three English phrases · 30 seconds · no commands run. Say “stop listening” to end early.</p>
+<meter id="micLevel" aria-label="Microphone level" min="0" max="100" value="0" hidden></meter>
+<div role="status" id="micPrompt"></div><div id="micScore" class="small"></div>
+</div>
 <details class="extras"><summary>Talk with a local model</summary>
 <p id="talkHelp" class="small">Listen and speak together for five minutes. Windows recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
 <div id="talkError" role="status"></div><button class="primary" id="talkStart">Start conversation</button></details>

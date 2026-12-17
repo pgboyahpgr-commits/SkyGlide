@@ -1,4 +1,4 @@
-# SkyGlide 0.11.0 preview
+# SkyGlide 0.12.0 release candidate 1
 
 The app starts muted by default. You can explicitly enable Windows speech in Guide on launch in Tools. Turn this off and save locally to return to muted startup. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
@@ -41,6 +41,8 @@ Watch lasts up to five minutes. Switching to another application, locking, expir
 
 Natural Windows follow-ups reuse only recent local navigation or a label in the same window. With a local server selected, a general question can offer TALK. The first question is sent only after voice confirmation and uses no screen image.
 
+**Test Windows microphone** starts Windows speech for three phrases or 30 seconds. Test results are isolated from command execution and model requests. SkyGlide keeps only the match count and software event timings in memory after the check. Locking the session clears them.
+
 **TALK** is an explicit five-minute microphone session. Recognized questions and up to three recent conversation pairs go to the configured local service on port 11434 or 1234 without individual send prompts. Windows speech handles recognition and playback. The local service can log or forward requests. Audio pickup from speakers and nearby people is possible. Talk mode does not request screenshots, run desktop actions or add turns to the regular chat history. Ending it clears the session context and stops the microphone. Requests already delivered to the server cannot be recalled.
 
 **READ** is a separate five-minute permission. Short UI Automation text excerpts appear directly over the desktop. SkyGlide skips edit and password elements and suppresses the cards if the password or overlap check fails. Excerpts stay in native memory and can be visible to others. There is no semantic secret detector. Use only public material. Stop by tapping READ before opening confidential content.
@@ -49,9 +51,9 @@ A reviewed background scroll uses the pane identity and scroll percentage only. 
 
 ## Android and Bluetooth
 
-**Voice guide** uses an Android microphone foreground service for up to 60 seconds, started from a visible review screen. It uses the on-device recognizer only. The meter can show partial words over your app. Other people nearby can see the words and give requests. Partial speech can stop listening but cannot trigger a desktop or app action. Final speech is limited to scrolling, locating and marking labels, headings and temporary notes. Switching apps, loss of the selected window, password focus or locking stops the session. The microphone notification and companion also provide stop controls. No background startup is configured.
+**Voice guide** starts a microphone foreground service from a visible review screen. On supported Android 12+ devices, **Listen on device** uses only the local recognizer for up to 60 seconds. **Phone speech service** is a separate choice on Android 8+ for up to 30 seconds. Each session requires an extra confirmation. SkyGlide requests offline recognition, but the provider can transmit audio for processing under its own privacy policy. SkyGlide does not switch providers automatically or save the choice. The meter can show partial words over your app. Other people nearby can see the words and give requests. Partial speech can stop listening but cannot trigger a desktop or app action. Final speech is limited to scrolling, locating and marking labels, headings and temporary notes. Switching apps, loss of the selected window, password focus or locking stops the session. The microphone notification and companion also provide stop controls. No background startup is configured.
 
-The guide retains the last successful local direction or named control for up to 20 seconds within a session. It stores up to 64 durations per timing metric in process memory. The timing history contains no recordings, text or window identifiers. Clear the timings in SkyGlide or stop the app process.
+The guide retains the last successful local direction or named control for up to 20 seconds within a session. It stores up to 64 durations per provider and timing metric in process memory. The timing history contains no recordings, text or window identifiers. Clear the timings in SkyGlide or stop the app process.
 
 **Talk on this phone** uses on-device recognition and offline speech voices. The system may download Gemini Nano after you request it. The app sends bounded text context to the device model. This mode uses neither Bluetooth nor accessibility commands. Leaving the screen, clearing or ending the conversation, or reaching five minutes clears the app’s conversation buffer. The separate Android command recognizer may use a network.
 

@@ -47,6 +47,7 @@ View web;
 HWND bar,target,marker;
 WNDPROC oldproc;
 string token;
+int checkEpoch=-1; // Accessed only on the WebView thread.
 atomic<int> epoch{1},micEpoch{0};
 bool listening=false,locked=false;
 ISpVoice* voice;
@@ -113,6 +114,8 @@ void post(string name,string payload,int id){
  dispatch(web,[](View,void* x){
   unique_ptr<Msg> m((Msg*)x);
   if(m->generation!=micEpoch||locked)return;
+  // Never send diagnostic speech through the command or interruption paths.
+  if(m->generation==checkEpoch){event("check:"+m->a,m->b);return;}
   // The compact meter lives in this process. Avoid a WebView round trip
   // for every level sample. Keep the first onset event for Tools timing.
   static int onset=-1;
@@ -144,7 +147,8 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  }
  if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
 }
-void mic(int id){
+void mic(int id,bool diagnostic){
+ const auto started=GetTickCount64();
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
@@ -156,7 +160,7 @@ void mic(int id){
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
  SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
- SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
+ SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
@@ -170,9 +174,11 @@ void mic(int id){
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
  while(ok&&id==micEpoch){
+ if(diagnostic&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
  if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
  if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
@@ -307,13 +313,25 @@ vector<COLORREF> pixels;
 vector<COLORREF> sample(POINT p){
  // Read from the compositor only once per check.
  vector<COLORREF> values;HDC screen=GetDC(nullptr);
+ if(!screen)return values;
  HDC mem=CreateCompatibleDC(screen);
- HBITMAP bmp=CreateCompatibleBitmap(screen,31,21);
- auto old=SelectObject(mem,bmp);
- if(old&&BitBlt(mem,0,0,31,21,screen,p.x-15,p.y-10,SRCCOPY)){
- for(int i=0;i<31;i+=5)for(int j=0;j<21;j+=5)values.push_back(GetPixel(mem,i,j));
+ BITMAPINFO format{};
+ auto& h=format.bmiHeader;
+ h.biSize=sizeof h;h.biWidth=31;h.biHeight=-21;h.biPlanes=1;h.biBitCount=32;h.biCompression=BI_RGB;
+ void* bits=nullptr;
+ HBITMAP bmp=CreateDIBSection(screen,&format,DIB_RGB_COLORS,&bits,nullptr,0);
+ auto old=mem&&bmp?SelectObject(mem,bmp):nullptr;
+ // Flush GDI before reading the DIB directly. Retain the same 35 RGB
+ // samples for target verification, ignoring the unused high byte.
+ if(old&&bits&&BitBlt(mem,0,0,31,21,screen,p.x-15,p.y-10,SRCCOPY)&&GdiFlush()){
+  const auto data=static_cast<const DWORD*>(bits);
+  values.reserve(35);
+  for(int i=0;i<31;i+=5)for(int j=0;j<21;j+=5)values.push_back(data[j*31+i]&0xffffff);
  }
- if(old)SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);ReleaseDC(nullptr,screen);
+ if(old)SelectObject(mem,old);
+ if(bmp)DeleteObject(bmp);
+ if(mem)DeleteDC(mem);
+ ReleaseDC(nullptr,screen);
  return values;
 }
 bool same(){
@@ -377,7 +395,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  bool studio=provider=="studio",claude=provider=="claude";
  bool loopback=local||studio;
  if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.11",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.12",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
@@ -629,9 +647,9 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
- if(op=="mic"){int id=++micEpoch;listening=arg=="on";if(!listening)meter={};if(listening){
-  if(a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
-  else thread(mic,id).detach();
+ if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
+  if(id!=checkEpoch&&a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
+  else thread(mic,id,id==checkEpoch).detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
@@ -822,7 +840,9 @@ void bridge(const char* id,const char* raw,void*){
  if(at){
   if(kind=="point")pixels.clear();
   else pixels=sample(p);
-  mark(p,a[8],value,atoi(a[9].c_str()));
+  // An immediate scroll has no review interval. Avoid drawing an overlay
+  // only to wait for it to disappear before checking the target again.
+  if(kind!="scroll"||a[11]!="instant")mark(p,a[8],value,atoi(a[9].c_str()));
  }
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
  done("true");return;
