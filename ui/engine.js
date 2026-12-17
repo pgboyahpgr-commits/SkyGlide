@@ -123,6 +123,13 @@ function validProject(path){
  !/["<>|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(path)&&!path.endsWith('\\')&&
  path.slice(3).split('\\').every(part=>part&&!part.includes(':')&&!/[ .]$/.test(part))
 }
+function backgroundMove(text){
+ const q=norm(text)
+ if(q==='undo background move')return {name:'',move:'undo'}
+ const m=q.match(/^move (.{1,120}?) (?:to (?:the )?)(left|right|center) in (?:the )?background$/)
+ if(!m||/[\u0000-\u001f\u007f;|\u202a-\u202e\u2066-\u2069]|\b(?:then|and)\b/.test(m[1])||!m[1].trim())return null
+ return {name:m[1].trim(),move:m[2]==='center'?'center':'snap '+m[2]}
+}
 function direct(text){
  const q=localize(norm(text).replace(/^(please |can you )/,''))
  const invoke=q.match(/^(?:activate|invoke) (?:button )?(.+)$/)
@@ -368,6 +375,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

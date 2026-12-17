@@ -2,7 +2,7 @@ import os, subprocess, sys, pathlib, hashlib, zipfile, tempfile, shutil
 root=pathlib.Path(__file__).resolve().parents[1]
 os.chdir(root)
 def read(name): return (root/'ui'/name).read_text(encoding='utf-8')
-doc=read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js'))
+doc=read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js').replace('/*TALK*/',read('talk.js')))
 assert doc.count('@@TOKEN@@')==1
 pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
 pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+read('studio.html')+')WEB";',encoding='utf-8')
@@ -20,7 +20,8 @@ with tempfile.TemporaryDirectory() as td:
         (out/'webview.dll').write_bytes(f.read('webviewpy/platform/win32/x64/webview.dll'))
         (out/'WebviewPy-License.txt').write_bytes(f.read('webviewpy-1.5.1.dist-info/LICENSE'))
 zig=[os.environ['ZIG']] if 'ZIG' in os.environ else [sys.executable,'-m','ziglang']
-subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o dist/Windows/SkyGlide.exe windows/host.cpp -lgdiplus -lole32 -loleaut32 -luuid -lwinhttp -lcrypt32 -luser32 -lgdi32 -lshell32 -ldwmapi -lwinmm -lws2_32 -ladvapi32 -lwtsapi32'.split(),check=True)
+subprocess.run(zig+['rc','skyglide.rc','../dist/skyglide.res'],cwd=root/'windows',check=True)
+subprocess.run(zig+'c++ -std=c++17 -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o dist/Windows/SkyGlide.exe windows/host.cpp dist/skyglide.res -lgdiplus -lole32 -loleaut32 -luuid -lwinhttp -lcrypt32 -luser32 -lgdi32 -lshell32 -ldwmapi -lwinmm -lws2_32 -ladvapi32 -lwtsapi32'.split(),check=True)
 (out/'panel.html').unlink()
 (out/'host.lib').unlink(missing_ok=True)
 (out/'GlideCue.exe').unlink(missing_ok=True)

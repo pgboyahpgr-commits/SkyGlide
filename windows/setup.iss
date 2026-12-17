@@ -1,8 +1,8 @@
 [Setup]
 AppId=SkyGlide.Desktop
 AppName=SkyGlide
-AppVersion=0.8.1-preview
-VersionInfoVersion=0.8.1.0
+AppVersion=0.9.0-preview
+VersionInfoVersion=0.9.0.0
 AppPublisher=SkyGlide contributors
 AppSupportURL=https://github.com/sivasaiboggu/SkyGlide
 DefaultDirName={localappdata}\Programs\SkyGlide
@@ -14,6 +14,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=SkyGlide-Setup-x64
 UninstallDisplayIcon={app}\SkyGlide.exe
+SetupIconFile=skyglide.ico
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes

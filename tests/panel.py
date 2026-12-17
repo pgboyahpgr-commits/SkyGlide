@@ -16,6 +16,15 @@ with sync_playwright() as pw:
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
+ if(op==='planMove')return {id:44,title:'Atlas'}
+ if(op==='moveWindow')return 'waiting'
+ if(op==='verifyMove')return 'verified'
+ if(op==='chat'&&window.converse){
+ const first=JSON.stringify({message:{content:'Try this. '},done:false})+'\\n'
+ signal('chatChunk',args[3]+'|'+first)
+ if(window.holdTalk)await new Promise(resolve=>window.resumeTalk=resolve)
+ return first+JSON.stringify({message:{content:'Open Chrome.'},done:true})+'\\n'
+ }
  if(op==='chat'){
  const chunk=t=>'data: '+JSON.stringify({choices:[{delta:{content:t}}]})+'\\n\\n'
  const first=chunk('Open')
@@ -464,6 +473,39 @@ with sync_playwright() as pw:
  p.click('#shareOnce')
  p.wait_for_timeout(120)
  assert count('notes')==2 and count('act')==16 and p.text_content('#state')=='Paused'
+ fire('configured','{"provider":"local","model":"test","flags":"000000","hasKey":false}')
+ fire('focus');p.click('#assist')
+ cmd('Move Atlas to the left in background')
+ assert p.is_visible('#review') and count('moveWindow')==0
+ fire('heard','glide approve')
+ assert count('moveWindow')==0
+ p.click('#allow');p.wait_for_timeout(580)
+ assert count('moveWindow')==1 and count('verifyMove')==1 and p.text_content('#state')=='Verified'
+ fire('focus');p.click('#sessionBtn')
+ p.evaluate("document.querySelector('#speechInput').closest('details').open=true")
+ p.select_option("#speechInput","windows");p.click("#savePersonal")
+ p.locator('summary:text("Talk with a local model")').click()
+ p.evaluate('window.converse=true;window.holdTalk=true')
+ p.click('#talkStart');fire('micReady')
+ before=(count('look'),count('act'),count('ask'),count('planMove'))
+ fire('heard','What can you do')
+ assert p.evaluate("calls.some(x=>x[0]==='phrase'&&x[1]==='Try this.')")
+ fire('partial','Try this')
+ fire('partial','Explain another way')
+ p.evaluate("window.holdTalk=false;window.resumeTalk()")
+ p.wait_for_timeout(100)
+ assert count('phrase')==1
+ fire('heard','Open Chrome')
+ assert p.evaluate("calls.filter(x=>x[0]==='phrase').length===3")
+ fire('quiet')
+ chats=count('chat')
+ fire('heard','Open Chrome.')
+ assert count('chat')==chats
+ fire('heard','How does it work')
+ assert p.evaluate("JSON.parse(calls.filter(x=>x[0]==='chat').at(-1)[3]).messages.length")==4
+ fire('heard','stop listening')
+ assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
+ assert (count('look'),count('act'),count('ask'),count('planMove'))==before
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -10,3 +10,8 @@ android/build/
 local.properties
 .idea/
 .kotlin/
+*.pfx
+*.p12
+*.key
+*.apk
+*.idsig

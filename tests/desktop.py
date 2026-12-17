@@ -159,6 +159,15 @@ async function walkthrough(){
  if(!cooldown)throw Error('Automatic image cooldown missing')
  await call('watch','off')
  await call('trace','VISUAL GUARDS VERIFIED')
+ await call('watch','read',selected.title,selected.id)
+ for(let i=0;i<36&&!(await call('inkProof'))[2];i++)await wait(150)
+ if(!(await call('inkProof'))[2])throw Error('Missing accessible text excerpts')
+ let protectedRead=false
+ try{await call('look','image')}catch{protectedRead=true}
+ if(!protectedRead)throw Error('Capture while reading')
+ await call('watch','off')
+ if((await call('inkProof'))[2])throw Error('Reading overlay survived revocation')
+ await call('trace','READING VERIFIED')
  stream={g:gen,started:performance.now(),read:Engine.replyStream(true)}
  const wire=await call('chat','local','',JSON.stringify({stream:true}),String(gen))
  if(stream.started||Engine.replyStream(true)(wire,true)!=='Hello తెలుగు world')throw Error('Incomplete WinHTTP stream')
@@ -293,6 +302,21 @@ async function walkthrough(){
   }
   if(!ready)throw Error('Explorer did not finish loading the gallery')
   await call('trace','EXPLORER READY')
+ }
+ if(phrase==='Large icons'){
+  const foreground=await call('folderTitle')
+  if(!foreground)throw Error('Expected Explorer in foreground')
+  const cursor=await call('inkProof')
+  for(const command of ['Move Atlas to the center in background','Undo background move']){
+   await submit(command,false)
+   if(!pending||pending.a.kind!=='background'||pending.code||pending.voiceOK)throw Error('Missing move review')
+   await approve()
+   if($('state').textContent!=='Verified')throw Error('Placement failed for '+command)
+   if(foreground!==await call('folderTitle'))throw Error('Window move changed focus')
+  }
+  const now=await call('inkProof')
+  if(now[0]!==cursor[0]||now[1]!==cursor[1])throw Error('Window move changed mouse')
+  await call('trace','BACKGROUND UNDO VERIFIED')
  }
  if(phrase==='Show buttons'){
    const pos=buttonMap?.labels.findIndex(([name])=>name==='Luna')??-1
@@ -490,7 +514,9 @@ try:
         while frame*50<=now-start:
             ff.stdin.write(data)
             frame+=1
-        if frame%20==0 and 'finished' in timeline.read_text(encoding='utf-8'):break
+        if frame%20==0:
+            trace=timeline.read_text(encoding='utf-8')
+            if 'finished' in trace or 'FAILED ' in trace:break
         time.sleep(max(0,(frame*50-(clock()-start))/1000))
 finally:
     ff.stdin.close()

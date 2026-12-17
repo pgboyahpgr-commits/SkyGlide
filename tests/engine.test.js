@@ -273,3 +273,9 @@ test('only a local watch can preview an exact spoken label',()=>{
   'type click Save','send email','circle \u202eSecret','circle Save; click OK'])
   assert.equal(E.previewPoint(phrase,true),null)
 })
+test('background moves are explicit local window placements only',()=>{
+ assert.deepEqual(E.backgroundMove('Move Atlas to the right in background'),{name:'atlas',move:'snap right'})
+ assert.deepEqual(E.backgroundMove('Undo background move'),{name:'',move:'undo'})
+ for(const q of ['move mail to left','send in background','move A then B to left in background','move x to delete in background'])
+  assert.equal(E.backgroundMove(q),null)
+})

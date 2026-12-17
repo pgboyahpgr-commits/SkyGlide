@@ -1,4 +1,4 @@
-# SkyGlide 0.8.1 preview
+# SkyGlide 0.9.0 preview
 
 The app starts muted. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
@@ -35,7 +35,17 @@ Live Guide uses the same capture and automatic masks. It skips manual preview, s
 
 Watch lasts up to five minutes. Switching to another application, locking, expiry or stopping revokes the grant. A scan already in progress can finish, but a revoked result is discarded. The watch indicator summarizes changes and keyword matches. It is not a guarantee that the screen is safe. A new tab inside the same window remains in scope.
 
+## Conversation, reading and background windows
+
+**TALK** is an explicit five-minute microphone session. Recognized questions and up to three recent conversation pairs go to the configured local service on port 11434 or 1234 without individual send prompts. Windows speech handles recognition and playback. The local service can log or forward requests. Audio pickup from speakers and nearby people is possible. Talk mode does not request screenshots, run desktop actions or add turns to the regular chat history. Ending it clears the session context and stops the microphone. Requests already delivered to the server cannot be recalled.
+
+**READ** is a separate five-minute permission. Short UI Automation text excerpts appear directly over the desktop. SkyGlide skips edit and password elements and suppresses the cards if the password or overlap check fails. Excerpts stay in native memory and can be visible to others. There is no semantic secret detector. Use only public material. Stop by tapping READ before opening confidential content.
+
+Background window placement stores the last twelve verified window titles, identities and rectangles in memory for undo. Locking Windows clears them. The operation can reposition a window without activating it, and the newly exposed area may be visible to others.
+
 ## Android and Bluetooth
+
+Follow headings grants up to one minute of local access to headings exposed by the approved window after scrolling. A ring identifies the active session. Switching apps, focusing a password field, locking or tapping the companion ends it.
 
 The selected avatar and speech language stay in local Android preferences. Enabling the accessibility service permits inspection of visible controls in the selected app. It skips nodes marked as password fields. Notes and visible heading excerpts stay in a temporary overlay on the phone. Never display sensitive text in an overlay. Android commands expire after one minute and are checked against the original package and window. Speech recognition uses the phone’s configured provider, which can send audio online.
 

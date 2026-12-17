@@ -364,7 +364,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  bool studio=provider=="studio",claude=provider=="claude";
  bool loopback=local||studio;
  if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.7",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.9",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
@@ -403,6 +403,7 @@ void halt();
 #include "settings.h"
 #include "phone.h"
 #include "ink.h"
+#include "reading.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
 // WebView on every animation frame would trigger repeated browser layouts.
 struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
@@ -440,8 +441,11 @@ void resizeBar(int height){
  if(dock)placeDock();
 }
 #include "invoke.h"
+#include "background.h"
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
+string speakingTurn;
 void halt(){
+ speakingTurn.clear();Background::pending={};
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
@@ -507,7 +511,7 @@ void bridge(const char* id,const char* raw,void*){
  dockStatus=wide(a[3]);dockMessage=wide(a[4]);Ink::follow=a[8]!="off";
  if(dockBusy&&a[5]=="0")Ink::celebrate=GetTickCount();
  Ink::avatar=a[9].empty()?"plane":a[9];
- dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
+ dockBusy=a[5]=="1";dockWatch=!a[7].empty();dockLive=a[7]=="live";dockTalk=a[7]=="talk";dockRead=a[7]=="read";reduced=a[6]=="1";if(reduced){dockLevel=0;shownLevel=0;KillTimer(bar,3);}
  if(compactNative!=next){
  compactNative=next;opening=!next;
  if(next)resizeBar(66);else {ShowWindow(dock,SW_HIDE);event("layout");}
@@ -531,7 +535,14 @@ void bridge(const char* id,const char* raw,void*){
  reply(web,seq.c_str(),0,ok?"true":"false");
  }).detach();return;
  }
+ if(dockTalk&&(op=="act"||op=="look"||op=="arm"||op=="ask"||(op=="watch"&&arg!="off"))){
+  bad("End the local conversation first.");return;
+ }
  if(op=="ask"||op=="chat"){
+ if(dockTalk){
+  if(!listening||(arg!="local"&&arg!="studio")){bad("Choose a local server.");return;}
+  speakingTurn=a[5];
+ }
  {
  lock_guard<mutex> lock(prefsMutex);
  if(prefs.provider!=arg||a[4].size()>(op=="chat"?32000u:8000000u)){bad("Check your conversation settings.");return;}
@@ -562,12 +573,16 @@ void bridge(const char* id,const char* raw,void*){
  bad("Target changed or protected. Select a window again.");return;}
  auto path=executable(target);
  if(path.empty()){bad("Cannot identify this application.");return;}
- if(arg!="live"&&arg!="on"){bad("Choose a watch mode.");return;}
+ if(arg!="live"&&arg!="on"&&arg!="read"){bad("Choose a watch mode.");return;}
  if(arg=="live"){
   lock_guard<mutex> lock(prefsMutex);
   if(prefs.provider!=a[5]||(!hosted(a[5])&&a[5]!="local"&&a[5]!="studio")){bad("Choose a model first.");return;}
  }
  watch={target,processId(target),path,GetTickCount64()+300000,watch.version,arg=="live"?a[5]:""};
+ if(arg=="read"){
+  if(a[3].empty()||sensitiveApp(target)){endWatch();bad("Choose a readable application.");return;}
+  unmark();watch.follow=true;watch.pinnedTitle=a[3];
+ }
  if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
   if(!a[7].empty()&&a[7]!="left"&&a[7]!="right"&&a[7]!="top"){endWatch();bad("Invalid privacy mask.");return;}
   watch.pinnedTitle=a[3];watch.remaining=3;watch.strip=a[7];
@@ -604,6 +619,13 @@ void bridge(const char* id,const char* raw,void*){
   if(a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
   else thread(mic,id).detach();
  }}
+ if(op=="phrase"){
+  if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
+     speakingTurn!=a[3]||FAILED(voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_IS_NOT_XML,nullptr))){
+   bad("This conversation is no longer active.");return;
+  }
+  done("true");return;
+ }
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
@@ -632,8 +654,19 @@ void bridge(const char* id,const char* raw,void*){
   }
   done(speechPreview?"true":"false");return;
  }
+ if(op=="planMove"){
+  if(dockTalk||!Background::prepare(arg,a[3])){bad("Choose one restored background window by title. Check its size and try again.");return;}
+  done("{\"id\":"+to_string(ticket)+",\"title\":"+quote(Background::pending.caption)+"}");return;
+ }
+ if(op=="moveWindow"||op=="verifyMove"){
+  auto state=dockTalk?string("changed"):Background::advance(arg,op=="moveWindow");
+  armed=false;
+  if(state!="waiting")Background::pending={};
+  done(quote(state));return;
+ }
  if(op=="windows"){done(windowList());return;}
  if(op=="look"){
+ if(watch.follow){bad("Stop reading before requesting a desktop action.");return;}
  unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
@@ -697,7 +730,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
- if(!watch.provider.empty()||liveTicket){bad("Live Guide is read-only.");return;}
+ if(watch.follow||!watch.provider.empty()||liveTicket){bad("Live Guide is read-only.");return;}
  LASTINPUTINFO info{sizeof info};
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
@@ -825,7 +858,7 @@ void bridge(const char* id,const char* raw,void*){
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
- locked=true;endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
+ locked=true;Background::history.clear();endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
  ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
  }
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){

@@ -6,9 +6,9 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.8.1 preview
+## Download the 0.9.0 preview
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.8.1-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.8.1-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.8.1-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
@@ -20,7 +20,27 @@ The cards above come from the [scripted 0.8 Windows desktop recording](https://g
 
 This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626) shows the native overlay on a test gallery. The walkthrough supplies a scripted command and moves the pointer to test hovering. The plane draws without moving the mouse. [Try it on your PC](#draw-over-a-window) or [watch the earlier window-management demo](desktop.gif).
 
-## Try side notes in 0.8
+## New in 0.9
+
+### Talk with a local model
+
+Choose a running Ollama or LM Studio model in Settings. Use **Windows** under **Tools → Offline speech**. Then open **Tools → Talk with a local model → Start conversation**. The compact controller shows **TALK** for up to five minutes.
+
+Ask a question, interrupt the reply and ask a follow-up. Windows recognition stays active while the Windows voice speaks each complete sentence from the stream. Up to three recent question and answer pairs provide context across apps. Use headphones. Matching snippets of the reply are suppressed, but room echo can still interrupt playback. This mode accepts speech for conversation only. It cannot click, type, share an image or run commands.
+
+Tap **TALK**, mute or say **Stop listening** to end the session. The voice uses installed Windows language support. Only start this mode with a trusted local server and a local model. A server can log text or forward requests.
+
+### Follow a document
+
+Focus a public document and choose **Tools → Follow visible text → Follow this window**. Scroll a page and wait for the next one-second scan. SkyGlide displays up to three visible, short text excerpts from Windows accessibility controls. **READ** ends the grant. Access also expires after five minutes or when the app or title changes. The cards are verbatim excerpts, so the first lines may include navigation or repeated headers. Scanned PDFs and canvas content may expose no text. Use a reviewed image or the separate Live Guide option for model-based interpretation.
+
+### Arrange another window without switching apps
+
+In Assist, with observation off, try **Move Atlas to the left in background**. Replace Atlas with a unique part of another window’s title. You can also ask for the right side or center. Check the title and approve manually. SkyGlide moves a visible, restored window and verifies its final bounds. It can retry the same placement once if the old bounds are unchanged. No click or keystroke is retried.
+
+**Undo background move** restores the last verified placement after another review. The app checks its identity, title and geometry again. Up to twelve moves are held in memory. If you resize the window yourself, the old undo request is rejected. Background control is limited to these placements. Ordinary button activation still requires the foreground app.
+
+### Write on the desktop
 
 Open a non-sensitive window and leave some space beside it. Try these commands from the floating companion.
 
@@ -95,6 +115,10 @@ Choose a light or dark panel, cursor speed, a mask, a VS Code project directory 
 4. For local vision, start Ollama and open the settings page. The download button requests qwen2.5vl:3b or qwen2.5vl:7b from the local Ollama service based on installed RAM. The download needs network access and several GB of storage. The recommendation does not measure GPU memory. Alternatively, load an image-capable model in LM Studio and enter its model ID.
 
 ### How fast is it?
+
+For physical measurements, see [device checks](DEVICE-CHECKS.md). Timings in Tools start with software events. They do not measure acoustic onset or the time it takes a display to present a frame.
+
+The [first 0.9 walkthrough with background undo](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49960515712) recorded **15 ms median** and **187 ms p95** for the same scripted commands. With only nine timings, the p95 is the slowest example. This run predates the removal of an extra navigation timer. Results vary by runner.
 
 The [0.8 Windows walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49858255893) measured **18 ms median** and **210 ms p95** on the same nine scripted commands. This times the interval from Working to Listening or Next step, excluding voice recognition and final rendering. The run also checked two notes outside a Chrome gallery, a partial speech preview, visual change guards and a button activation with a stationary mouse. The transcript was scripted. Try a physical microphone before relying on interruption timing.
 
@@ -171,7 +195,7 @@ For hands-free mode, select the correct default input device in Windows Sound se
 | Media | Volume up, volume down, toggle mute, play pause, next track | Sent to Windows. |
 | Interact | Click File, double click number 24, type Hello, press Enter, search for sunset photos | Requires review. Approved web searches send the query to Google in your browser. |
 
-Eligible hands-free actions have a short cancellation delay of 4 ms for window moves, 8 ms for other fast commands and 100 ms for automatic keyboard or scroll input. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
+Eligible hands-free launches, switches, window and media commands yield to the event loop and recheck native input before dispatch. Automatic keyboard and scroll input still wait 100 ms. Reviewed actions keep a 380 ms cancellation delay. Speech recognition, app startup and processing add time.
 
 Chain up to four supported navigation commands with **then**. After an app launch, the sequence pauses until a new foreground target appears. Keep other apps from stealing focus. Check the target if the result looks unexpected. Say **Cancel** to interrupt. Commands from people nearby or from speakers can be misheard. Turn off listening when you step away.
 
@@ -188,10 +212,10 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.8.1 preview | Current boundary |
+| Interaction | SkyGlide 0.9.0 preview | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
-| Work across apps | Switch windows, arrange them and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
+| Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
 | Show where to click | Named controls, a grid, a hovering companion, arrows, circles, highlights, underlines and numbered notes | Up to five marks with 48 UTF-16 units per label. Freehand input stays on the whiteboard |
 | Respond to screen changes | Local control changes, coarse visual change detection, Live Guide and one-time image review | Active window snapshots, up to six steps, no continuous video feed |
 | Interrupt or redirect | Say Cancel to interrupt a sequence. Double Escape cancels and mutes. | Already delivered input cannot be undone by stopping |
@@ -216,6 +240,9 @@ Guide converts proposed actions into explanations or pointers. Standard Assist p
 The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs always require manual approval. Live Guide permits model images for the selected window but cannot act. Always review the target, especially when using the grid.
 
 ## Android
+
+**Follow headings** on Android 9+ tracks up to three visible headings in the approved app window. Tap the companion, say the command, review it and choose **Allow once**. The ring around your companion shows the session is active. Scrolling clears stale headings and asks Android for fresh ones after a short pause. Tap the companion to stop. The grant lasts one minute. Apps must expose headings to Accessibility.
+
 
 The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID remains `dev.glidecue` for compatibility. Use a test device. CI builds use a development key. A different key requires uninstalling the previous build.
 
@@ -271,3 +298,15 @@ gradle -p android lintDebug
 ```
 
 The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. It checks that the plane follows the pointer, a three-mark scene appears in stages, the pointer stays still during the drawing and the marks disappear on request. The runner also checks immediate drawing with reduced motion. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.
+
+### Android release signing
+
+On a trusted signing machine run `gradle -p android testReleaseUnitTest assembleRelease`. Supply your existing keystore outside the checkout. Set `SKY_STORE_PASS` and `SKY_KEY_PASS` through a protected environment. Use a certificate SHA-256 fingerprint from your own records, written as 64 hex characters without separators.
+
+```sh
+python android/sign.py android/build/outputs/apk/release/SkyGlide-release-unsigned.apk \
+  --store "$KEYSTORE" --alias "$KEY_ALIAS" --fingerprint "$CERT_SHA256" \
+  --out SkyGlide-release.apk
+```
+
+The script requires Android SDK `apksigner` on PATH or supplied with `--tool`. It checks the signer before moving the file into place. CI checks rejection and successful signing with a disposable key on an unsigned release build. It publishes only the development APK and unsigned installer. Keep production credentials off pull request runners.

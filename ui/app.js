@@ -35,10 +35,12 @@ function record(metric,start){
  values.push(Math.max(0,Math.round(performance.now()-start)))
  timings.set(metric,values.slice(-64))
 }
+/*TALK*/
+let readingPage=false
 let autoLeft=0,nextScan=0,scanning=false
 function watchOff(native=true){
  cancelPreview()
- autoLeft=0;$('autoGuide').checked=false
+ readingPage=false;autoLeft=0;$('autoGuide').checked=false
  watchVersion++
  if(native&&watching)call('watch','off')
  watching=live=false;$('watchStrip').hidden=true
@@ -47,19 +49,21 @@ function watchOff(native=true){
 $('watchStop').onclick=()=>{if(live)stop();else{watchOff();draw()}}
 $('watchStart').onclick=()=>beginWatch(false)
 $('liveStart').onclick=()=>beginWatch(true)
-async function beginWatch(guide){
+$('readStart').onclick=()=>beginWatch(false,true)
+async function beginWatch(guide,read=false){
  if(watching){watchOff();draw();return}
  if(!candidate)return
  const version=++watchVersion
  const selected=candidate
  const auto=guide&&$('autoGuide').checked
  autoLeft=auto?3:0;nextScan=0;$('autoGuide').checked=false
- watching=true;live=guide
+ watching=true;live=guide;readingPage=read
  $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch',guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes',mask]:[]))
+ await call('watch',read?'read':guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes',mask]:[]))
  if(version!==watchVersion)return
+ if(read){compact=true;show('Reading','Following visible text','Stop reading from the READ indicator.')}
  if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
  view('main')
  }catch(e){
@@ -405,7 +409,7 @@ function draw(){
  const progress=busy&&totalSteps>1?'  ·  '+Math.min(stepsDone+1,totalSteps)+'/'+totalSteps:''
  $('miniStatus').textContent=(lesson?'Teach '+lesson.length+'/8 · ':'')+(watching?'Watching · ':'')+$('miniStatus').textContent+progress
  if(dockEnabled){
- const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,watching?(live?'live':'watch'):'',saved.companion===false?'off':'on',saved.avatar||'plane']
+ const payload=[compact?1:0,compact?$('miniStatus').textContent.toUpperCase():'',compact?$('miniText').textContent:'',busy?1:0,quietMotion?1:0,talk?'talk':readingPage?'read':watching?(live?'live':'watch'):'',saved.companion===false?'off':'on',saved.avatar||'plane']
  const key=JSON.stringify(payload)
  if(key!==lastDock){lastDock=key;call('dock',...payload)}
  }
@@ -597,7 +601,8 @@ function chatChunk(data){
  if(!stream||stream.g!==gen||!data.startsWith(gen+'|'))return
  let text
  try{text=stream.read(data.slice(data.indexOf('|')+1))}
- catch{stop(true);show('Paused','Could not read the reply. Please ask again.');return}
+ catch{if(talk)endTalk();stop(true);show('Paused','Could not read the reply. Please ask again.');return}
+ if(talk&&text)speakProgress(text)
  if(!text||text===$('message').textContent)return
  if(stream.started){
  record('First reply text',stream.started);stream.started=0
@@ -629,6 +634,8 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ if(!on&&talk)return endTalk()
+ if(on&&readingPage)watchOff()
  if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){cancelPreview();speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
  listening=on;call('mic',on?'on':'off',saved.speechInput||'windows',saved.language||'auto')
@@ -676,6 +683,18 @@ async function next(task,steps,g){
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
  if(!steps.length&&/^(help|show commands|what can i say|voice commands)$/.test(Engine.norm(task))){
  finish('Commands','Choose a command to try.');openCommands();return
+ }
+ const move=steps.length?null:Engine.backgroundMove(task)
+ if(move){
+  if(mode!=='assist'||watching||queue.length||workflow)throw Error('Use Assist with observation off for one background move.')
+  const plan=await call('planMove',move.name,move.move)
+  if(g!==gen)return
+  const desc=(move.move==='undo'?'Restore':move.move==='center'?'Center':'Snap '+move.move.slice(5))+' · '+plan.title
+  pending={g,a:{kind:'background'},args:[plan.id],desc,voiceOK:false,code:''}
+  compact=false;view('main')
+  show('Review background move',desc,'Only the window position and size will change. Your mouse stays free.')
+  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Ask again to review the window.')}},30000)
+  return
  }
  const notes=steps.length?null:Engine.sideNotes(task)
  if(notes){
@@ -802,7 +821,9 @@ async function next(task,steps,g){
  const project=d?.project?saved.project:''
  if(d?.project&&!project)throw Error('Save your project folder in Tools first.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.invoke&&a.kind==='click'?'invoke':d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
- if(frame.id&& !['open','media','search','switch'].includes(a.kind)&&!(a.kind==='window'&&['show desktop','task view','restore windows'].includes(a.value)))await call('mark',...args)
+ // Local layouts have no pointer or text field to preview. The native act
+ // handler still rechecks the captured window and cancellation ticket.
+ if(frame.id&&!['open','media','search','switch','window'].includes(a.kind))await call('mark',...args)
  if(g!==gen)return
  if(a.kind==='point'&&!frame.redacted&&!live)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
@@ -904,14 +925,25 @@ async function approve(fromPhone=false){
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
  const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
- // Yield to stop events before local navigation. The native arm checks
- // intervening input again. Keep the full delay on every reviewed step.
- await wait(quick?(p.a.kind==='window'?4:8):p.automatic?100:380)
+ // The awaited native arm already yields to the host. Avoid an extra
+ // timer only on eligible navigation. Native dispatch rechecks user input.
+ if(!quick)await wait(p.automatic?100:380)
  if(gen!==p.g)return
  const version=targetVersion
  drive=false
  waitingForLaunch=queue.length>0
  try{
+ if(p.a.kind==='background'){
+  let result=await call('moveWindow',p.args[0])
+  for(let delay=16;result==='waiting'&&p.g===gen;delay=Math.min(100,delay*2)){
+   await wait(delay)
+   if(gen!==p.g)return
+   result=await call('verifyMove',p.args[0])
+  }
+  if(gen!==p.g)return
+  if(result!=='verified')throw Error('Could not confirm the placement. Check the background window before continuing.')
+  return finish('Verified',p.desc,'Window position checked. Your original application stayed in front.')
+ }
  await call('act',...p.args)
  if(gen!==p.g)return
  if(!p.viaModel){
@@ -946,6 +978,8 @@ async function approve(fromPhone=false){
  }catch(e){if(gen===p.g)reject(e)}
 }
 async function submit(text,spoken=false,automaticScan=false){
+ if(talk)return
+ if(readingPage)watchOff()
  text=text.trim();if(!text)return
  if(!$('tourNext').disabled)$('tour').hidden=true
  const updated=Engine.redirect(text,searchContext,Date.now())
@@ -969,6 +1003,7 @@ async function submit(text,spoken=false,automaticScan=false){
  try{await next(text,[],g)}catch(e){if(g===gen)reject(e)}
 }
 window.signal=(name,data)=>{
+ if(talkEvent(name,data))return
  switch(name){
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
@@ -1087,6 +1122,7 @@ function renderCommands(){
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
+ 'Background windows':['Move Atlas to the left in background','Undo background move'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],

@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommandTest {
+    @Test fun followingRequiresAnExplicitCommand() {
+        assertEquals(Command("follow"),parseCommand("Follow headings"))
+        assertEquals(Command("follow"),parseCommand("హెడ్డింగ్స్ ఫాలో చేయి"))
+        assertEquals(Command("follow"),parseCommand("हेडिंग फॉलो करो"))
+        assertNull(parseCommand("Follow headings then click"))
+        assertEquals(Command("note","Follow headings"),parseCommand("Note Follow headings"))
+    }
+
     @Test fun spokenSeparatorsKeepTheWholeRequestReadOnly() {
         assertEquals(Command("note", "Read this;Tap Send"), parseCommand("Note Read this next note Tap Send"))
         assertEquals(Command("note", "एक;दो"), parseCommand("नोट लिखो एक अगला नोट दो"))

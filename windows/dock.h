@@ -1,7 +1,7 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
 constexpr int dockWidth=154,dockHeight=52;
-bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false;
+bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false,dockTalk=false,dockRead=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 int dockLevel=0;
 DWORD lastLevel=0;
@@ -64,7 +64,8 @@ HICON flightIcon(){
  return result?result:LoadIcon(nullptr,IDI_APPLICATION);
 }
 void registerTray(){
- static HICON symbol=flightIcon();
+ static HICON symbol=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1));
+ if(!symbol)symbol=flightIcon();
  SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)symbol);
  SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)symbol);
  tray.cbSize=sizeof tray;tray.hWnd=bar;tray.uID=11;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
@@ -108,7 +109,7 @@ void paintDock(HWND h){
  if(dockWatch){
  SolidBrush tag(dockLive?Color(255,202,125):mint);
  FontFamily segoe(L"Segoe UI");Font small(&segoe,10,FontStyleBold,UnitPixel);
- g.DrawString(dockLive?L"LIVE":L"WATCH",-1,&small,PointF(dockLive?69.f:61.f,28.f),&tag);
+ g.DrawString(dockRead?L"READ":dockTalk?L"TALK":dockLive?L"LIVE":L"WATCH",-1,&small,PointF((dockLive||dockTalk)?69.f:61.f,28.f),&tag);
  }
  if(dockBusy)g.FillRectangle(&white,127,21,10,10);
  else{Pen arrow(Color(215,229,248),2.f);g.DrawLine(&arrow,126,28,132,22);g.DrawLine(&arrow,132,22,138,28);}

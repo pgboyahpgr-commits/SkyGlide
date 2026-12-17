@@ -60,7 +60,15 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Test and package the APK
-        run: gradle -p android --stacktrace testDebugUnitTest assembleDebug
+        run: gradle -p android --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify release signing and reject an unexpected publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apk < <(find android/build/outputs/apk/release -name '*-unsigned.apk')
+          test "${#apk[@]}" -eq 1
+          python3 android/measure.py --self-test
+          python3 android/sign.py "${apk[0]}" --smoke-test --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Run Android lint separately
         run: gradle -p android --stacktrace lintDebug
       - name: Verify development signature
@@ -96,6 +104,7 @@ jobs:
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
+          ./windows/measure-idle.ps1 -SelfTest
           ./windows/update.ps1 -SelfTest
           ./windows/installer.ps1 -UnsignedPreview
           $setup = 'dist/SkyGlide-Setup-x64-unsigned.exe'
@@ -127,7 +136,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.8.1-preview
+      TAG: v0.9.0-preview
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -155,6 +164,6 @@ jobs:
           sha256sum --check SkyGlide-debug.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.8.1 preview" \
-            --notes "Local Watch can preview named buttons as you speak. Android previews each card before approval and understands spoken note separators in English, Hindi and Telugu. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
+            --title "SkyGlide 0.9.0 preview" \
+            --notes "Interrupt spoken local replies, follow accessible text as you scroll and undo reviewed background window moves. Android adds one-minute heading tracking and a themed launcher icon. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt
