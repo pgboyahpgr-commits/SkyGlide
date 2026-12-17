@@ -60,7 +60,18 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Test and package the APK
-        run: gradle -p android --stacktrace testDebugUnitTest assembleDebug assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle -p android --stacktrace testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            sleep $((attempt * 25))
+          done
       - name: Verify release signing and reject an unexpected publisher
         shell: bash
         run: |
@@ -75,6 +86,11 @@ jobs:
         run: |
           cd android/build/outputs/apk/debug
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyGlide-debug.apk
+          permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions SkyGlide-debug.apk)
+          if grep -q 'android.permission.INTERNET' <<< "$permissions"; then
+            echo 'Unexpected Internet permission in the merged manifest'
+            exit 1
+          fi
           sha256sum SkyGlide-debug.apk > SkyGlide-debug.apk.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -139,7 +155,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.9.0-preview
+      TAG: v0.10.0-preview
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -187,6 +203,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.9.0 preview" \
-            --notes "Interrupt spoken local replies, follow accessible text as you scroll and undo reviewed background window moves. Android adds one-minute heading tracking and a themed launcher icon. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
+            --title "SkyGlide 0.10.0 preview" \
+            --notes "Start Windows sessions by voice, explain changing diagrams with a local model and scroll a supported background window. Android adds on-device conversations on supported phones. Both files have GitHub build attestations. These do not replace publisher signatures. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk SHA256SUMS.txt
