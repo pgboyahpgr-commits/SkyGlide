@@ -88,9 +88,7 @@ HICON flightIcon(){
  Graphics g(&icon);g.SetSmoothingMode(SmoothingModeAntiAlias);
  g.Clear(Color(0,0,0,0));SolidBrush ink(Color(19,27,44)),mint(Color(117,242,211)),blue(Color(156,191,255));
  g.FillEllipse(&ink,0,0,64,64);
- Point wing[]={{9,27},{54,12},{33,33},{20,33}};
- Point tail[]={{23,38},{36,38},{54,12},{36,52}};
- g.FillPolygon(&mint,wing,4);g.FillPolygon(&blue,tail,4);
+ drawJoy(g,12,12,40);
  }
  HICON result=nullptr;icon.GetHICON(&result);
  return result?result:LoadIcon(nullptr,IDI_APPLICATION);
@@ -126,9 +124,7 @@ void paintDock(HWND h){
  g.FillEllipse(&dark,23,16,6,12);g.DrawArc(&mic,19,19,14,13,0,180);
  g.DrawLine(&mic,26,32,26,36);g.DrawLine(&mic,22,36,30,36);
  }else{
- Point wing[]={{15,25},{37,16},{24,28},{21,34},{21,28}};
- Point tail[]={{25,29},{37,16},{30,36}};
- g.FillPolygon(&dark,wing,5);g.FillPolygon(&dark,tail,3);
+ drawJoy(g,13,13,26);
  }
  float phase=reduced?0:float(GetTickCount()%97400)/145.f;
  Pen wave(mint,2.8f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);

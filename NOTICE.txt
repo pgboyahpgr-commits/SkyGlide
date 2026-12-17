@@ -27,6 +27,7 @@ SOFTWARE.
 
 
 Voice meter adapted from Joyride for Android and Windows.
+Cursor adapted from https://github.com/fundotinc/joyride/blob/94cde4b89a5819351f4745d2aa5f39949dd54427/docs/icon.svg
 VoiceBars.kt adapted from https://github.com/fundotinc/joyride at 690d633d5e1e47be00dffb5ea840c455a1f53e9d
 MIT License
 

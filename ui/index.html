@@ -143,7 +143,24 @@ body{background:#0e1117}
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
-<header><div id="brand"><svg viewBox="0 0 32 32" class="logo"><path fill="#aecfff" d="M2 15 28 3Q31 2 30 5L18 30 14 18Z"/><path fill="#558cff" d="M2 15 30 3 14 18Z"/><path fill="#3265e6" d="m14 18 4 12-8-7Z"/></svg>SkyGlide</div>
+<header><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true" class="logo">
+  <defs>
+    <radialGradient id="wash" gradientUnits="userSpaceOnUse" cx="11.33" cy="-4" r="55.33">
+      <stop stop-color="#8befff"/><stop offset=".27" stop-color="#37abff"/>
+      <stop offset=".55" stop-color="#206df3"/><stop offset=".82" stop-color="#163daf"/>
+      <stop offset="1" stop-color="#102578"/>
+    </radialGradient>
+    <radialGradient id="pearl" cx=".28" cy=".25" r=".76">
+      <stop stop-color="white"/><stop offset=".55" stop-color="#e7ebfc"/><stop offset="1" stop-color="#a4afdd"/>
+    </radialGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#wash)"/>
+  <g transform="translate(9 9) scale(1.333)">
+    <path fill="url(#pearl)" d="M1.4 5.5C.7 2 2.5 .5 5.4 1.2C10 2.3 17.8 5.2 21.4 7.1C24 8.4 24.3 11.5 21.4 12.5L16.2 14C15 14.3 14.4 14.8 13.9 15.8L11.5 21.1C10.2 23.8 7.3 24.1 6 20.9C4.3 16.8 2.4 10.2 1.4 5.5Z"/>
+    <ellipse cx="7.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
+    <ellipse cx="12.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
+  </g>
+</svg>SkyGlide</div>
 <button class="icon" id="commandsBtn" aria-label="Voice commands" title="Voice commands">?</button><button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit SkyGlide"></button></header>
 <div class="row" id="watchStrip" hidden><span class="fill" id="changes" aria-live="polite"></span><button id="watchStop">Stop watching</button></div>
 <div id="main">
@@ -209,7 +226,24 @@ body{background:#0e1117}
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
 <label><input type="checkbox" id="companion" checked> Follow my pointer while listening</label>
-<div id="faces" role="group" aria-label="Companion"><button value="plane" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#94F5DA" d="M3 24L50 5L34 49L24 32Z"/><path fill="#418AFA" d="M24 32L50 5L34 49Z"/><path fill="#1A3E71" d="M24 32L46 10L28 36L22 43Z"/></svg>Plane</button>
+<div id="faces" role="group" aria-label="Companion"><button value="plane" aria-pressed="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true" class="logo">
+  <defs>
+    <radialGradient id="faceWash" gradientUnits="userSpaceOnUse" cx="11.33" cy="-4" r="55.33">
+      <stop stop-color="#8befff"/><stop offset=".27" stop-color="#37abff"/>
+      <stop offset=".55" stop-color="#206df3"/><stop offset=".82" stop-color="#163daf"/>
+      <stop offset="1" stop-color="#102578"/>
+    </radialGradient>
+    <radialGradient id="facePearl" cx=".28" cy=".25" r=".76">
+      <stop stop-color="white"/><stop offset=".55" stop-color="#e7ebfc"/><stop offset="1" stop-color="#a4afdd"/>
+    </radialGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#faceWash)"/>
+  <g transform="translate(9 9) scale(1.333)">
+    <path fill="url(#facePearl)" d="M1.4 5.5C.7 2 2.5 .5 5.4 1.2C10 2.3 17.8 5.2 21.4 7.1C24 8.4 24.3 11.5 21.4 12.5L16.2 14C15 14.3 14.4 14.8 13.9 15.8L11.5 21.1C10.2 23.8 7.3 24.1 6 20.9C4.3 16.8 2.4 10.2 1.4 5.5Z"/>
+    <ellipse cx="7.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
+    <ellipse cx="12.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
+  </g>
+</svg>Joy</button>
 <button value="robot" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#7AF9DB" d="M25 6H29V17H25Z M23 3H31V10H23Z"/><path fill="#5896FF" d="M4 22H50V36H4Z"/><path fill="#E7F5FF" d="M11 13H43Q46 13 46 17V39Q46 43 42 43H12Q8 43 8 39V17Q8 13 11 13Z"/><path fill="#132139" d="M21 20H33A9 9 0 0 1 33 38H21A9 9 0 0 1 21 20Z"/><path fill="#8EFFE7" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Robot</button>
 <button value="fox" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#FF994E" d="M6 6L18 13H36L48 6V32L27 49L6 32Z"/><path fill="#FFF4E3" d="M6 32L27 37L48 32L27 49Z"/><path fill="#18233A" d="M23 36H31L27 41Z"/><path fill="#132139" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Fox</button>
 <button value="cat" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#BDACFF" d="M6 5L19 13H35L48 5V31Q48 47 27 47Q6 47 6 31Z"/><path fill="#F9EEFF" d="M17 37Q17 30 27 33Q37 30 37 37Q37 44 27 42Q17 44 17 37"/><path fill="#18233A" d="M23 34H31L27 39Z M1 34L13 32V35Z M53 34L41 32V35Z"/><path fill="#132139" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Cat</button>

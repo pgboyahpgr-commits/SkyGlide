@@ -291,6 +291,7 @@ POINT xy(int x,int y){
  return {area.left+(area.right-area.left)*x/1000,area.top+(area.bottom-area.top)*y/1000};
 }
 bool reduced=false;
+#include "companion.h"
 #include "desktop.h"
 void mark(POINT,string,string,int,bool);
 namespace Ink {void clear();bool active();}

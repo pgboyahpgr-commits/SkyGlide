@@ -210,9 +210,7 @@ LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
  }
  if(!ripple){
   if(t==1)g.TranslateTransform(19,-22);
-  Point wing[]={{0,0},{30,-12},{10,7}};
-  Point fold[]={{10,7},{30,-12},{18,17}};
-  g.FillPolygon(&mint,wing,3);g.FillPolygon(&tail,fold,3);
+  drawJoy(g,-1,-1,30);
  }
  }
  BitBlt(dest,0,0,paneW,paneH,dc,0,0,SRCCOPY);

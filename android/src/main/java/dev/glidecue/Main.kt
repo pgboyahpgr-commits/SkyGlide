@@ -48,7 +48,7 @@ internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit
 }
 
 internal enum class Avatar(val title: String, val drawable: Int) {
-    PLANE("Plane", R.drawable.icon), FOX("Ember", R.drawable.fox),
+    PLANE("Joy", R.drawable.icon), FOX("Ember", R.drawable.fox),
     SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon),
     ROBOT("Bolt", R.drawable.robot), CAT("Iris", R.drawable.cat),
     ASTRONAUT("Astro", R.drawable.astronaut), ORB("Halo", R.drawable.orb)

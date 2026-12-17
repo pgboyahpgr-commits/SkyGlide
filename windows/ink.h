@@ -95,16 +95,7 @@ void movePlane(float x,float y,float unit,Pose pose=Draw){
    g.ScaleTransform(unit,unit);
    painted=avatar;lastPose=pose;
    if(avatar!="plane")character(g,pose);
-   else{
-   PointF wing[]={{28,28},{56,16},{46,43},{40,33}};
-   PointF fold[]={{40,33},{56,16},{46,43}};
-   PointF crease[]={{39,33},{55,17},{42,35},{40,40}};
-   SolidBrush mint(Color(142,255,229)),blue(Color(53,139,255)),deep(Color(23,66,143));
-   Pen rim(Color(220,15,35,69),3);rim.SetLineJoin(LineJoinRound);
-   g.TranslateTransform(-1.f,0.f);
-   g.DrawPolygon(&rim,wing,4);g.FillPolygon(&mint,wing,4);
-   g.FillPolygon(&blue,fold,3);g.FillPolygon(&deep,crease,4);
-   }
+   else drawJoy(g,26,23,30,pose==Blink||pose==Rest,pose==Smile);
   }
   plane.present(left,top);
  }
