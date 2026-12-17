@@ -14,11 +14,9 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.annotation.RequiresApi
 
 // Launched only from a visible review activity after the microphone grant.
 // The accessibility service owns the window identity and all rendering.
-@RequiresApi(31)
 class WindowVoice : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val context = Natural()
@@ -35,7 +33,7 @@ class WindowVoice : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != "listen" || cue != null || stopped) {
+        if (Build.VERSION.SDK_INT < 31 || intent?.action != "listen" || cue != null || stopped) {
             end()
             return START_NOT_STICKY
         }
@@ -106,6 +104,7 @@ class WindowVoice : Service() {
     }
 
     private fun listen() {
+        if (Build.VERSION.SDK_INT < 31) return end()
         if (!valid()) return end()
         try {
             val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)

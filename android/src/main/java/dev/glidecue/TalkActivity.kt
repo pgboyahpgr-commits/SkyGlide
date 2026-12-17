@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
@@ -71,7 +72,7 @@ class TalkActivity : ComponentActivity() {
                     }
                 }
                 if (active) {
-                    androidx.compose.ui.viewinterop.AndroidView({ meter }, Modifier.size(androidx.compose.ui.unit.Dp(70f), androidx.compose.ui.unit.Dp(32f)))
+                    androidx.compose.ui.viewinterop.AndroidView({ meter }, Modifier.size(70.dp, 32.dp))
                     Button({ stopTalk() }, Modifier.fillMaxWidth()) { Text("End conversation") }
                     if (question.isNotEmpty()) Text(question)
                 } else if (ready) {
