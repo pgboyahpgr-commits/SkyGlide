@@ -24,7 +24,8 @@ $('talkStart').onclick=()=>{
  hands=false;compact=true;view('main')
  talk={provider:config.provider,model:config.model,turns:[],output:'',until:0,
        timeout:setTimeout(endTalk,300000),expires:performance.now()+300000}
- setMic(true)
+ if(listening)show('Listening','Ask a question','Local conversation · no desktop actions')
+ else setMic(true)
 }
 function speakProgress(text,final=false){
  const session=talk

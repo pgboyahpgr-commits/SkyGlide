@@ -275,6 +275,10 @@ test('only a local watch can preview an exact spoken label',()=>{
 })
 test('background moves are explicit local window placements only',()=>{
  assert.deepEqual(E.backgroundMove('Move Atlas to the right in background'),{name:'atlas',move:'snap right'})
+ assert.deepEqual(E.backgroundMove('Scroll Atlas down in background'),{name:'atlas',move:'scroll down'})
+ assert.deepEqual(E.backgroundMove('Scroll Notes up in the background'),{name:'notes',move:'scroll up'})
+ for(const q of ['scroll up in background','scroll Mail and Docs up in background','scroll Mail down in background then send','scroll Mail down'])
+  assert.equal(E.backgroundMove(q),null)
  assert.deepEqual(E.backgroundMove('Undo background move'),{name:'',move:'undo'})
  for(const q of ['move mail to left','send in background','move A then B to left in background','move x to delete in background'])
   assert.equal(E.backgroundMove(q),null)

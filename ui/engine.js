@@ -126,9 +126,10 @@ function validProject(path){
 function backgroundMove(text){
  const q=norm(text)
  if(q==='undo background move')return {name:'',move:'undo'}
- const m=q.match(/^move (.{1,120}?) (?:to (?:the )?)(left|right|center) in (?:the )?background$/)
+ const scroll=q.match(/^scroll (.{1,120}?) (up|down) in (?:the )?background$/)
+ const m=scroll||q.match(/^move (.{1,120}?) (?:to (?:the )?)(left|right|center) in (?:the )?background$/)
  if(!m||/[\u0000-\u001f\u007f;|\u202a-\u202e\u2066-\u2069]|\b(?:then|and)\b/.test(m[1])||!m[1].trim())return null
- return {name:m[1].trim(),move:m[2]==='center'?'center':'snap '+m[2]}
+ return {name:m[1].trim(),move:scroll?'scroll '+m[2]:m[2]==='center'?'center':'snap '+m[2]}
 }
 function direct(text){
  const q=localize(norm(text).replace(/^(please |can you )/,''))

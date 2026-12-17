@@ -124,7 +124,8 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
-     L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
+     L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
+     L"explain as I scroll",L"guide mode",L"assist mode",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -587,6 +588,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
   if(!a[7].empty()&&a[7]!="left"&&a[7]!="right"&&a[7]!="top"){endWatch();bad("Invalid privacy mask.");return;}
+  watch.voice=a[8]=="voice"&&listening&&(a[5]=="local"||a[5]=="studio");
   watch.pinnedTitle=a[3];watch.remaining=3;watch.strip=a[7];
  }
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
@@ -672,7 +674,7 @@ void bridge(const char* id,const char* raw,void*){
  unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
-   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
+   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||(listening&&!watch.voice)){
     bad("Automatic explanation paused.");return;
    }
    watch.remaining--;watch.nextScan=GetTickCount64()+15000;
