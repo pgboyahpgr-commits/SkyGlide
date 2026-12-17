@@ -16,11 +16,14 @@ function icon(id,name=id){$(id).innerHTML='<svg viewBox="0 0 24 24"><path d="'+p
 for(const id of ['historyBtn','prefs','collapse','quit','expand','monitor'])icon(id)
 icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
-let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
+let gen=0,busy=false,pending=null,startupOnly=false,listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null,live=false
-let verbalRef=null
+let verbalRef=null,hasEmbedded=false,retries=0
+const readOnly=()=>startupOnly||live||readingPage
+const speechRoute=()=>saved.speechInput||(hasEmbedded?'embedded':'windows')
+const speechLanguage=()=>saved.language||(speechRoute()==='embedded'?'en':'auto')
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
@@ -91,13 +94,16 @@ function answerOffer(phrase){
     performance.now()>=request.until||busy||watching||!listening||$('main').hidden||$('text').value){
   return show('Cancelled','No access granted.')
  }
- if(request.kind==='hands')return $('hands').click()
+ if(request.kind==='hands'){
+  startupOnly=false;hands=true;compact=true;view('main')
+  return show('Listening','Ready for your next request')
+ }
  if(request.kind==='talk'){
   $('talkStart').click()
   if(request.question&&talk)return talkTurn(request.question)
   return
  }
- hands=false;mode='guide';compact=true;view('main')
+ hands=false;compact=true;view('main')
  candidate=request.window
  return beginWatch(request.kind==='live',request.kind==='read',request.kind==='live')
 }
@@ -131,7 +137,7 @@ async function beginWatch(guide,read=false,spoken=false){
  if(version!==watchVersion)return
  if(!guide&&!read&&listening)show('Watching','Local changes only','Say “Stop” to end.')
  if(read){compact=true;show('Reading','Following visible text','Say “Stop” or use the READ indicator.')}
- if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
+ if(guide){hands=false;show('Screen help · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
  view('main')
  }catch(e){
  if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);show('Access stopped',String(e))}
@@ -145,7 +151,7 @@ function observation(data){
  $('changes').textContent=(live?'Live · '+providerName()+' · ':'Watching · ')+(error?'Possible error':zones.length?'Changed '+(zones.length>2?zones.length+' areas':zones.join(', ')):count+' controls')
  if(autoLeft)$('changes').textContent+=' · Auto '+autoLeft
  draw()
- if(!bits||!live||!autoLeft||scanning||performance.now()<nextScan||mode!=='guide'||busy||
+ if(!bits||!live||!autoLeft||scanning||performance.now()<nextScan||busy||
     $('main').hidden||$('text').value||partial||pending||sharing||chatConsent||(listening&&(!voiceScan||performance.now()-lastVoice<900)))return
  // The accessibility event supplies a bitset only. Never interpolate screen text.
  autoLeft--;nextScan=performance.now()+15000
@@ -156,7 +162,7 @@ function validatePersonal(v){
  const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',launchMic=false,offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
- if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
+ if(!['windows','whisper','embedded'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
  return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper,offlineNav,launchMic}
 }
@@ -175,7 +181,7 @@ function fillPersonal(index=0){
  $('companion').checked=saved.companion!==false
  $('launchMic').checked=saved.launchMic
  $('offlineNav').checked=!!saved.offlineNav
- $('speechInput').value=saved.speechInput||'windows';$('language').value=saved.language||'auto';$('piper').checked=!!saved.piper
+ $('speechInput').value=speechRoute();$('language').value=speechLanguage();$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
  const list=$('routineList')
  list.replaceChildren(new Option('New routine','-1'))
@@ -192,7 +198,7 @@ function teachingStatus(){
 }
 $('teach').onclick=()=>{
  if(watching)watchOff()
- lesson=[];teachingStatus();mode='assist'
+ lesson=[];teachingStatus()
  view('main');show('Teaching','Run a few navigation commands.','Only completed navigation steps are included. Stop discards the lesson.')
 }
 $('endLesson').onclick=()=>{
@@ -328,7 +334,7 @@ function endCheck(message='Check stopped'){
  micTest=null
  call('mic','off')
  $('session').classList.remove('testing')
- $('micCheck').textContent='Test Windows microphone'
+ $('micCheck').textContent='Test microphone'
  $('micLevel').hidden=true
  $('micPrompt').textContent=message
  $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check your default input.':''):''
@@ -343,11 +349,11 @@ $('micCheck').onclick=()=>{
  const test=micTest={index:0,matches:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
  $('session').classList.add('testing')
  $('micCheck').textContent='Stop microphone check'
- $('micPrompt').textContent='Starting Windows speech…'
+ $('micPrompt').textContent='Starting speech recognition…'
  $('micScore').textContent=''
  $('micLevel').value=0
  $('micLevel').hidden=false
- call('mic','test').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
+ call('mic','test',speechRoute()==='embedded'?'embedded':'windows','en').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
 }
 function checkEvent(name,data){
  const t=micTest
@@ -363,7 +369,7 @@ function checkEvent(name,data){
   $('micLevel').value=Number(data)||0
   if(t.start&&!t.level){record('Check · first level after onset',t.start);t.level=true}
   break
- case 'partial':
+ case 'draft':case 'partial':
   if(t.start&&!t.partial){record('Check · first partial after onset',t.start);t.partial=true}
   break
  case 'heard':case 'uncertain':case 'unclear':{
@@ -473,7 +479,7 @@ $('forgetPersonal').onclick=()=>savePersonal(true)
 let tourIndex=0,offerTour=false
 const tour=[
  ['Find a control','Focus an app, then try “Show grid”. It numbers the window without clicking.','Show grid'],
- ['Guide without clicking','Try a circle on a numbered cell. Use Guide for explanations without sending input.','Circle number 23'],
+ ['Point without clicking','Ask where a control is to mark it. Ask to click it only when you’re ready.','Circle number 23'],
  ['Keep control','Stop with Ctrl + Shift + period or press Escape twice. In Tools you can review saved steps and choose a window to watch.','Finish tour']
 ]
 function showTour(){
@@ -525,10 +531,12 @@ function draw(){
  icon('send',busy&&!$('text').value?'stop':'send')
  $('send').title=busy&&!$('text').value?'Stop':'Send'
  $('miniText').textContent=partial||$('message').textContent
- $('miniStatus').textContent=hands?'Hands-free · '+$('state').textContent:$('state').textContent
- $('hands').classList.toggle('on',hands)
- $('hands').setAttribute('aria-pressed',String(hands))
- $('hands').textContent=live?(listening?'Mute':'Listen'):hands?'Hands-free on':'Hands-free'
+ $('miniStatus').textContent=$('state').textContent
+ for(const id of ['mic','miniMic']){
+  $(id).setAttribute('aria-pressed',String(listening))
+  $(id).title=listening?'Mute microphone':'Start voice navigation'
+ }
+ $('permissions').textContent=readOnly()?'Read-only session · say “Stop listening” to end.':'Voice runs simple navigation. Clicks and typing need approval.'
  $('mini').classList.toggle('working',busy)
  $('shell').classList.toggle('compact',compact)
  $('shell').classList.toggle('listening',listening)
@@ -554,7 +562,6 @@ function draw(){
  }
  $('journey').title=stepsDone+' of '+totalSteps+' steps completed'
  }
- for(const m of ['guide','assist'])$(m).classList.toggle('on',m===mode)
  if(!compact||!dockEnabled)layout()
 }
 function say(note){
@@ -768,16 +775,26 @@ function finish(state,note,hint=''){
  show(state,note,hint);if(!silent)say(note)
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
+function toggleVoice(){
+ if(listening)return setMic(false)
+ if(busy||pending||sharing||chatConsent||offer)return
+ startupOnly=false
+ hands=!live&&!readingPage&&!talk
+ if(!readingPage){compact=true;view('main')}
+ setMic(true)
+}
 function setMic(on){
  endCheck()
  verbalRef=null
  clearOffer()
  if(!on&&voiceScan)watchOff()
  if(!on&&talk)return endTalk()
- if(on&&readingPage)watchOff()
+ if(on&&readingPage){watchOff();hands=false}
  if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
  if(!on){cancelPreview();speechStart=0;interrupted=false;hands=false;if(busy)stop(true)}
- listening=on;call('mic',on?'on':'off',saved.speechInput||'windows',saved.language||'auto')
+ if(!on)startupOnly=false
+ retries=0;partial='';clearTimeout(speechTimer);$('heard').textContent=''
+ listening=on;call('mic',on?'on':'off',speechRoute(),speechLanguage())
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }
@@ -825,7 +842,7 @@ async function next(task,steps,g){
  }
  const move=steps.length?null:Engine.backgroundMove(task)
  if(move){
-  if(mode!=='assist'||watching||queue.length||workflow)throw Error('Use Assist with observation off for one background move.')
+  if(readOnly()||watching||queue.length||workflow)throw Error('End observation before moving a background window.')
   const plan=await call('planMove',move.name,move.move)
   if(g!==gen)return
   const scroll=move.move.startsWith('scroll ')
@@ -887,6 +904,18 @@ async function next(task,steps,g){
  compact=false;view('main')
  return finish('Open windows',names.slice(0,10).join(' · ')||'No visible apps yet.','Say “switch to” and part of a title.')
  }
+ // Give a local orientation even on a fresh PC with no vision provider.
+ // Only show short, visible button names. Never feed these into speech,
+ // model instructions, history or the action parser.
+ if(!steps.length&&config.provider==='basic'&&Engine.spokenRequest(task)==='what is on my screen'){
+  const frame=await call('look','buttons')
+  if(g!==gen)return
+  const names=[...new Set(frame.labels.map(row=>row[0]).filter(name=>
+    typeof name==='string'&&/^[\p{L}\p{M}][\p{L}\p{M} .’'&-]{0,31}$/u.test(name)&&
+    !/password|secret|passcode|token|sign in|log in|payment|billing/i.test(name)))].slice(0,4)
+  if(!names.length)return finish('Reply','I couldn’t identify any visible controls. Try “Show grid”.')
+  return showNotes(['Visible controls · '+names.join(' · ')],frame,g)
+ }
  let viaModel=config.provider!=='basic'&&!d
  let a,frame={id:0}
  if(d?.kind==='buttons'||d?.button!==undefined){
@@ -904,7 +933,13 @@ async function next(task,steps,g){
  a=Engine.resolveButton(d,buttonMap,frame,Date.now())
  }else if(d&&!d.label&&(['answer','open','search','switch','media'].includes(d.kind)||(d.kind==='window'&&['show desktop','restore windows','task view'].includes(d.value))))a=Engine.check(d)
  else{
- if(!d&&!viaModel)throw Error('Choose a vision model in Preferences for open-ended requests, or try “Click File”.')
+ if(!d&&!viaModel){
+  if(voiceRequest&&listening&&task.split(/\s+/).length<=2){
+   busy=drive=false;queue=[];totalSteps=0
+   return show('Listening','Say that again','Try “Where is Save?” or “Open Pictures”.')
+  }
+  throw Error('Select a model in Settings for open-ended questions, or ask me to find a control by name.')
+ }
  const captureStart=performance.now()
  const session=live?watchVersion:0
  const imageMode=scanning?'changes':live?'live':'image'
@@ -930,14 +965,14 @@ async function next(task,steps,g){
  if(g!==gen)return
  if(!consent){stop(true);show('Private','Image discarded.');return}
  show('Thinking',task,config.provider==='local'?'Using Ollama on this PC…':'Using '+providerName()+' vision…')
- let req=Engine.plan(task,frame,[],steps,frame.redacted?'guide':mode,config.provider,config.model)
+ let req=Engine.plan(task,frame,[],steps,frame.redacted||readOnly()||Engine.teaching(task)?'guide':'assist',config.provider,config.model)
  let raw=await call('ask',config.provider,config.key,JSON.stringify(req),frame.id)
  if(g!==gen)return
  if(typeof raw==='string')raw=JSON.parse(raw)
  const msg=raw.message?.content??raw.choices?.[0]?.message?.content
  if(!msg)throw Error('No reply from the model. Check that it supports images.')
  const proposal=JSON.parse(msg)
- const teaching=frame.redacted||d?.kind==='point'||mode==='guide'||Engine.teaching(task)
+ const teaching=frame.redacted||d?.kind==='point'||readOnly()||Engine.teaching(task)
  if(Engine.wantsNotes(task)&&proposal?.kind==='notes'){
  if(Object.keys(proposal).some(k=>!['kind','cards'].includes(k)))throw Error('Unexpected fields in notes.')
  return showNotes(proposal.cards,frame,g)
@@ -958,13 +993,13 @@ async function next(task,steps,g){
  return
  }
  if(['list','grid'].includes(a.kind))throw Error('Say “list windows” or “show grid” directly.')
- a=Engine.review(a,mode)
+ a=Engine.review(a,readOnly()?'guide':'assist')
  if(a.kind==='answer')return finish('Reply',a.note||'No further action suggested.')
  const project=d?.project?saved.project:''
  if(d?.project&&!project)throw Error('Save your project folder in Tools first.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,d?.invoke&&a.kind==='click'?'invoke':d?.chrome?'chrome':'',d?.shape||a.shape,speed,project]
  const manual=!!d?.invoke||workflow||viaModel||(repeat&&lastPoint?.model)||['terminal','chrome','vs code','undo layout'].includes(a.value)||a.kind==='type'||/\b(submit|send|buy|pay|publish|remove|delete|install|transfer|sign in|login|password|share|accept|confirm|enter|paste|reset|order|checkout|purchase)\b/i.test([a.value,a.note,task].join(' '))
- const automatic=!workflow&&!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&mode==='assist'
+ const automatic=!workflow&&!manual&&voiceRequest&&hands&&listening&&!viaModel&&Engine.quick(d)&&!readOnly()
  if(automatic&&a.kind==='scroll')args.push('instant')
  // Local layouts have no pointer or text field to preview. The native act
  // handler still rechecks the captured window and cancellation ticket.
@@ -1064,7 +1099,7 @@ $('phoneReview').onclick=async()=>{
  if(p===pending){stop(true);show('Cancelled','No valid phone approval.','Ask again when ready.')}
 }
 async function approve(fromPhone=false){
- const p=pending;if(!p||p.g!==gen||mode!=='assist'||(p.phone&&fromPhone!==true))return
+ const p=pending;if(!p||p.g!==gen||readOnly()||(p.phone&&fromPhone!==true))return
  pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
  try{if(fromPhone!==true)await call('arm')}catch(e){if(p.g===gen)reject(e);return}
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
@@ -1145,9 +1180,9 @@ async function submit(text,spoken=false,automaticScan=false){
  if(Object.hasOwn(Engine.recipes,shortcut))recipe=Engine.recipes[shortcut]
  if(shortcut==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
  if(recipe){
- if(mode==='guide')return finish('Routine',recipe.join(' → '))
+ if(readOnly())return finish('Routine',recipe.join(' → '))
  workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
- }else if(spoken&&hands&&mode==='assist'){
+ }else if(spoken&&hands&&!readOnly()){
  queue=Engine.sequence(text);totalSteps=queue.length
  text=queue.shift()
  }
@@ -1166,19 +1201,18 @@ window.signal=(name,data)=>{
  switch(name){
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
- case 'watchEnd':if(live){stop();show('Live Guide ended','Window access removed.')}else{watchOff(false);draw()}break
+ case 'watchEnd':if(live){stop();show('Screen help ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  discardWorkspace()
  $('tour').hidden=true
  watchOff(false);$('allowPhone').checked=false;$('device').replaceChildren();$('receive').disabled=true;recent=[];timings.clear();candidate=null;speechStart=commandStart=0
  $('watchApp').textContent=$('watchApp').title=$('steps').value=$('timings').textContent=''
- stop(true);listening=hands=false;call('mic','off')
+ stop(true);listening=hands=startupOnly=false;call('mic','off')
  lastChat=[];searchContext=null;interrupted=false;buttonMap=lastPoint=null;history=[];current='Active window'
  $('log').replaceChildren();$('text').value=$('heard').textContent=$('filter').value=$('key').value=''
  compact=true;view('main');show('SkyGlide · Mic off','Session cleared');break
- case 'toggleMic':setMic(!listening);break
- case 'dockMic':if(listening)setMic(false);else if(mode==='guide')setMic(true);else $('hands').click();break
+ case 'toggleMic':case 'dockMic':toggleVoice();break
  case 'endSession':stop();break
  case 'preferences':$('prefs').click();break
  case 'configured':applyConfig(JSON.parse(data),false);break
@@ -1191,6 +1225,18 @@ window.signal=(name,data)=>{
  for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
  clearTimeout(levelTimer);levelTimer=setTimeout(()=>{for(const e of document.querySelectorAll('.wave i'))e.style.height='3px'},250)
  break}
+ case 'soundEnd':
+ if(listening&&!busy&&!pending&&!offer&&!sharing&&!chatConsent&&Date.now()>=quietUntil)
+  show('Recognizing','One moment…')
+ break
+ case 'draft':
+ // A provisional pass over a long utterance is display-only.
+ if(!listening||busy||pending||offer||sharing||chatConsent||Date.now()<quietUntil)break
+ if(!firstPartial){record('Speech onset to partial',speechStart);firstPartial=true}
+ partial=String(data).trim().slice(0,160)
+ prepareSpeech(Engine.speech(partial,wakePhrase,config.wake))
+ $('heard').textContent=partial;draw()
+ break
  case 'partial':{
  if(!listening)break
  if(!firstPartial){record('Speech onset to partial',speechStart);firstPartial=true}
@@ -1202,7 +1248,7 @@ window.signal=(name,data)=>{
  if(offer||Date.now()<quietUntil||busy)break
  if(data===partial)break
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
- clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';draw()},1800)
+ clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';$('heard').textContent='';draw()},1800)
  }break
  case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
@@ -1210,8 +1256,8 @@ window.signal=(name,data)=>{
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
- case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
- case 'micError':if(voiceScan)watchOff();listening=false;hands=false;stop(true);reject(data);break
+ case 'stop':stop();if(listening){setMic(false);show('Stopped','Microphone off.')}break
+ case 'micError':if(voiceScan)watchOff();stop(true);setMic(false);reject(data);break
  case 'micReady':
  if(listening&&!busy&&saved.speechInput==='whisper'){
  const quick=hands&&saved.offlineNav
@@ -1219,11 +1265,14 @@ window.signal=(name,data)=>{
  break
  }
  if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
- case 'unclear':cancelPreview();
- if(offer)break
- if(listening&&!busy&&Date.now()>=quietUntil&&!config.wake){
- compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
- }
+ case 'unclear':
+ cancelPreview();partial='';clearTimeout(speechTimer);$('heard').textContent=''
+ if(offer){clearOffer();show('Cancelled','No access granted.');break}
+ if(listening&&!busy&&!pending&&!sharing&&!chatConsent&&Date.now()>=quietUntil&&!config.wake){
+  retries++
+  show('Listening',retries<3?'Say that again':'Check microphone in Tools',
+       retries<3?'I’m still listening.':'Try Test microphone or choose a different speech language in Tools.')
+ }else draw()
  break
  case 'whisper':{
  if(!listening||saved.speechInput!=='whisper')return
@@ -1231,25 +1280,31 @@ window.signal=(name,data)=>{
  try{text=JSON.parse(data).text}catch{}
  if(typeof text!=='string'||!text.trim()||text.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(text.trim()))return signal('unclear','')
  record('Whisper to draft',speechStart)
- if(saved.offlineNav&&hands&&mode==='assist'&&!busy&&!pending&&!live&&!$('text').value&&Date.now()>=quietUntil){
+ if(saved.offlineNav&&hands&&!readOnly()&&!busy&&!pending&&!live&&!$('text').value&&Date.now()>=quietUntil){
  const command=Engine.offlineNavigation(text.trim(),wakePhrase)
  if(command)return submit(command,true)
  }
  return signal('uncertain',text.trim())
  }
  case 'uncertain':{
- cancelPreview()
+ clearTimeout(speechTimer);cancelPreview();partial='';$('heard').textContent=''
  if(!listening)return
+ data=String(data).trim()
  const turn=Engine.speech(data,wakePhrase,config.wake)
  if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}
  if(offer){clearOffer();show('Cancelled','Unclear confirmation. No access granted.');return}
- if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
+ if(busy||pending||sharing||chatConsent||!turn.body||Date.now()<quietUntil||$('text').value)return
+ if(compact&&speechRoute()==='embedded'){
+  show('Listening','Say that again','I wasn’t confident enough to run that.')
+  return
+ }
  compact=false;view('main');$('text').value=turn.body.slice(0,800)
  show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
  break}
  case 'heard':{
- cancelPreview()
+ retries=0;clearTimeout(speechTimer);cancelPreview();partial='';$('heard').textContent=''
  if(!listening)return
+ data=String(data).trim()
  const turn=Engine.speech(data,wakePhrase,config.wake)
  const q=Engine.norm(turn.body)
  const revoked=interrupted;interrupted=false
@@ -1267,7 +1322,7 @@ window.signal=(name,data)=>{
  if(pending?.code&&approval===pending.code){approve();return}
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
  }
- if(!q)return
+ if(!q){if(!busy&&!pending&&!offer)show('Listening','Go ahead.');return}
  const sentence=Engine.spokenRequest(turn.body,verbalRef,performance.now())
  if(!sentence){
   verbalRef=null
@@ -1275,15 +1330,16 @@ window.signal=(name,data)=>{
   return
  }
  const intent=Engine.norm(sentence)
- if(sessions.has(intent))return offerSession(sessions.get(intent))
+ if(sessions.has(intent)){
+  if(sessions.get(intent)==='hands'&&hands&&!busy)return show('Listening','Ready for your next request')
+  return offerSession(sessions.get(intent))
+ }
  // With a local text server, offer to answer the first general question
  // without sending pixels or routing model output into desktop input.
  if(!busy&&!watching&&!pending&&['local','studio'].includes(config.provider)&&
     /^(?:what is|how (?:do|does|can|would)|why (?:is|do|does)|who (?:is|was)|tell me about|can you explain) /.test(q)&&
     !/\b(?:this|that|here|my|these|those|screen|window|error|visible|page|document|chart|diagram|code|pointing)\b/.test(q)&&
     !Engine.direct(sentence))return offerSession('talk',turn.body)
- if(!busy&&!watching&&q==='guide mode')return $('guide').click()
- if(!busy&&!watching&&q==='assist mode')return $('assist').click()
  if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
  if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
  if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
@@ -1329,23 +1385,16 @@ function renderCommands(){
 $('commandsBtn').onclick=openCommands
 $('filter').oninput=renderCommands
 $('closeCommands').onclick=()=>view('main')
-$('hands').onclick=()=>{
- if(live){setMic(!listening);return}
- if(hands){setMic(false);return}
- stop(true);mode='assist';hands=true;compact=true;view('main')
- if(!listening)setMic(true);else show('Listening','Say “open Pictures”')
-}
 $('miniText').ondblclick=()=>{compact=false;view('main')}
 $('composer').onsubmit=e=>{e.preventDefault();const t=$('text').value;if(t.trim())submit(t);else if(busy)stop()}
 $('text').oninput=draw
 $('allow').onclick=approve;$('cancel').onclick=()=>stop()
 $('quit').onclick=()=>call('quit')
-$('mic').onclick=$('miniMic').onclick=()=>setMic(!listening)
+$('mic').onclick=$('miniMic').onclick=toggleVoice
 $('miniStop').onclick=()=>stop()
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
 $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main');showTour()}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}
-for(const m of ['guide','assist'])$(m).onclick=()=>{if(live)watchOff();stop(true);mode=m;hands=false;show(m==='guide'?'Guidance only':'Assist',m==='guide'?'What can I point out?':'What can I do for you?',m==='guide'?'No clicks or keystrokes will be sent.':'You approve each input before it runs.')}
 for(const b of $('examples').children)b.onclick=()=>submit(b.dataset.ask||b.textContent)
 function applyConfig(c,startup){
  if(!c||typeof c.flags!=='string')return
@@ -1357,13 +1406,13 @@ function applyConfig(c,startup){
  quietMotion=c.flags[4]==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches
  $('shell').classList.toggle('reduce',quietMotion)
  compact=true;view('main')
- show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic for hands-free':c.provider==='basic'?'Windows controls':providerName()+' vision')
+ show(startup?'SkyGlide · Mic off':'Settings saved',startup?'Tap the mic and speak':c.provider==='basic'?'Windows controls':providerName()+' vision')
 }
 function settings(){
  let p=$('provider').value
  $('modelFields').hidden=p==='basic';$('keyLabel').hidden=$('voiceLabel').hidden=p!=='cloud'
  $('model').value=p===config.provider?config.model:p==='local'?'qwen2.5vl:7b':'gpt-5-mini'
- $('disclosure').textContent=p==='basic'?'Uses Windows speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the image, request and current task steps. Review each image before use. Hide private content first.'
+ $('disclosure').textContent=p==='basic'?'Uses local speech and visible control labels. No screenshots or internet required.':(p==='local'?'Ollama on this PC':'OpenAI (API charges may apply)')+' receives the image, request and current task steps. Review each image before use. Hide private content first.'
 }
 $('provider').onchange=settings
 $('prefs').onclick=async()=>{
@@ -1408,10 +1457,13 @@ const initialGeneration=gen
 const loadedPersonal=call('personal').then(data=>{
  if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
  }).catch(()=>show('Paused','Saved choices could not be read.'))
-Promise.all([call('init'),call('config'),loadedPersonal]).then(([title,c])=>{
+Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false)]).then(([title,c,,available])=>{
+ hasEmbedded=available===true
+ $('speechInput').querySelector('option[value=embedded]').disabled=!hasEmbedded
+ if(!hasEmbedded&&saved.speechInput==='embedded')saved.speechInput='windows'
  current=title;applyConfig(c,true)
- if(saved.launchMic&&saved.speechInput==='windows'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
-  mode='guide';setMic(true)
+ if(saved.launchMic&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
+  startupOnly=true;hands=false;setMic(true)
  }
 })
 draw()

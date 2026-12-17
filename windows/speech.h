@@ -106,15 +106,29 @@ bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume){
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
-void listen(int id,string language){
+void listen(int id,string language,bool embedded,bool diagnostic){
+ shared_ptr<LocalVoice::Decoder> engine;
+ if(embedded){
+  engine=make_shared<LocalVoice::Decoder>(id);
+  if(id!=micEpoch)return;
+  if(!engine->ctx){
+   post("micError","Reinstall SkyGlide or select Windows speech under Tools.",id);
+   return;
+  }
+ }
+ const ULONGLONG start=GetTickCount64();
  if(language!="te"&&language!="hi"&&language!="en")language="auto";
  WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
  VoiceGate gate;
- string pre,clip;int silence=0,voiced=0;unsigned index=0;
+ string pre,clip;int silence=0,voiced=0;unsigned index=0;bool previewed=false;
  auto consume=[&](const short* samples,DWORD length){
+  if(diagnostic&&GetTickCount64()-start>=30000){
+   if(id==micEpoch)post("timeout","",id);
+   return;
+  }
   int volume=0;
   for(DWORD j=0;j<length/2;j++)volume+=abs(int(samples[j]));
   index++;
@@ -123,14 +137,25 @@ void listen(int id,string language){
   if(!*decoding){
    bool onset=clip.empty()&&gate.start(volume);
    if(clip.empty()){
-    if(onset){clip.swap(pre);post("soundStart","",id);}
+    if(onset){clip.swap(pre);previewed=false;post("soundStart","",id);}
     else{pre.append((const char*)samples,length);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
    }
    if(!clip.empty()||onset){
     clip.append((const char*)samples,length);
     if(gate.voiced(volume)){silence=0;voiced++;}else ++silence;
-    if(silence>=27||clip.size()>=480000){
-     if(voiced>=14){
+    if(engine&&!previewed&&voiced>=105&&!silence){
+     previewed=true;
+     LocalVoice::dispatchClip(engine,clip,language,true);
+    }
+    if(silence>=(engine?42:27)||clip.size()>=480000){
+     if(engine){
+      if(voiced>=14){
+       post("soundEnd","",id);
+       if(clip.size()>=480000){
+        ++engine->revision;post("unclear","",id);
+       }else LocalVoice::dispatchClip(engine,std::move(clip),language,false);
+      }
+     }else if(voiced>=14){
       *decoding=true;
       thread([pcm=std::move(clip),id,language,decoding](){
        string result=request(true,multipart(pcm,language),id);

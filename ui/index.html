@@ -22,7 +22,6 @@ header,.row,footer,#composer,.stack{display:flex;align-items:center;gap:6px}head
 #mic.live,#miniMic.live{color:#fff;background:#2864ea;box-shadow:0 0 0 3px #376cff33}
 #send{background:#353c48}#send:hover{background:#477beb}
 footer{margin:12px 2px 0;justify-content:space-between;gap:5px}#app{max-width:175px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;color:#a5adb9;font-size:12px}
-#mode{border:1px solid #323b48;border-radius:10px;padding:3px;display:flex}#mode button{font-size:12px;padding:5px 11px;border-radius:7px;color:#a3adba}#mode .on{color:#e6efff;background:#313d51}
 #review{margin:0 3px 14px;gap:8px}#review button{flex:1}.primary{color:#101927;background:#a6ccff}.primary:hover{background:#c4dfff}
 #settings,#archive{padding:10px 4px 1px;max-height:490px;overflow:auto}h2{font-size:21px;letter-spacing:-.6px;margin:5px 0 13px}label{font-size:13px;display:block;margin-bottom:10px}
 select,.field{background:#202630;border:1px solid #414957;width:100%;border-radius:9px;padding:10px;margin:5px 0}input[type=checkbox]{accent-color:#7fb3ff;vertical-align:middle}
@@ -56,11 +55,6 @@ body{background:#0e1117}
 .wave i,.active .wave i{animation:none;transition:height .11s ease;background:#7592b6;height:3px}
 .listening .wave i{background:var(--mint)}
 #mini.working .wave i,.running #wave i{animation:wave .48s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-105ms);background:#9fbaff}
-#hands{background:#b5f8e8;color:#103932;padding:7px 11px;border-radius:20px;font-size:12px;letter-spacing:-.15px;white-space:nowrap}
-#hands.on{background:#253b38;color:var(--mint)}
-#hands:hover{filter:brightness(.94)}
-#handsBox{display:flex;align-items:center;gap:12px;padding:10px 0 0;margin-top:12px;border-top:1px solid #ffffff13}
-#handsBox span{font-size:11.5px;color:#acb7c7;line-height:1.35}
 #stage{padding-top:17px;padding-bottom:15px}
 #status{font-size:10px;letter-spacing:1.1px}
 #status:before{background:currentColor;box-shadow:0 0 9px currentColor}
@@ -102,7 +96,7 @@ body{background:#0e1117}
 #maskOptions{min-height:42px;justify-content:space-between}
 #share #undoMask{flex:none;font-size:12px;padding:5px 9px;color:#8abfff}
 #share button:disabled{opacity:.45;cursor:default}
-.sharing #status{color:#ffd397}.sharing #handsBox,.sharing #composer,.sharing #collapse{display:none}
+.sharing #status{color:#ffd397}.sharing #composer,.sharing #collapse{display:none}
 #hint{max-height:78px;overflow:auto}
 #shell{max-height:676px;overflow-y:auto;scrollbar-width:thin}
 #session{padding:12px 5px;max-height:555px;overflow:auto;scrollbar-width:thin}
@@ -117,11 +111,12 @@ body{background:#0e1117}
 #watchApp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 #watchStrip{background:#16453e;color:#b8fae6;border-radius:12px;font-size:12px;padding:4px 8px;margin-top:8px}
 #watchStrip button{padding:6px}
+#permissions{margin:9px 2px 0;font-size:11px}
 #sessionBtn{color:var(--mint);font-size:12px;padding:4px 6px}
 #shell.light{background:#f4f8ff;color:#162536;border-color:#a2b4cd}
-.light :is(#message,#brand,#heard,#hint,.small,.chip,#app,#connection,#status,#sessionBtn,#handsBox span,.icon,#catalog h3,#catalog button,#mode button,#commands p,#settings label){color:#27446a!important}
-.light :is(#composer,#mode,.field,select,#filter,#examples button,.chip){color:#162536;background:#fff;border-color:#b5c6d9}
-.light :is(#mode .on,#hands,#send){background:#d3e5fc;color:#0a3673}
+.light :is(#message,#brand,#heard,#hint,.small,.chip,#app,#connection,#status,#sessionBtn,.icon,#catalog h3,#catalog button,#commands p,#settings label){color:#27446a!important}
+.light :is(#composer,.field,select,#filter,#examples button,.chip){color:#162536;background:#fff;border-color:#b5c6d9}
+.light :is(#send){background:#d3e5fc;color:#0a3673}
 .light #examples button:hover{background:#e3ebfb}
 #shell.running #status:before{animation:halo 1.1s ease-in-out infinite}
 #shell.finished #status:before{background:none;box-shadow:none;width:10px;height:5px;border-radius:0;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg);animation:appear .2s}
@@ -156,8 +151,8 @@ body{background:#0e1117}
 <div class="row"><strong id="tourTitle" class="fill"></strong><button id="tourSkip" class="chip">Dismiss</button></div>
 <p id="tourNote" class="small"></p><button id="tourNext" class="primary"></button></div>
 <div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
-<div id="heard"></div><div id="message">What can I do for you?</div>
-<div id="hint">Try “Open Pictures, then snap left” in hands-free mode.</div></div>
+<div id="heard"></div><div id="message">What would you like to do?</div>
+<div id="hint">Say “Open Pictures” or “Where is Save?”</div></div>
 <div id="chatReview" hidden>
 <div id="outgoing"></div>
 <div class="row"><button id="discardChat" class="chip">Cancel</button><button id="sendChat" class="primary fill">Send text once</button></div></div>
@@ -168,9 +163,9 @@ body{background:#0e1117}
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <button id="endLesson" class="chip" hidden>Review teaching</button><div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="phoneReview" class="chip" hidden>Review on phone</button><button id="allow" class="primary">Allow once</button></div>
-<form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask SkyGlide…" aria-label="Request"><button id="send" title="Run"></button></form>
-<footer><div id="mode"><button id="guide">Guide</button><button id="assist" class="on">Assist</button></div><button id="sessionBtn" title="Watch, routines and timings">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
-<div id="handsBox"><button id="hands">Hands-free</button><span>Starts the mic and runs navigation by voice. Clicks and typing still need approval.</span></div>
+<form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask about your screen or give a task…" aria-label="Request"><button id="send" title="Run"></button></form>
+<footer><button id="sessionBtn" title="Microphone, observation and saved routines">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>
+<div class="small" id="permissions">Voice runs simple navigation. Clicks and typing need approval.</div>
 </div>
 <div id="whiteboard" hidden>
 <div class="row"><h2 class="fill">Whiteboard</h2><button id="exitBoard" class="chip">Back</button></div>
@@ -183,13 +178,13 @@ body{background:#0e1117}
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
 <div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
 <div id="micLab" class="extras">
-<button class="chip" id="micCheck">Test Windows microphone</button>
-<p class="small">Three English phrases · 30 seconds · no commands run. Say “stop listening” to end early.</p>
+<button class="chip" id="micCheck">Test microphone</button>
+<p class="small">Three English phrases · 30 seconds · no commands run. Uses your saved recognizer. External server users test Windows speech. Say “stop listening” to end early.</p>
 <meter id="micLevel" aria-label="Microphone level" min="0" max="100" value="0" hidden></meter>
 <div role="status" id="micPrompt"></div><div id="micScore" class="small"></div>
 </div>
 <details class="extras"><summary>Talk with a local model</summary>
-<p id="talkHelp" class="small">Listen and speak together for five minutes. Windows recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
+<p id="talkHelp" class="small">Listen and speak together for five minutes. Local recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
 <div id="talkError" role="status"></div><button class="primary" id="talkStart">Start conversation</button></details>
 <p class="small">Watch controls locally for five minutes. Say “Circle Save” to preview a button as you speak. Switching apps ends access.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
@@ -199,17 +194,17 @@ body{background:#0e1117}
 <div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
 <label><input type="checkbox" id="autoGuide"> Explain visible changes automatically</label>
 <p class="small">Check controls and a coarse local image sample once a second. Allow up to three extra masked images, at least 15 seconds apart. Changes to the window title end automatic sharing. Cloud providers may charge for each image.</p>
-<button class="chip" id="liveStart">Start Live Guide</button></div>
+<button class="chip" id="liveStart">Allow screen explanations</button></div>
 <label>Hide a region in all vision snapshots<select id="mask"><option value="">Automatic masks only</option><option value="top">Top quarter</option><option value="left">Left third</option><option value="right">Right third</option></select></label>
 <details class="extras"><summary>Offline speech</summary>
-<label>Recognition<select id="speechInput"><option value="windows">Windows · live hypotheses</option><option value="whisper">whisper.cpp · local server</option></select></label>
+<label>Recognition<select id="speechInput"><option value="embedded">Whisper · built into this PC</option><option value="windows">Windows · live hypotheses</option><option value="whisper">Whisper · external local server</option></select></label>
 <label>Whisper language<select id="language"><option value="auto">Detect automatically</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label>
-<label><input type="checkbox" id="launchMic"> Start listening in Guide when SkyGlide opens (Windows speech only)</label>
+<label><input type="checkbox" id="launchMic"> Listen on launch for read-only help</label>
 <p class="small">Say “Start hands free”, “Follow visible text”, “Explain as I scroll” or “Start local conversation”. Read the confirmation aloud. Say “Stop listening” to mute.</p>
-<label><input type="checkbox" id="offlineNav"> Allow wake-prefixed Whisper navigation in Hands-free</label>
+<label><input type="checkbox" id="offlineNav"> Allow wake-prefixed navigation with the external server</label>
 <p class="small">Say “Hey SkyGlide, snap left” or use your custom wake phrase. Only placement, scrolling and Show grid can run directly. Nearby speakers can trigger these commands.</p>
 <label><input type="checkbox" id="piper"> Use Piper for spoken replies</label>
-<p class="small">Start your trusted whisper-server on 127.0.0.1:8080 or Piper on port 5000 first. Whisper receives microphone clips of up to 15 seconds. Other requests stay as drafts. Piper receives reply text when spoken replies are on.</p>
+<p class="small">Built-in Whisper needs no server. For external speech only, start your trusted whisper-server on 127.0.0.1:8080 or Piper on port 5000 first. The server receives microphone clips of up to 15 seconds. Other requests stay as drafts. Piper receives reply text when spoken replies are on.</p>
 </details>
 <label>Custom wake phrase when wake mode is on<input class="field" maxlength="32" placeholder="Hey SkyGlide" id="customWake"></label>
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>

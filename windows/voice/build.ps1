@@ -18,5 +18,7 @@ if (!(Test-Path $model) -or (Get-FileHash $model).Hash -ne $sha) {
 }
 Copy-Item "$build/Release/SkyVoice.dll",$model,"$PSScriptRoot/Whisper-LICENSE.txt" -Destination $out
 Copy-Item "$source/LICENSE" "$out/whisper.cpp-LICENSE.txt"
-python "$root/tests/voice.py" $out "$source/samples/jfk.wav"
+powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot/fixtures.ps1" -Folder $build
+if ($LASTEXITCODE) { throw 'Speech fixture creation failed' }
+python "$root/tests/voice.py" $out "$source/samples/jfk.wav" $build
 if ($LASTEXITCODE) { throw 'Bundled speech recognition failed' }

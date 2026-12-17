@@ -188,7 +188,7 @@ async function walkthrough(){
  // explicitly in this fixture, then restore the original preference.
  const initialMotion=quietMotion
  quietMotion=false
- $('hands').click()
+ $('mic').click()
  await wait(1250)
  await call('hoverFixture','left')
  await wait(650)

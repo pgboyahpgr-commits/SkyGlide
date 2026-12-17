@@ -1,0 +1,70 @@
+// Loaded only for an active microphone session. Never search PATH or the
+// current directory for the decoder. Portable builds can use Windows speech.
+namespace LocalVoice {
+wstring path(const wchar_t* name){
+ wchar_t exe[32768]{};
+ DWORD n=GetModuleFileNameW(nullptr,exe,32768);
+ if(!n||n>=32768)return {};
+ wstring file(exe,n);
+ auto pos=file.rfind(L'\\');
+ return pos==wstring::npos?wstring{}:file.substr(0,pos+1)+name;
+}
+bool installed(){
+ // The packaged MSVC backend targets AVX2. Windows speech remains
+ // available on machines that cannot execute those instructions.
+ return IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)&&
+        GetFileAttributesW(path(L"SkyVoice.dll").c_str())!=INVALID_FILE_ATTRIBUTES&&
+        GetFileAttributesW(path(L"ggml-base-q5_1.bin").c_str())!=INVALID_FILE_ATTRIBUTES;
+}
+struct Decoder {
+ using Decode=int(*)(void*,const short*,int,const char*,char*,int,bool(*)(void*),void*);
+ using Open=void*(*)(const wchar_t*);
+ using Close=void(*)(void*);
+ HMODULE library=nullptr;
+ void* ctx=nullptr;
+ Decode decode=nullptr;
+ Close close=nullptr;
+ mutex exclusive;
+ atomic<int> revision{0};
+ int generation;
+ explicit Decoder(int id):generation(id){
+  if(!installed())return;
+  library=LoadLibraryExW(path(L"SkyVoice.dll").c_str(),nullptr,
+                      LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if(!library)return;
+  auto open=(Open)GetProcAddress(library,"sky_open");
+  decode=(Decode)GetProcAddress(library,"sky_decode");
+  close=(Close)GetProcAddress(library,"sky_close");
+  if(open&&decode&&close)ctx=open(path(L"ggml-base-q5_1.bin").c_str());
+ }
+ ~Decoder(){if(ctx)close(ctx);if(library)FreeLibrary(library);}
+ struct Turn{Decoder* owner;int version;};
+ static bool stale(void* arg){
+  auto t=static_cast<Turn*>(arg);
+  return t->owner->generation!=micEpoch||t->version!=t->owner->revision;
+ }
+ void transcribe(string& pcm,const string& language,int version,bool preview){
+  Turn turn{this,version};
+  lock_guard<mutex> guard(exclusive);
+  if(stale(&turn))return;
+  char text[4096]{};
+  int state=decode(ctx,(const short*)pcm.data(),int(pcm.size()/2),language.c_str(),
+                   text,sizeof text,stale,&turn);
+  if(!stale(&turn)){
+   if(preview){if(state==2)post("draft",text,generation);}
+   else if(state<0)post("micError","Local speech failed. In Tools, choose Windows speech and retry.",generation);
+   else post(state==2?"heard":state==1?"uncertain":"unclear",text,generation);
+  }
+  SecureZeroMemory(text,sizeof text);
+ }
+};
+// One provisional transcript per long utterance. A final result preempts
+// its preview. New speech cancels unfinished work instead of queuing actions.
+void dispatchClip(shared_ptr<Decoder> engine,string pcm,string language,bool preview){
+ int version=++engine->revision;
+ thread([engine,pcm=std::move(pcm),language,version,preview]() mutable {
+  engine->transcribe(pcm,language,version,preview);
+  SecureZeroMemory(pcm.data(),pcm.size());
+ }).detach();
+}
+}

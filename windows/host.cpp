@@ -137,7 +137,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
      L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
-     L"explain as I scroll",L"guide mode",L"assist mode",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
+     L"explain as I scroll",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"again",L"a little further",L"the other way",L"circle it",L"show me more",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
@@ -429,6 +429,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  return gen==epoch?result:"Stopped";
 }
 void halt();
+#include "local_voice.h"
 #include "speech.h"
 #include "dock.h"
 #include "settings.h"
@@ -581,7 +582,7 @@ void bridge(const char* id,const char* raw,void*){
  if(arg!="local"&&arg!="studio"&&!hosted(arg)){bad("Choose a provider.");return;}
  if(op=="ask"&&liveTicket&&(watch.version!=liveTicket||watch.provider!=arg||
     !approved(watch)||watch.hwnd!=bound||GetForegroundWindow()!=bound||protectedFocus())){
-  bad("Live Guide ended. Select the window again.");return;
+  bad("Screen help ended. Select the window again.");return;
  }
  if(op=="ask"&&(visionTicket!=ticket||a[5]!=to_string(ticket)||GetTickCount64()>=visionExpiry||!same())){
  bad("This snapshot expired. Ask again.");return;}
@@ -643,12 +644,14 @@ void bridge(const char* id,const char* raw,void*){
     GetClassNameW(target,cls,64)&&!wcscmp(cls,L"CabinetWClass");
  done(explorer?quote(title(target)):"false");return;
  }
+ if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  if(id!=checkEpoch&&a[3]=="whisper")thread(Speech::listen,id,a[4]).detach();
+  if(a[3]=="embedded"||(id!=checkEpoch&&a[3]=="whisper"))
+   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch).detach();
   else thread(mic,id,id==checkEpoch).detach();
  }}
  if(op=="phrase"){
@@ -708,7 +711,7 @@ void bridge(const char* id,const char* raw,void*){
    watch.remaining--;watch.nextScan=GetTickCount64()+15000;
   }
   if(watch.provider.empty()||!approved(watch)||watch.provider!=a[4]){
-   bad("Live Guide expired. Select a window in Tools.");return;
+   bad("Screen help expired. Select a window in Tools.");return;
   }
   liveTicket=watch.version;arg="image";
  }
@@ -762,7 +765,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mark"||op=="act"){
  string kind=a[3],value=a[4];int x=atoi(a[5].c_str()),y=atoi(a[6].c_str());
  if(op=="act"){
- if(watch.follow||!watch.provider.empty()||liveTicket){bad("Live Guide is read-only.");return;}
+ if(watch.follow||!watch.provider.empty()||liveTicket){bad("Screen help is read-only.");return;}
  LASTINPUTINFO info{sizeof info};
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;

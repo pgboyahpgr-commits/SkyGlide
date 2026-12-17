@@ -42,6 +42,9 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
 
         auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         p.n_threads = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+        // Most commands fit in a few seconds. Skip the trailing silence in
+        // Whisper's 30-second encoder window on short clips.
+        if (n <= 96000) p.audio_ctx = 512;
         p.language = language;
         p.no_context = true;
         p.no_timestamps = true;

@@ -69,14 +69,14 @@ aside>small{padding:0 6px}.reduced *{animation:none!important;transition:none!im
 <small id="privacy"></small></div>
 <div class="box pane" hidden><h2>Voice &amp; control</h2>
 <label class="switch"><span>Wake phrase<small>Start commands with “Hey Glide”. The microphone still listens while enabled.</small></span><input id="wake" type="checkbox"></label>
-<label class="switch"><span>Spoken approval codes<small>Anyone nearby can speak the displayed code. Hands-free mode already supports codes for eligible actions.</small></span><input id="challenge" type="checkbox"></label>
+<label class="switch"><span>Spoken approval codes<small>Anyone nearby can speak the displayed code. Voice navigation already supports codes for eligible actions.</small></span><input id="challenge" type="checkbox"></label>
 <label class="switch"><span>Spoken replies<small>Read responses using the Windows voice.</small></span><input id="speak" type="checkbox"></label>
 <label class="switch" id="neuralRow" hidden><span>Marin voice<small>Send reply text to OpenAI for AI-generated audio. Charges may apply.</small></span><input id="neural" type="checkbox"></label></div>
 <div class="box pane" hidden><h2>Appearance</h2><label class="switch"><span>Reduce motion<small>Keep the microphone meter still and turn off transitions. Windows accessibility settings take priority.</small></span><input id="motion" type="checkbox"></label></div>
 <div class="box pane" hidden><h2>Check this PC</h2>
 <p>Checks device availability without opening the microphone or capturing the screen.</p>
 <div id="checks" aria-live="polite"></div><button id="scan">Run checks</button>
-<small>For voice commands, install Windows English speech recognition and allow desktop microphone access. If a shortcut is busy, use the bar or tray menu.</small></div>
+<small>Allow desktop microphone access. The Windows installer includes local Whisper on supported PCs. Choose your speech language in Tools. If a shortcut is busy, use the bar or tray menu.</small></div>
 <div class="action"><button id="test">Test connection</button><button id="save">Save changes</button></div><div id="result" role="status"></div></section>
 <aside><div class="card"><div class="sky">
 <svg viewBox="0 0 440 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -162,7 +162,7 @@ function choose(){
  $('forget').textContent='Disconnect '+name
  if(!same)$('remember').checked=false
  if(p!=='cloud')$('neural').checked=false
- $('privacy').textContent=(p==='basic'?'Windows reads visible control labels locally. No image goes to a model.':name+' receives reviewed requests. Live Guide allows masked window images on request for five minutes.'+(cloud?' API charges may apply.':''))+(saved?.hasKey&&!same?' Saving removes the previous key.':'')
+ $('privacy').textContent=(p==='basic'?'Windows reads visible control labels locally. No image goes to a model.':name+' receives reviewed requests. Screen help allows masked window images on request for five minutes.'+(cloud?' API charges may apply.':''))+(saved?.hasKey&&!same?' Saving removes the previous key.':'')
  report('');motion()
 }
 for(const n of all('input[name=provider]'))n.onchange=choose

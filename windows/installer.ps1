@@ -26,6 +26,7 @@ function Set-SkyGlideSignature([string]$Path) {
 if ($UnsignedPreview) {
     & $compiler /Qp "$PSScriptRoot\setup.iss"
 } else {
+    Set-SkyGlideSignature "$dist\Windows\SkyVoice.dll"
     Set-SkyGlideSignature "$dist\Windows\SkyGlide.exe"
     & $compiler /Qp /DSkyGlideProduction=1 "$PSScriptRoot\setup.iss"
 }
