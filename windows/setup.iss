@@ -14,6 +14,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=SkyGlide-Setup-x64
 UninstallDisplayIcon={app}\SkyGlide.exe
+SetupIconFile=skyglide.ico
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes

@@ -64,7 +64,8 @@ HICON flightIcon(){
  return result?result:LoadIcon(nullptr,IDI_APPLICATION);
 }
 void registerTray(){
- static HICON symbol=flightIcon();
+ static HICON symbol=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1));
+ if(!symbol)symbol=flightIcon();
  SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)symbol);
  SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)symbol);
  tray.cbSize=sizeof tray;tray.hWnd=bar;tray.uID=11;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;

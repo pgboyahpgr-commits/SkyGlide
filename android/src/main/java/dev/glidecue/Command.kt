@@ -27,6 +27,7 @@ fun parseCommand(raw: String): Command? {
         }
     }
     return when (text.lowercase()) {
+        "follow headings", "हेडिंग फॉलो करो", "హెడ్డింగ్స్ ఫాలో చేయి" -> Command("follow")
         "show headings", "read headings", "हेडिंग दिखाओ", "హెడ్డింగ్స్ చూపించు" -> Command("headings")
         "scroll down", "kinda scroll cheyi", "neeche scroll karo", "नीचे स्क्रॉल करो", "కిందకి స్క్రోల్ చేయి" -> Command("down")
         "scroll up", "paiki scroll cheyi", "upar scroll karo", "ऊपर स्क्रॉल करो", "పైకి స్క్రోల్ చేయి" -> Command("up")

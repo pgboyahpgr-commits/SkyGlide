@@ -60,7 +60,14 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Test and package the APK
-        run: gradle -p android --stacktrace testDebugUnitTest assembleDebug
+        run: gradle -p android --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify release signing and reject an unexpected publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apk < <(find android/build/outputs/apk/release -name '*-unsigned.apk')
+          test "${#apk[@]}" -eq 1
+          python3 android/sign.py "${apk[0]}" --smoke-test --tool "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Run Android lint separately
         run: gradle -p android --stacktrace lintDebug
       - name: Verify development signature

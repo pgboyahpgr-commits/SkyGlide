@@ -36,6 +36,37 @@ class Cue : AccessibilityService() {
     private var started = 0L
     private var app = ""
     private var windowId = -1
+    private var followingUntil = 0L
+    private val updateHeadings = Runnable {
+        val root = rootInActiveWindow
+        if (!canFollow(root)) cancel()
+        else if (root != null) perform(Command("headings"), root)
+    }
+
+    private fun canFollow(root: Node?): Boolean =
+        followingUntil > SystemClock.elapsedRealtime() && active === this && !locked() &&
+            root != null && root.windowId == windowId && root.packageName?.toString() == app &&
+            root.findFocus(Node.FOCUS_INPUT)?.isPassword != true
+
+    private fun follow(root: Node): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 28) return false
+        followingUntil = SystemClock.elapsedRealtime() + 60_000
+        if (!canFollow(root) || !perform(Command("headings"), root)) {
+            followingUntil = 0
+            return false
+        }
+        button?.apply {
+            contentDescription = getString(R.string.stop_follow)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xff102034.toInt())
+                setStroke((3 * resources.displayMetrics.density).toInt(), 0xff83f4d5.toInt())
+            }
+        }
+        val token = session
+        handler.postDelayed({ if (token == session) cancel() }, 60_000)
+        return true
+    }
     private fun locked() = getSystemService(KeyguardManager::class.java).isDeviceLocked
     private fun message(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -99,9 +130,9 @@ class Cue : AccessibilityService() {
         val placement = layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
         button = CompanionButton(placement).apply {
             setImageResource(avatar().drawable)
-            contentDescription = "Review a SkyGlide command"
+            contentDescription = getString(R.string.review_voice)
             setBackgroundColor(0)
-            setOnClickListener { begin() }
+            setOnClickListener { if (followingUntil != 0L) cancel() else begin() }
             setOnLongClickListener { disableSelf(); true }
             manager.addView(this, placement)
         }
@@ -150,6 +181,7 @@ class Cue : AccessibilityService() {
     }
 
     private fun perform(command: Command, root: Node): Boolean {
+        if (command.verb == "follow") return follow(root)
         when (command.verb) {
             "home" -> return performGlobalAction(GLOBAL_ACTION_HOME)
             "back" -> return performGlobalAction(GLOBAL_ACTION_BACK)
@@ -305,6 +337,17 @@ class Cue : AccessibilityService() {
         highlight = null
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (followingUntil != 0L) {
+            if (!canFollow(rootInActiveWindow)) {
+                cancel()
+            } else if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
+                    event.windowId == windowId && event.packageName?.toString() == app) {
+                clearHighlight()
+                handler.removeCallbacks(updateHeadings)
+                handler.postDelayed(updateHeadings, 250)
+            }
+            return
+        }
         if (highlight != null) {
             val root = rootInActiveWindow
             if (root == null || root.windowId != windowId || root.packageName?.toString() != app ||
@@ -314,6 +357,11 @@ class Cue : AccessibilityService() {
         if (locked()) cancel()
     }
     private fun cancel() {
+        if (followingUntil != 0L) {
+            followingUntil = 0
+            button?.setBackgroundColor(0)
+            button?.contentDescription = getString(R.string.review_voice)
+        }
         session++
         handler.removeCallbacksAndMessages(null)
         clearHighlight()

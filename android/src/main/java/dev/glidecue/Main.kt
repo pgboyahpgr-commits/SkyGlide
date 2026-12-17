@@ -106,7 +106,7 @@ class Main : ComponentActivity() {
                         Text("1   Enable SkyGlide in Accessibility, then open another app.")
                         Text("2   Tap the floating companion. Type or speak “Find Search” to highlight the control.")
                         Text("3   Try “Note Check dates next note Confirm venue” or “Underline Search”. Tap the companion to clear.")
-                        Text("4   Use “Show headings” on Android 9+ to display up to three visible headings locally.")
+                        Text("4   On Android 9+, “Follow headings” refreshes visible headings after scrolling. Tap the glowing companion to stop.")
                     }
                 }
                 Text("SkyGlide reads visible accessibility labels in the selected app to find controls and perform approved actions. It does not save screens or commands. Your speech provider may send audio online.")
@@ -169,7 +169,7 @@ class Request : ComponentActivity() {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Speak a command") }
                 Text("Quick commands", style = MaterialTheme.typography.titleMedium)
-                for (pair in listOf(listOf("Scroll up","Scroll down"),listOf("Go back","Go home"),listOf("Show headings","Note Check dates"))) {
+                for (pair in listOf(listOf("Scroll up","Scroll down"),listOf("Go back","Go home"),listOf("Show headings","Follow headings"))) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (phrase in pair) {
                             FilledTonalButton({ command = phrase }, Modifier.weight(1f)) { Text(phrase) }
@@ -190,6 +190,7 @@ class Request : ComponentActivity() {
                 Text(when (action?.verb) {
                     null -> "Use an exact visible label, such as “Find Search” or “Tap Search”."
                     "note" -> "Show temporary notes here for 20 seconds. No text will be typed."
+                    "follow" -> "For 60 seconds, read up to three visible headings after scrolling in this window. Tap the companion to stop. Android 9 or newer."
                     "headings" -> "Read up to three visible accessibility headings and display them locally for 20 seconds. Requires Android 9 or newer."
                     "circle", "underline", "find" -> "Highlight “" + action.label + "” without tapping."
                     "tap" -> "Tap “" + action.label + "” once. Check the label carefully."
