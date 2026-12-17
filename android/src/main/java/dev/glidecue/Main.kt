@@ -105,10 +105,10 @@ class Main : ComponentActivity() {
                 }
                 ElevatedCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Try your first command", style = MaterialTheme.typography.titleLarge)
+                        Text("Try speaking naturally", style = MaterialTheme.typography.titleLarge)
                         Text("1   Enable SkyGlide in Accessibility, then open another app.")
-                        Text("2   Tap the floating companion. Type or speak “Find Search” to highlight the control.")
-                        Text("3   Try “Note Check dates next note Confirm venue” or “Underline Search”. Tap the companion to clear.")
+                        Text("2   Tap the companion, then Start listening on Android 12+ with on-device recognition. Try “Where is Search?” and “Circle it”.")
+                        Text("3   Say “Show me more”, “A little further” or “The other way”. Say “Stop” or tap the companion to end.")
                         Text("4   On Android 9+, “Follow headings” refreshes visible headings after scrolling. Tap the glowing companion to stop.")
                     }
                 }
@@ -123,6 +123,26 @@ class Main : ComponentActivity() {
 }
 
 class Request : ComponentActivity() {
+    private val ticket get() = intent.getLongExtra("session", -1)
+    private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchVoice()
+        else Toast.makeText(this, "Microphone access is off.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun launchVoice() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        if (!android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            Toast.makeText(this, "Install on-device recognition or use individual requests.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startForegroundService(Intent(this, WindowVoice::class.java).setAction("listen").putExtra("session", ticket))
+            finish()
+        } catch (_: RuntimeException) {
+            Toast.makeText(this, "Could not start the voice guide.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private var command by mutableStateOf("")
     private var alternatives by mutableStateOf(emptyList<String>())
     private val recognize = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -143,9 +163,21 @@ class Request : ComponentActivity() {
         setContent {
             val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
             var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
-            val action = parseCommand(command)
-            Screen("Review command") {
+            val action = Natural().resolve(command, 0L)
+            Screen("Voice guide") {
                 Text(app, color = colors.primary)
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    ElevatedCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Hands-free · one minute", style = MaterialTheme.typography.titleLarge)
+                            Text("Listen on this device to scroll, read headings, show notes or highlight labels in this app. No taps. Say “Stop” or tap the meter to end.")
+                            Button({ mic.launch(android.Manifest.permission.RECORD_AUDIO) }, Modifier.fillMaxWidth()) {
+                                Text("Start listening")
+                            }
+                        }
+                    }
+                }
+                Text("One request", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(command, { if (it.length <= 120) command = it },
                     label = { Text("Command") }, placeholder = { Text("Find Search") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
