@@ -20,6 +20,7 @@ let gen=0,busy=false,pending=null,mode='assist',listening=false,quietUntil=0,com
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null,live=false
+let verbalRef=null
 let voiceRequest=false,hands=false,queue=[],lastPoint=null,partial='',speechTimer,levelTimer,waitingForLaunch=false
 let current='Active window',config={provider:'basic',model:'',key:'',wake:false,speak:false,neural:false,challenge:false}
 let layoutFrame=0,lastDock='',targetVersion=0,wakeLaunch=null
@@ -53,14 +54,15 @@ const sessions=new Map([
  ['स्थानीय बातचीत शुरू करो','talk'],['మాట్లాడుకుందాం','talk'],
  ['स्क्रीन पढ़ो','read'],['స్క్రీన్ చదువు','read']
 ])
-async function offerSession(kind){
+async function offerSession(kind,question=''){
+ verbalRef=null
  if(busy||watching||pending||$('text').value)return
  const local=kind==='talk'||kind==='live'
  if(local&&(!['local','studio'].includes(config.provider)||!config.model)){
   compact=false;view('main')
   return show('Local model required','Select Ollama or LM Studio first.','No screen or transcript was sent.')
  }
- const request=offer={kind,version:targetVersion,g:gen}
+ const request=offer={kind,question,version:targetVersion,g:gen}
  compact=false;view('main')
  if(kind!=='talk'&&kind!=='hands'){
   try{request.window=await call('candidate')}catch{}
@@ -90,7 +92,11 @@ function answerOffer(phrase){
   return show('Cancelled','No access granted.')
  }
  if(request.kind==='hands')return $('hands').click()
- if(request.kind==='talk')return $('talkStart').click()
+ if(request.kind==='talk'){
+  $('talkStart').click()
+  if(request.question&&talk)return talkTurn(request.question)
+  return
+ }
  hands=false;mode='guide';compact=true;view('main')
  candidate=request.window
  return beginWatch(request.kind==='live',request.kind==='read',request.kind==='live')
@@ -680,6 +686,7 @@ function closeFiles(){
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
+ verbalRef=null
  clearOffer()
  cancelPreview()
  resetHandoff();scanning=false;stream=null;closeFiles();releaseChat(false)
@@ -697,6 +704,7 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ verbalRef=null
  clearOffer()
  if(!on&&voiceScan)watchOff()
  if(!on&&talk)return endTalk()
@@ -893,6 +901,8 @@ async function next(task,steps,g){
  // handler still rechecks the captured window and cancellation ticket.
  if(frame.id&&!['open','media','search','switch','window'].includes(a.kind))await call('mark',...args)
  if(g!==gen)return
+ if(a.kind==='point'&&voiceRequest&&!viaModel&&!frame.redacted&&!live&&d?.kind==='point')
+  verbalRef=Engine.verbalReference(d,performance.now())
  if(a.kind==='point'&&!frame.redacted&&!live)lastPoint={x:a.x,y:a.y,title:frame.title,label:d?.label,button:d?.button,model:viaModel,time:Date.now()}
  if(a.kind==='point')return finish('Guide',a.note||Engine.describe(a),'Marked for you. No input sent.')
  const desc=(d?.invoke?'Without moving your mouse · ':'')+(d?.chrome?'Chrome · ':'')+Engine.describe(a)+(project?' · '+project:'')+(viaModel&&['click','double'].includes(a.kind)?' · '+(a.x/10).toFixed(1)+'%, '+(a.y/10).toFixed(1)+'%':'')
@@ -992,7 +1002,7 @@ async function approve(fromPhone=false){
  try{if(fromPhone!==true)await call('arm')}catch(e){if(p.g===gen)reject(e);return}
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
  if(gen!==p.g)return
- const quick=p.automatic&&['window','media','switch','open'].includes(p.a.kind)
+ const quick=p.automatic&&['window','media','switch','open','key','scroll'].includes(p.a.kind)
  // The awaited native arm already yields to the host. Avoid an extra
  // timer only on eligible navigation. Native dispatch rechecks user input.
  if(!quick)await wait(p.automatic?100:380)
@@ -1022,6 +1032,8 @@ async function approve(fromPhone=false){
  if(!workflow&&!p.steps.length){
  rememberStep(p.task)
  }
+ if(voiceRequest&&!workflow&&!queue.length&&targetVersion===version)
+  verbalRef=Engine.verbalReference(p.a,performance.now())
  if(p.automatic&&stepsDone===0){
  record('Transcript to input',commandStart)
  if(speechStart)record('Speech onset to input',speechStart)
@@ -1095,9 +1107,10 @@ window.signal=(name,data)=>{
  case 'endSession':stop();break
  case 'preferences':$('prefs').click();break
  case 'configured':applyConfig(JSON.parse(data),false);break
+ case 'meterOnset':
  case 'level':{
  if(speechStart&&!firstLevel){record('Speech onset to level event',speechStart);firstLevel=true}
- if(quietMotion)break
+ if(quietMotion||name==='meterOnset')break
  if(dockEnabled&&compact){call('meter',data);break}
  const level=Math.max(0,Math.min(1,Number(data)/78))
  for(const wave of [$('miniWave'),$('wave')])for(const [i,e] of [...wave.children].entries())e.style.height=(3+level*(6+10*Math.abs(Math.cos(i*1.7+Date.now()/190))))+'px'
@@ -1116,7 +1129,7 @@ window.signal=(name,data)=>{
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';draw()},1800)
  }break
- case 'target':cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
@@ -1180,13 +1193,26 @@ window.signal=(name,data)=>{
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
  }
  if(!q)return
- if(sessions.has(q))return offerSession(sessions.get(q))
+ const sentence=Engine.spokenRequest(turn.body,verbalRef,performance.now())
+ if(!sentence){
+  verbalRef=null
+  if(!busy)show('Listening','What should I do again?','Try “Scroll down” or name a control.')
+  return
+ }
+ const intent=Engine.norm(sentence)
+ if(sessions.has(intent))return offerSession(sessions.get(intent))
+ // With a local text server, offer to answer the first general question
+ // without sending pixels or routing model output into desktop input.
+ if(!busy&&!watching&&!pending&&['local','studio'].includes(config.provider)&&
+    /^(?:what is|how (?:do|does|can|would)|why (?:is|do|does)|who (?:is|was)|tell me about|can you explain) /.test(q)&&
+    !/\b(?:this|that|here|my|these|those|screen|window|error|visible|page|document|chart|diagram|code|pointing)\b/.test(q)&&
+    !Engine.direct(sentence))return offerSession('talk',turn.body)
  if(!busy&&!watching&&q==='guide mode')return $('guide').click()
  if(!busy&&!watching&&q==='assist mode')return $('assist').click()
  if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
  if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
  if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
- submit(turn.body,true);break
+ submit(sentence,true);break
  }
  }
 }
@@ -1201,6 +1227,7 @@ function renderCommands(){
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
+ 'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
  'Spoken sessions':['Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
  'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],

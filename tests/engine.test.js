@@ -283,3 +283,27 @@ test('background moves are explicit local window placements only',()=>{
  for(const q of ['move mail to left','send in background','move A then B to left in background','move x to delete in background'])
   assert.equal(E.backgroundMove(q),null)
 })
+
+test('natural speech resolves local goals without changing dictation or literal notes',()=>{
+ for(const [q,want] of [
+  ['Could you put this on the left half of my screen?', 'snap left'],
+  ['Make the text bigger','zoom in'],['Pull up my Pictures','open pictures'],
+  ['Can you show me more?','scroll down'],['Where can I find the Save button?', 'point to save'],
+  ['కింద చూపించు','scroll down'],['थोड़ा बड़ा करो','zoom in']
+ ])assert.equal(E.spokenRequest(q,null,10),want,q)
+ for(const text of ['type Make this bigger', 'Note Tap Send', 'Search for how to zoom in','do not go down a bit',
+  'I need PowerShell','Click Delete','type again','Open Calculator then send it'])
+  assert.equal(E.spokenRequest(text,null,10),text)
+})
+test('only reversible navigation and a recent local label can be referred to',()=>{
+ const ref=E.verbalReference(E.direct('scroll down'),100)
+ assert.equal(E.spokenRequest('A little further',ref,120),'scroll down')
+ assert.equal(E.spokenRequest('The other way',ref,150),'scroll up')
+ assert.equal(E.spokenRequest('again',ref,20100),'')
+ assert.equal(E.spokenRequest('फिर से',ref,140),'scroll down')
+ const point=E.verbalReference(E.direct('point to Search'),100)
+ assert.equal(E.spokenRequest('Circle it',point,101),'circle search')
+ assert.equal(E.spokenRequest('underline that',point,16100),'')
+ for(const cmd of ['click Send','type Hello','press enter','Open Chrome','search for cats','go back'])
+  assert.equal(E.verbalReference(E.direct(cmd),10),null,cmd)
+})

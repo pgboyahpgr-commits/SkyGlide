@@ -31,8 +31,7 @@ function cellNumber(text){
  return parts.length===2&&base>=20&&unit>0&&unit<10?base+unit:0
 }
 // Translate only known navigation phrases. Never rewrite dictated text.
-function localize(q){
- const phrases=new Map([
+const phrases=new Map([
  ['kinda scroll cheyi','scroll down'],['paiki scroll cheyi','scroll up'],
  ['neeche scroll karo','scroll down'],['upar scroll karo','scroll up'],
  ['grid chupinchu','show grid'],['grid dikhao','show grid'],
@@ -47,9 +46,62 @@ function localize(q){
  ['बटन दिखाओ','show buttons'],['బటన్లు చూపించు','show buttons'],
  ['undo what you just did','undo layout'],['undo window change','undo layout']
  ])
+function localize(q){
  const app=q.match(/^(.+?) (?:खोलो|खोलें|kholo|ఓపెన్ చేయి|open chey|open cheyi|open cheyyi|open karo|తెరువు)$/)
  if(app)return 'open '+({'क्रोम':'chrome','క్రోమ్':'chrome','नोटपैड':'notepad','నోట్‌ప్యాడ్':'notepad'}[app[1]]||app[1])
  return phrases.get(q)||q
+}
+// Resolve only complete, final speech. Preserve literal notes, searches,
+// dictated text and unmatched requests for their existing review routes.
+const everyday=new Map([
+ ['show me more','scroll down'],['go down a bit','scroll down'],['move down a little','scroll down'],
+ ['go up a bit','scroll up'],['move up a little','scroll up'],['go back up','scroll up'],
+ ['show me the top','home'],['take me to the bottom','end'],
+ ['make the text bigger','zoom in'],['make the text smaller','zoom out'],
+ ['make this bigger','zoom in'],['make this smaller','zoom out'],
+ ['make it easier to read','zoom in'],['back to normal size','reset zoom'],
+ ['give this window more room','maximize'],['fill the screen with this window','maximize'],
+ ['what else is open','list windows'],['show me where i can click','show buttons'],
+ ['i want to take a note','show controls'],['what am i pointing to','what am i pointing at'],
+ ['नीचे दिखाओ','scroll down'],['ऊपर दिखाओ','scroll up'],
+ ['కింద చూపించు','scroll down'],['పైన చూపించు','scroll up'],
+ ['थोड़ा बड़ा करो','zoom in'],['పెద్దగా చూపించు','zoom in'],
+ ['let’s talk','start local conversation'],["let's talk",'start local conversation'],
+ ['can we talk','start local conversation'],['help me read this','follow visible text'],
+ ['explain what changes as i scroll','explain as i scroll'],['let me use my voice','start hands free']
+])
+const opposite=new Map([['scroll down','scroll up'],['scroll up','scroll down'],
+ ['zoom in','zoom out'],['zoom out','zoom in'],['snap left','snap right'],['snap right','snap left']])
+function verbalReference(action,now){
+ if(!action)return null
+ const name=action.kind==='scroll'?'scroll '+action.value:action.value
+ if(['scroll','key','window'].includes(action.kind)&&opposite.has(name))
+  return {name,until:now+20000}
+ if(action.kind==='point'&&action.label&&/^[\p{L}\p{M}\p{N} _'-]{1,70}$/u.test(action.label))
+  return {label:action.label,until:now+16000}
+ return null
+}
+function spokenRequest(raw,last,now){
+ if(!raw||raw.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(raw))return ''
+ const q=norm(raw).replace(/[।]+$/,'').replace(/ +/g,' ')
+ if(/^(?:type|note|write|ask|follow up|search|google|tap|click|activate|invoke)\b/.test(q))return raw
+ const phrase=q.replace(/^(?:hey[, ]+)?(?:(?:can|could|would) you (?:please )?|please |i(?:'d| would) like (?:you )?to )/,'').replace(/,? please$/,'')
+ const ref=last&&now<last.until?last:null
+ if(/^(?:again|once more|do that again|फिर से|మళ్ళీ|మళ్లీ)$/.test(phrase))return ref?.name||''
+ if(/^(?:keep going|a (?:little|bit) (?:further|more)|more|थोड़ा और|ఇంకా కొంచెం)$/.test(phrase))
+  return ref?.name?.startsWith('scroll ')?ref.name:''
+ if(/^(?:the other way|go the other way|the other side|other direction|दूसरी तरफ|మరో వైపు)$/.test(phrase))return opposite.get(ref?.name)||''
+ const shape=phrase.match(/^(?:now )?(circle|underline|highlight|point to) (?:it|that|that one)$/)
+ if(shape)return ref?.label?shape[1]+' '+ref.label:''
+ if(everyday.has(phrase))return everyday.get(phrase)
+ const side=phrase.match(/^(?:put|move|keep|fit) (?:this|it|this window) (?:on|to|in) (?:the )?(left|right)(?: half| side)?(?: of (?:my |the )?screen)?$/)
+ if(side)return 'snap '+side[1]
+ const where=phrase.match(/^(?:where(?: is|'s| can i find)|help me find|point out|show me where) (?:the )?(.+?)(?: button)?$/)
+ if(where)return 'point to '+where[1]
+ const open=phrase.match(/^(?:bring up|pull up|i need|i want to open|take me to) (?:my |the )?(.+)$/)
+ if(open&&direct('open '+open[1])?.kind==='open')return 'open '+open[1]
+ if(phrase!==q&&/^(?:open|snap|scroll|go |put|move|show |zoom |circle |highlight |underline |point to |list |start hands|start local|follow visible|watch this|explain as i scroll)/.test(phrase))return phrase
+ return raw
 }
 function speech(text,wake='',required=false){
  let body=text.trim()
@@ -376,6 +428,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

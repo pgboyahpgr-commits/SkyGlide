@@ -46,6 +46,15 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   done("true");return;
  }
  if(op=="visualProof"){
+  MeterSpring stepped,direct;
+  stepped.target(.8f,100);direct.target(.8f,100);
+  for(int i=1;i<=6;i++)stepped.advance(100+i*16);
+  direct.advance(196);
+  if(abs(stepped.level-direct.level)>.0001f||direct.level<.4f||direct.level>.6f){
+    bad("Frame cadence affected the microphone meter");return;
+  }
+  direct.target(0,196);
+  if(direct.advance(1000)||direct.level!=0){bad("Meter did not settle");return;}
   Speech::VoiceGate gate;
   for(int i=0;i<100;i++)if(gate.start(32)){bad("Silence triggered speech");return;}
   if(!gate.start(200)||!gate.voiced(110)||gate.voiced(28)){bad("Quiet speech gate");return;}

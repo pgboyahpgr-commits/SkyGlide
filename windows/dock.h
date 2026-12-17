@@ -3,20 +3,52 @@ HWND dock;
 constexpr int dockWidth=154,dockHeight=52;
 bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false,dockTalk=false,dockRead=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
-int dockLevel=0;
-DWORD lastLevel=0;
-float shownLevel=0;
+// Time-based spring adapted from Joyride VoiceBars (see NOTICE.txt).
+// The Windows endpoint supplies one normalized envelope. A late display
+// frame advances by the elapsed time rather than playing catch-up frames.
+struct MeterSpring {
+ float level=0,velocity=0,goal=0;
+ ULONGLONG last=0;
+ bool advance(ULONGLONG now){
+  if(now<=last)return false;
+  float dt=float(now-last)/52.f;
+  last=now;
+  float decay=exp(-dt),offset=level-goal,step=(velocity+offset)*dt;
+  velocity=(velocity-step)*decay;
+  level=goal+(offset+step)*decay;
+  if(abs(level-goal)<.005f&&abs(velocity)<.005f){
+   level=goal;velocity=0;return false;
+  }
+  return true;
+ }
+ void target(float next,ULONGLONG now){
+  advance(now);
+  if(next==0||abs(next-goal)>=.04f)goal=next;
+ }
+};
+MeterSpring meter;
+ULONGLONG lastLevel=0;
 bool meterRunning=false;
 void startMeter(){
- if(!meterRunning && !reduced && compactNative && (dockBusy || dockLevel)){
+ if(!meterRunning&&!reduced&&compactNative&&(dockBusy||meter.goal>0||meter.level>0)){
    meterRunning=SetTimer(bar,5,16,nullptr)!=0;
  }
 }
+bool compactLevel(int value){
+ if(!compactNative)return false;
+ if(!reduced&&listening){
+  lastLevel=GetTickCount64();
+  meter.target(clamp(value/65.f,0.f,1.f),lastLevel);
+  startMeter();
+ }
+ return true;
+}
 void meterFrame(){
- float goal=GetTickCount()-lastLevel<145?float(dockLevel):0.f;
- shownLevel+=(goal-shownLevel)*(goal>shownLevel?.46f:.19f);
- if(!compactNative||reduced||(!dockBusy&&!goal&&shownLevel<.6f)){
-   shownLevel=0;dockLevel=0;KillTimer(bar,5);meterRunning=false;
+ const auto now=GetTickCount64();
+ if(!listening||now-lastLevel>=145)meter.goal=0;
+ bool moving=meter.advance(now);
+ if(!compactNative||reduced||(!dockBusy&&!moving&&meter.goal==0)){
+   meter={};KillTimer(bar,5);meterRunning=false;
  }
  if(compactNative)InvalidateRect(dock,nullptr,FALSE);
 }
@@ -85,7 +117,7 @@ void paintDock(HWND h){
  LinearGradientBrush bg(Point(0,0),Point(154,52),Color(32,43,62),Color(11,15,25));
  g.FillRectangle(&bg,0,0,154,52);
  SolidBrush accent(mint),dark(Color(14,27,40)),white(Color(236,244,255));
- float pulse=reduced?0:min(1.f,shownLevel/65.f);
+ float pulse=reduced?0:clamp(meter.level,0.f,1.f);
  Pen glow(Color(80+int(pulse*130),127,248,215),1.4f);
  if(listening){float pad=5-2*pulse;g.DrawEllipse(&glow,pad,pad,52-2*pad,52-2*pad);}
  g.FillEllipse(&accent,8,8,36,36);
