@@ -159,13 +159,14 @@ function observation(data){
  submit('Summarize the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput=hasEmbedded?'embedded':'windows',inputDevice='',language=speechInput==='embedded'?'en':'auto',launchMic=false,offlineNav=false,piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput=hasEmbedded?'embedded':'windows',inputDevice='',language=speechInput==='embedded'?'en':'auto',launchMic=false,standby=false,offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(typeof inputDevice!=='string'||inputDevice.length>512||/[\u0000-\u001f\u007f]/.test(inputDevice))throw Error('Choose a microphone from the list.')
  if(!['windows','whisper','embedded'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
+ if(typeof standby!=='boolean'||(standby&&(launchMic||speechInput==='whisper')))throw Error('Choose built-in or Windows speech for voice standby.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,inputDevice,language,piper,offlineNav,launchMic}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,inputDevice,language,piper,offlineNav,launchMic,standby}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -180,7 +181,7 @@ function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
  chooseAvatar(saved.avatar||'plane')
  $('companion').checked=saved.companion!==false
- $('launchMic').checked=saved.launchMic
+ $('micStart').value=saved.standby?'standby':saved.launchMic?'read':'off'
  $('offlineNav').checked=!!saved.offlineNav
  $('speechInput').value=speechRoute();$('language').value=speechLanguage();$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
@@ -331,17 +332,26 @@ function renderTimings(){
 // grant access to the default mic.
 function voiceChoices(){
  return {speechInput:$('speechInput').value,inputDevice:$('inputDevice').value,
-  language:$('language').value,launchMic:$('launchMic').checked,
+  language:$('language').value,launchMic:$('micStart').value==='read',standby:$('micStart').value==='standby',
   offlineNav:$('offlineNav').checked,piper:$('piper').checked}
 }
 function inputHint(){
  const engine=$('speechInput').value
+ const start=$('micStart')
+ if(engine==='whisper')start.value='off'
+ start.disabled=engine==='whisper'
+ const standby=start.value==='standby'
+ $('saveVoice').textContent=standby?'Save and listen':'Save voice settings'
+ $('startupHint').textContent=standby?
+  'Mic stays on locally. Say “'+(wakePhrase||'Hey SkyGlide')+', scroll down”. '+(config.wake?'Repeat the wake phrase for each request.':'Follow up for 15 seconds without repeating the name.')+' Nearby voices can trigger actions. Say “Go to sleep” to wait or “Stop listening” to mute.':
+  start.value==='read'?'Say “Start hands free” and read the confirmation aloud to navigate.':
+  engine==='whisper'?'External speech requires a manual start.':'Tap Joy to start listening.'
  $('inputPicker').hidden=engine!=='embedded'
  $('inputHelp').textContent=engine==='embedded'?'Audio stays on this PC. If your headset disconnects, listening stops.':
   engine==='windows'?'Uses the Windows speech input. Check the default device in Sound settings.':
   'Audio goes to your local Whisper server using the default input.'
 }
-$('speechInput').onchange=inputHint
+$('speechInput').onchange=$('micStart').onchange=inputHint
 function listInputs(){
  const list=$('inputDevice'),id=saved.inputDevice||'',version=gen
  list.replaceChildren(new Option('Windows default',''))
@@ -367,7 +377,10 @@ $('saveVoice').onclick=async()=>{
   if(new TextEncoder().encode(data).length>16384||!await call('savePersonal',data))throw Error('Could not save voice settings.')
   if(version!==gen)return
   applyPersonal(value)
-  $('micPrompt').textContent='Saved. Tap the microphone to start.'
+  if(value.standby&&!$('session').hidden&&!busy&&!listening&&!micTest){
+   startupOnly=false;hands=false;compact=true;view('main');setMic(true)
+  }
+  $('micPrompt').textContent=value.standby?'Voice standby saved.':'Saved. Tap the microphone to start.'
   $('micScore').textContent=''
  }catch(e){$('micPrompt').textContent=e.message||String(e)}
 }
@@ -598,7 +611,7 @@ function draw(){
   $(id).setAttribute('aria-pressed',String(listening))
   $(id).title=listening?'Mute microphone':'Start voice navigation'
  }
- $('permissions').textContent=readOnly()?'Read-only session · say “Stop listening” to end.':'Voice runs simple navigation. Clicks and typing need approval.'
+ $('permissions').textContent=listening&&saved.standby&&!awakeUntil&&!watching&&!talk?'Standby · mic on · waiting for your wake phrase':readOnly()?'Read-only session · say “Stop listening” to end.':'Voice runs simple navigation. Clicks and typing need approval.'
  $('mini').classList.toggle('working',busy)
  $('shell').classList.toggle('compact',compact)
  $('shell').classList.toggle('listening',listening)
@@ -837,6 +850,69 @@ function finish(state,note,hint=''){
  show(state,note,hint);if(!silent)say(note)
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
+// Standby is a local transcript gate, not speaker recognition. Only an
+// accepted final can open a short command window. Check the deadline on
+// each event too, since WebView timers can be throttled in the background.
+let awakeUntil=0,sleepTimer
+function resetWake(){
+ clearTimeout(sleepTimer)
+ awakeUntil=0
+}
+function waitForWake(){
+ resetWake()
+ hands=false;verbalRef=null;lastPoint=null;buttonMap=null;searchContext=null
+ cancelPreview();clearTimeout(speechTimer);$('heard').textContent=''
+ show('Standby','Say “'+(wakePhrase||'Hey SkyGlide')+'”','Microphone on · say “Stop listening” to mute.')
+}
+function expireWake(){
+ if(!listening||!saved.standby||!awakeUntil)return
+ if(talk||watching||busy||offer||pending||chatConsent||sharing||Date.now()<quietUntil){
+  sleepTimer=setTimeout(expireWake,500)
+  return
+ }
+ const left=awakeUntil-performance.now()
+ if(left>0){sleepTimer=setTimeout(expireWake,Math.ceil(left));return}
+ waitForWake()
+}
+function standbyEvent(name,data){
+ if(!saved.standby||!listening||talk)return false
+ if(name==='micReady'){waitForWake();return true}
+ const final=name==='heard',low=name==='uncertain'
+ if(final||low){
+  const spoken=Engine.norm(Engine.speech(String(data),wakePhrase).body)
+  if(spoken==='stop listening'||spoken==='mic off'||spoken==='pause listening'){
+   stop();setMic(false);return true
+  }
+  if(spoken==='go to sleep'||spoken==='back to standby'){
+   stop();waitForWake();return true
+  }
+ }
+ if(!['draft','partial','heard','unclear','uncertain','soundEnd'].includes(name))return false
+ if(watching)return false
+ if(offer||pending||chatConsent||sharing||busy){
+  // Keep cancellation and the exact, one-time review reply available
+  // without accepting new commands after the wake window closes.
+  if(awakeUntil&&performance.now()<awakeUntil)return false
+  const reply=Engine.norm(String(data))
+  return !(final&&(reply==='stop'||reply==='cancel'||(awakeUntil&&
+    (reply===offer?.code||reply===pending?.code||(pending?.voiceOK&&reply==='glide approve')))))
+ }
+ if(awakeUntil&&performance.now()>=awakeUntil)waitForWake()
+ if(final&&Date.now()>=quietUntil){
+  const turn=Engine.speech(String(data),wakePhrase,true)
+  if(turn.woke&&!turn.interrupt){
+   resetWake();hands=true;awakeUntil=performance.now()+15000
+   sleepTimer=setTimeout(expireWake,15000)
+   if(!turn.body){
+    show('Listening',config.wake?'Include the wake phrase in each request.':'Go ahead.','Say “Go to sleep” to return to standby.')
+    return true
+   }
+  }
+ }
+ // Silence, low confidence, bystanders and provisional speech in standby
+ // must not populate the draft, history, previews or provider requests.
+ return !awakeUntil
+}
 function toggleVoice(){
  if(listening)return setMic(false)
  if(busy||pending||sharing||chatConsent||offer)return
@@ -846,6 +922,8 @@ function toggleVoice(){
  setMic(true)
 }
 function setMic(on){
+ resetWake()
+ if(on&&saved.standby)hands=false
  endCheck()
  verbalRef=null
  clearOffer()
@@ -1267,7 +1345,8 @@ window.signal=(name,data)=>{
  }
  if(name==='locked'){endCheck();$('micScore').textContent=$('micPrompt').textContent=''}
 
- if(talkEvent(name,data))return
+ if(name==='locked')resetWake()
+ if(standbyEvent(name,data)||talkEvent(name,data))return
  switch(name){
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
@@ -1428,7 +1507,7 @@ function renderCommands(){
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
  'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
- 'Spoken sessions':['Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
+ 'Spoken sessions':['Hey SkyGlide, scroll down','Go to sleep','Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
  'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
@@ -1532,12 +1611,12 @@ Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').c
  $('speechInput').querySelector('option[value=embedded]').disabled=!hasEmbedded
  if(!hasEmbedded&&saved.speechInput==='embedded'){
   // Never switch a pinned input to the Windows default on startup.
-  saved.launchMic=false
+  saved.launchMic=saved.standby=false
   if(!saved.inputDevice)saved.speechInput='windows'
  }
  current=title;applyConfig(c,true)
- if(saved.launchMic&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
-  startupOnly=true;hands=false;setMic(true)
+ if((saved.standby||saved.launchMic)&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
+  startupOnly=!!saved.launchMic;hands=false;setMic(true)
  }
 })
 draw()

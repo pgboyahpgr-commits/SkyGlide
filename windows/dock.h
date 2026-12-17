@@ -138,7 +138,7 @@ void paintDock(HWND h){
  const wchar_t* label=dockRead?L"READ":dockTalk?L"TALK":dockLive?L"LIVE":dockWatch?L"WATCH":
   dockBusy?L"WORKING":dockStatus==L"STARTING MICROPHONE"?L"STARTING":
   dockMessage==L"Say that again"?L"REPEAT":dockMessage==L"Check microphone in Tools"?L"TEST MIC":
-  dockStatus==L"RECOGNIZING"?L"HEARD":L"LISTENING";
+  dockStatus==L"STANDBY"?L"STANDBY":dockStatus==L"RECOGNIZING"?L"HEARD":L"LISTENING";
  SolidBrush tag(dockLive?Color(255,202,125):mint);
  FontFamily segoe(L"Segoe UI");Font small(&segoe,9,FontStyleBold,UnitPixel);
  StringFormat center;center.SetAlignment(StringAlignmentCenter);

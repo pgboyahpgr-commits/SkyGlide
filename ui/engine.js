@@ -132,8 +132,11 @@ function speech(text,wake='',required=false){
  let body=text.trim()
  const prefixes=[wake||'hey glide',...(wake?[]:['hey skyglide','hey sky glide','hey, skyglide','hey, sky glide','hey, glide'])]
 
- const prefix=prefixes.find(w=>body.toLowerCase().startsWith(w.toLowerCase())&&/[, ]/.test(body[w.length]))
- if(prefix)body=body.slice(prefix.length).replace(/^[, ]+/,'')
+ // Whisper may end a standalone wake phrase with punctuation, or split
+ // a single request into two sentences. Never match inside a longer word.
+ const prefix=prefixes.find(w=>body.toLowerCase().startsWith(w.toLowerCase())&&
+   (body.length===w.length||/[ ,.!?।]/.test(body[w.length])))
+ if(prefix)body=body.slice(prefix.length).replace(/^[ ,.!?।]+/,'')
  if(/^(?:mic off cheyi|వినడం ఆపు|सुनना बंद करो|sunna band karo)$/i.test(norm(body).replace(/।$/,'')))body='stop listening'
  const trigger=body.match(/^(?:hold on|pause now|wait|stop|cancel|ruko|aagu|रुको|ఆగు|ఆపు)(?=$|[ ,.!?।])[ ,.!?।]*/i)
  const interrupt=!!trigger

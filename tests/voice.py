@@ -41,7 +41,8 @@ try:
         start = time.monotonic()
         status = engine.sky_decode(ctx, pcm, len(pcm)//2, b'en', result, len(result), None, None)
         matched = status == 2 and result.value.decode().lower().strip().rstrip('.!?') == path.stem
-        passed += matched
+        # Wake and cancellation fixtures must not mask a navigation regression.
+        passed += matched and path.stem in ('open pictures', 'scroll down', 'show grid')
         print('Voice check synthetic', path.stem, status, result.value, round(time.monotonic()-start, 3))
     if clips:
         assert passed >= 1, 'No synthetic navigation commands matched confidently'

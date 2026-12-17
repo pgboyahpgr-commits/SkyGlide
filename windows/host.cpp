@@ -141,6 +141,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
+     L"hey SkyGlide",L"hey Glide",L"go to sleep",L"back to standby",L"mic off",
      L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
      L"explain as I scroll",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"again",L"a little further",L"the other way",L"circle it",L"show me more",
@@ -952,6 +953,9 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  return CallWindowProc(oldproc,h,msg,w,l);
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
+ // A second launch must not create a second recognizer and repeat input.
+ HANDLE instance=CreateMutexW(nullptr,FALSE,L"Local\\SkyGlide.Desktop.SingleInstance");
+ if(!instance||GetLastError()==ERROR_ALREADY_EXISTS)return 0;
  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
  target=GetForegroundWindow();CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);

@@ -200,8 +200,12 @@ body{background:#0e1117}
 <label id="inputPicker">Microphone<select id="inputDevice"><option value="">Windows default</option></select></label>
 <p id="inputHelp" class="small"></p>
 <label>Whisper language<select id="language"><option value="auto">Detect automatically</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label>
-<label><input type="checkbox" id="launchMic"> Listen on launch for read-only help</label>
-<p class="small">Say “Start hands free”, “Follow visible text”, “Explain as I scroll” or “Start local conversation”. Read the confirmation aloud. Say “Stop listening” to mute.</p>
+<label>When SkyGlide opens<select id="micStart">
+<option value="off">Microphone off</option>
+<option value="standby">Voice standby · hands-free navigation</option>
+<option value="read">Listen for read-only help</option>
+</select></label>
+<p class="small" id="startupHint"></p>
 <label><input type="checkbox" id="offlineNav"> Allow wake-prefixed navigation with the external server</label>
 <p class="small">Say “Hey SkyGlide, snap left” or use your custom wake phrase. Only placement, scrolling and Show grid can run directly. Nearby speakers can trigger these commands.</p>
 <label><input type="checkbox" id="piper"> Use Piper for spoken replies</label>

@@ -327,3 +327,14 @@ test('voice shortcuts cover spoken variants but preserve literal and unsupported
    'Search for scroll down a bit', 'Do not open my files', 'troops'])
   assert.equal(E.spokenRequest(literal),literal)
 })
+test('standalone wake words also work across Whisper sentence boundaries',()=>{
+ for(const words of ['Hey SkyGlide.', 'Hey, Sky Glide!', 'HEY GLIDE', 'hey sky glide?']){
+  assert.deepEqual(E.speech(words,'',true),{interrupt:false,woke:true,body:''})
+  assert.equal(E.speech(words+' Scroll down.','',true).body,'Scroll down.')
+ }
+ for(const text of ['hey glider','they said hey glide','Hey SkyGlide2, scroll down','hey glide_foo']){
+  assert.equal(E.speech(text,'',true).woke,false)
+ }
+ assert.equal(E.speech('Hey SkyGlide','Hey Pilot',true).woke,false)
+ assert.equal(E.speech('Hey Pilot.','Hey Pilot',true).woke,true)
+})

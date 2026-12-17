@@ -38,6 +38,8 @@ with sync_playwright() as pw:
  if(op==='sendReply')return 'received'
  if(op==='reviewMove')return window.badNonce?'deny':args[1]
  if(op==='receiveDraft')return 'Snap left'
+ if(op==='personal'&&location.hash==='#standby')return JSON.stringify({standby:true,speechInput:'embedded'})
+ if(op==='config'&&location.hash==='#standby')return {provider:'basic',model:'',flags:'000000'}
  if(op==='personal'&&location.hash==='#launch')return JSON.stringify({launchMic:true})
  if(op==='config'&&location.hash==='#launch')return {provider:'basic',model:'',flags:'000000'}
  if(op==='microphones')return [['builtin','Laptop microphone'],['headset','USB headset']]
@@ -663,6 +665,55 @@ with sync_playwright() as pw:
  p.wait_for_function("calls.filter(c=>c[0]==='act').length===1")
  assert p.is_hidden('#fixMic')
  fire('heard','Stop listening.')
+ # Automatic standby requires a separate explicit choice. It filters
+ # unaddressed speech before the panel, model or desktop sees a request.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?voice#standby')
+ p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
+ fire('micReady')
+ assert p.text_content('#state')=='Standby'
+ fire('partial','Hey SkyGlide, point to number 4')
+ fire('draft','Hey SkyGlide, scroll down')
+ fire('uncertain','Hey SkyGlide, scroll down')
+ fire('heard','Open Pictures')
+ fire('heard','Hey glider, scroll down')
+ fire('heard','What is gravity?')
+ assert not any(count(op) for op in ['act','mark','ask','look','chat','preview'])
+ assert not p.text_content('#heard') and not p.input_value('#text')
+ fire('heard','Hey, Sky Glide. Scroll down.')
+ p.wait_for_function("calls.some(c=>c[0]==='act')")
+ fire('heard','The other way.')
+ assert p.evaluate("calls.filter(c=>c[0]==='act').map(c=>c[3])")==['down','up']
+ fire('heard','Go to sleep.')
+ fire('heard','Scroll down')
+ assert count('act')==2 and p.text_content('#state')=='Standby'
+ assert p.get_attribute('#mic','aria-pressed')=='true'
+ fire('heard','Hey Glide!')
+ assert p.text_content('#state')=='Listening'
+ fire('heard','Snap left')
+ p.wait_for_function("calls.filter(c=>c[0]==='act').length===3")
+ p.evaluate("window.nowBefore = performance.now.bind(performance); performance.now=()=>nowBefore()+16000")
+ fire('heard','Snap right')
+ assert count('act')==3 and p.text_content('#state')=='Standby'
+ fire('heard','Hey SkyGlide, type example')
+ assert p.is_visible('#review') and count('act')==3
+ fire('heard','Go to sleep')
+ assert p.is_hidden('#review')
+ fire('heard','Stop listening.')
+ fire('heard','Hey Glide, scroll down')
+ assert count('act')==3 and p.get_attribute('#mic','aria-pressed')=='false'
+ fire('focus');p.click('#sessionBtn');p.locator('#speechChoices summary').click()
+ assert p.input_value('#micStart')=='standby'
+ p.select_option('#speechInput','whisper')
+ assert p.is_disabled('#micStart') and p.input_value('#micStart')=='off'
+ p.select_option('#speechInput','embedded')
+ p.select_option('#micStart','standby')
+ p.click('#saveVoice')
+ assert p.evaluate("JSON.parse(calls.filter(c=>c[0]==='savePersonal').at(-1)[1]).standby")
+ fire('micReady')
+ assert p.text_content('#state')=='Standby'
+ fire('heard','Hey Glide')
+ fire('locked');fire('heard','Scroll down')
+ assert count('act')==3 and p.get_attribute('#mic','aria-pressed')=='false'
  assert not errors,errors
  print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
