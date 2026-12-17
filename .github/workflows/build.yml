@@ -106,6 +106,7 @@ jobs:
           }
           ./windows/measure-idle.ps1 -SelfTest
           ./windows/update.ps1 -SelfTest
+          ./windows/store.ps1 -SelfTest
           ./windows/installer.ps1 -UnsignedPreview
           $setup = 'dist/SkyGlide-Setup-x64-unsigned.exe'
           $rejected = $false
@@ -133,6 +134,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -154,7 +157,7 @@ jobs:
         with:
           name: SkyGlide-Android-debug
           path: downloads
-      - name: Publish verified packages without wrapping them in ZIPs
+      - name: Check the Windows and Android downloads
         if: steps.version.outputs.published != 'true'
         working-directory: downloads
         run: |
@@ -163,6 +166,26 @@ jobs:
           test -s SkyGlide-debug.apk
           sha256sum --check SkyGlide-debug.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk > SHA256SUMS.txt
+      - name: Attest both installer digests from the main workflow
+        if: steps.version.outputs.published != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: downloads/SHA256SUMS.txt
+          create-storage-record: false
+      - name: Verify provenance before publishing
+        if: steps.version.outputs.published != 'true'
+        working-directory: downloads
+        run: |
+          set -euo pipefail
+          for file in SkyGlide-Setup-x64-unsigned.exe SkyGlide-debug.apk; do
+            for i in 1 2 3 4 5; do
+              if gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/build.yml" --source-digest "$GITHUB_SHA" --source-ref refs/heads/main; then
+                break
+              fi
+              if [ "$i" = 5 ]; then exit 1; fi
+              sleep 8
+            done
+          done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
             --title "SkyGlide 0.9.0 preview" \
             --notes "Interrupt spoken local replies, follow accessible text as you scroll and undo reviewed background window moves. Android adds one-minute heading tracking and a themed launcher icon. See the README for setup and limitations. Download the EXE for Windows 10/11 x64 or the APK for Android 8 and newer. The Windows installer is unsigned. The Android build is signed with a development key. Use a test device. Review the privacy guide before enabling the microphone, Live Guide or Accessibility. SHA256SUMS.txt contains both file digests." \
