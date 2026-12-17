@@ -110,9 +110,10 @@ class WindowVoice : Service() {
             val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             listener = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
+                private var onset = -1L
                 private fun current() = listener === recognizer && !stopped
                 override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() { if (current()) caption.text = "Listening…" }
+                override fun onBeginningOfSpeech() { if (current()) { onset = now(); caption.text = "Listening…" } }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() { if (current()) meter.reset() }
@@ -120,6 +121,10 @@ class WindowVoice : Service() {
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    if (text.isNotBlank() && onset >= 0) {
+                        VoiceTimings.firstPartial.add(now() - onset)
+                        onset = -1L
+                    }
                     if (endConversation(text)) end() else caption.text = text.take(70)
                 }
                 override fun onError(error: Int) {
@@ -145,11 +150,13 @@ class WindowVoice : Service() {
     }
 
     private fun finishTurn(options: List<String>, confidence: Float?) {
+        val finalAt = now()
         release()
         if (!valid() || options.any(::endConversation)) return end()
         val command = context.safeFinal(options, confidence, now())
         val success = command != null && cue?.applyVoice(ticket, command) == true
         if (stopped) return
+        if (success) VoiceTimings.action.add(now() - finalAt)
         context.remember(if (success) command else null, now())
         misses = if (options.isEmpty()) misses + 1 else 0
         if (misses >= 2) return end()

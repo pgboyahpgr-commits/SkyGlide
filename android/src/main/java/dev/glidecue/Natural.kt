@@ -13,6 +13,8 @@ internal class Natural {
 
     fun resolve(raw: String, now: Long): Command? {
         if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return null
+        // Do not rewrite the body of a dictated note, including punctuation.
+        if (raw.trimStart().substringBefore(' ').lowercase() in noteStarts) return parseCommand(raw)
         val text = raw.trim().trimEnd('.', '!', '?', '।').replace(prefix, "").trim()
         val q = text.lowercase()
         val last = previous?.takeIf { now < until }
@@ -47,6 +49,7 @@ internal class Natural {
     }
 
     private companion object {
+        val noteStarts = setOf("note","write","नोट","నోట్")
         val referenceable = setOf("up", "down", "headings", "find", "circle", "underline")
         val prefix = Regex("""^(?:(?:hey )?sky ?glide[, ]+)?(?:(?:can|could|would) you +)?(?:please +)?""", RegexOption.IGNORE_CASE)
         val locate = Regex("""^(?:where(?: is|'s)|show me|help me find|point (?:out|to)) +(?:the +)?(.+?)(?: +button)?$""", RegexOption.IGNORE_CASE)

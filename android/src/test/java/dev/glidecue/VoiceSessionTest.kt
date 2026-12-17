@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun rollingTimingsAreBoundedAndErasable() {
+        val d = Durations()
+        assertNull(d.summary("Action"))
+        for (n in 0L..64L) d.add(n)
+        assertEquals("Action · 64 samples\nMedian 32.5 ms · p95 61 ms",d.summary("Action"))
+        d.clear()
+        assertNull(d.summary("Action"))
+    }
+
     @Test fun onlyFreshSuccessfulActionsHaveReferences() {
         val session = Natural()
         assertNull(session.resolve("Again", 0))
@@ -28,6 +37,7 @@ class VoiceSessionTest {
         assertNull(session.safeFinal(listOf("scroll up","scroll down"), .98f, 1))
         assertNull(session.safeFinal(listOf("no","scroll down"), .98f, 1))
         assertNull(session.safeFinal(listOf("scroll up"), .3f, 1))
+        assertEquals(Command("note","Next."),session.safeFinal(listOf("Note Next."), .98f, 1))
         assertEquals(Command("note","tap Send"),session.safeFinal(listOf("note tap Send"), .98f, 1))
         assertEquals(Command("down"),session.safeFinal(listOf("కింద చూపించు"), null, 1))
         assertEquals(Command("up"),session.safeFinal(listOf("ऊपर दिखाओ"), .9f, 2))

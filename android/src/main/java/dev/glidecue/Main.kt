@@ -80,10 +80,12 @@ private fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
 }
 
 class Main : ComponentActivity() {
+    private var timings by mutableStateOf(emptyList<String>())
     private var connected by mutableStateOf(false)
     override fun onResume() {
         super.onResume()
         connected = Cue.active != null
+        timings = VoiceTimings.report()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +115,17 @@ class Main : ComponentActivity() {
                     }
                 }
                 Text("SkyGlide reads visible accessibility labels in the selected app to find controls and perform approved actions. It does not save screens or commands. Your speech provider may send audio online.")
+                if (timings.isNotEmpty()) {
+                    ElevatedCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Voice timings", style = MaterialTheme.typography.titleMedium)
+                            for (line in timings) Text(line)
+                            Text("Last 64 samples per measure on this phone. Excludes audio capture and display time.",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton({ VoiceTimings.clear(); timings = emptyList() }) { Text("Clear timings") }
+                        }
+                    }
+                }
                 Text("Drag your companion to move it. Long-press to disable the service.", color = colors.secondary)
                 Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Open accessibility settings")
