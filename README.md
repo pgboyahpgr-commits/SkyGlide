@@ -2,15 +2,46 @@
 
 **Your voice. Your desktop. Your control.**
 
-SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted.
+SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.9.0 preview
+## Download the 0.10.0 preview
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.9.0-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.10.0-preview/SHA256SUMS.txt)
 
 Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
+
+### Check a download before opening it
+
+If Edge reports an uncommon download, leave SmartScreen enabled. These are previews. For a trusted publisher or managed deployment, wait for a production-signed release. Renaming an executable or unblocking the file does not establish trust.
+
+Check the [GitHub attestations](https://github.com/sivasaiboggu/SkyGlide/attestations) or run the following from the download directory with an authenticated GitHub CLI. Use the APK filename to check Android. Compare the source commit with the release tag.
+
+```powershell
+gh attestation verify .\SkyGlide-Setup-x64-unsigned.exe --repo sivasaiboggu/SkyGlide --signer-workflow sivasaiboggu/SkyGlide/.github/workflows/build.yml --source-ref refs/heads/main
+```
+
+This checks which workflow built the exact bytes. It cannot certify the code as safe, verify a Windows publisher or guarantee a warning-free download. [Microsoft explains how reputation works](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
+
+## Try the 0.10 voice controls
+
+With Windows speech selected, open **Tools → Offline speech**, enable **Start listening in Guide when SkyGlide opens** and choose **Save locally**. The next launch starts the microphone in read-only Guide. The default stays muted. This does not install a startup task. In a shared room use the wake phrase and a headset.
+
+Once listening, try one of these commands. To start a session, read the three colors and “Glide” prefix exactly as shown within 15 seconds. Use the wake phrase on the request if enabled. The displayed reply is the complete confirmation. Say **Stop** to cancel, or **Stop listening** to mute. Restarting after a mute requires an explicit microphone action.
+
+| Say | What happens |
+| --- | --- |
+| Start hands free | Allows simple local navigation. Try “Open Pictures” or “Snap right”. Consequential actions still need review. |
+| Start local conversation | Opens five minutes of questions and spoken answers with Ollama or LM Studio. App commands are disabled during conversation. |
+| Follow visible text | Follows accessible excerpts in this window while you scroll. No vision model needed. |
+| Watch this window | Tracks changes to controls locally. Try “Circle Save”. |
+| Explain as I scroll | With a local vision model, watches the approved window for five minutes and presents short side notes. Up to three automatic masked images, at least 15 seconds apart, plus images you request. Use a public sample document. |
+| Scroll Atlas down in background | In Assist, with watching off, review one page up or down in a restored window by title. Say the displayed phrase. SkyGlide checks the same accessible pane and the direction of movement. No mouse fallback, retry or undo for scrolling. |
+
+A voice review is a safeguard against misrecognition. Anyone who can see the phrase and speak into the microphone can respond. Image support depends on your model and only covers visible content. Some PDF readers expose no usable text or scroll pane.
+
+Whisper capture requests Windows communications processing on the default recording endpoint. The driver decides which effects are available. SkyGlide falls back to legacy capture if setup fails. Windows speech in Talk uses its own audio path. Test echo on your own device before using speakers.
 
 [![Two notes appear beside the gallery while the photos remain visible](desktop-notes.gif)](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49860244437)
 
@@ -20,7 +51,7 @@ The cards above come from the [scripted 0.8 Windows desktop recording](https://g
 
 This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/49796745626) shows the native overlay on a test gallery. The walkthrough supplies a scripted command and moves the pointer to test hovering. The plane draws without moving the mouse. [Try it on your PC](#draw-over-a-window) or [watch the earlier window-management demo](desktop.gif).
 
-## New in 0.9
+## Windows sessions
 
 ### Talk with a local model
 
@@ -95,7 +126,7 @@ Expand the bar and choose **Tools**. Select **Watch window** to check one window
 
 **Live Guide** is a separate, read-only option in Tools. Choose a vision provider, focus a non-sensitive app, then check the window and provider displayed in Tools. Select **Start Live Guide** for five minutes. Ask “Explain this chart” or “Show me where to start”. SkyGlide checks accessible controls locally and can mark a possible error. For screen questions the selected provider receives the current masked view and request without asking you to approve each image. Every tab in the selected window is in scope. Click **Stop watching**, click **LIVE** on the overlay or press Escape twice to end access. Switching to Assist also ends Live Guide. Outside that session, every model image needs individual approval.
 
-**Explain visible changes automatically** is off by default. Select it before starting Live Guide. The first scan establishes a baseline. Later changes to visible control names, positions or sustained changes in the brightness of a region can trigger up to three extra masked images, at least 15 seconds apart. This pauses while listening, typing or working. An observed title change ends that grant. The same title can represent different content, so keep private tabs out of that window. Cloud charges may apply. Automatic explanations are read-only and silent.
+**Explain visible changes automatically** is off by default. Select it before starting Live Guide. The first scan establishes a baseline. Later changes to visible control names, positions or sustained changes in the brightness of a region can trigger up to three extra masked images, at least 15 seconds apart. This Tools option pauses while listening, typing or working. The separate local “Explain as I scroll” session allows listening and waits for a pause in speech. An observed title change ends that grant. The same title can represent different content, so keep private tabs out of that window. Cloud charges may apply. Automatic explanations are read-only and silent.
 
 Choose a light or dark panel, cursor speed, a mask, a VS Code project directory or a custom wake phrase. Enable wake mode in **Voice & control**. With no override, “Hey Glide” and “Hey SkyGlide” both work. Hindi and Telugu navigation aliases include “नीचे स्क्रॉल करो”, “గ్రిడ్ చూపించు” and “Chrome kholo”. Actual transcription depends on the installed speech engine and language.
 
@@ -164,7 +195,7 @@ SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The 
 - Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
 - Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
 - Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
-- Click the plane on the 154 × 52 overlay to listen. In Assist this starts Hands-free. In Guide you keep read-only control. The mic starts muted at each launch. Use the arrow to type, review actions or open history.
+- Click the plane on the 154 × 52 overlay to listen. In Assist this starts Hands-free. In Guide you keep read-only control. Listening at launch is optional. Use the arrow to type, review actions or open history.
 - Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move SkyGlide to another display, right-click its tray icon on that display and select **Move to this monitor**.
 - Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama**, **LM Studio**, **Claude**, **OpenAI** or **Gemini**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
 - Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
@@ -212,7 +243,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.9.0 preview | Current boundary |
+| Interaction | SkyGlide 0.10.0 preview | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
@@ -240,6 +271,9 @@ Guide converts proposed actions into explanations or pointers. Standard Assist p
 The optional **Hey Glide** phrase filters recognized English dictation. It is not speaker verification. Simple launch, scroll and some key commands support **Glide approve**. Hands-free mode or the optional spoken-code setting lets a nearby speaker approve additional steps using two displayed colors. Leave this off around other people. Model-proposed inputs always require manual approval. Live Guide permits model images for the selected window but cannot act. Always review the target, especially when using the grid.
 
 ## Android
+
+**Talk on this phone** uses Gemini Nano through Android AICore on [supported devices](https://developers.google.com/ml-kit/genai/prompt/android). Download the model when offered. Ask a typed question, or start a voice conversation with an installed offline recognizer and local voice. Choose English, Hindi or Telugu. Language availability and answer quality depend on the installed components. On-device speech needs Android 12 or later. The microphone pauses for a reply and resumes automatically. Say **Stop** when listening, tap **End conversation** or leave the screen. The app keeps up to three recent exchanges for five minutes in memory. This mode cannot control apps or send messages to a PC.
+
 
 **Follow headings** on Android 9+ tracks up to three visible headings in the approved app window. Tap the companion, say the command, review it and choose **Allow once**. The ring around your companion shows the session is active. Scrolling clears stale headings and asks Android for fresh ones after a short pause. Tap the companion to stop. The grant lasts one minute. Apps must expose headings to Accessibility.
 
@@ -298,6 +332,16 @@ gradle -p android lintDebug
 ```
 
 The [desktop walkthrough](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/desktop.yml) runs on a disposable Windows runner. It injects transcripts into a throwaway build, drives actual Windows applications and records a synthetic gallery. It checks that the plane follows the pointer, a three-mark scene appears in stages, the pointer stays still during the drawing and the marks disappear on request. The runner also checks immediate drawing with reduced motion. The distributed package contains no test hooks. Browser tests substitute the host and model providers. Hardware speech, Bluetooth, Android accessibility, display scaling and live cloud behavior still need on-device testing.
+
+### Prepare a Store submission
+
+Reserve the application in Partner Center. After building Windows, supply the exact assigned package identity and publisher values on a Windows SDK machine.
+
+```powershell
+./windows/store.ps1 -IdentityName $identity -Publisher $publisher -PublisherDisplayName $displayName
+```
+
+Submit `dist/SkyGlide-Store-x64.msix` through Partner Center for review. This package is unsigned and intended for submission. CI tests MakeAppx with a disposable fixture identity and deletes that package. There is no public Store listing yet.
 
 ### Android release signing
 
