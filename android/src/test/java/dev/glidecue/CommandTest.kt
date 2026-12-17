@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommandTest {
+    @Test fun conversationIsBoundedAndNeverInterpretsModelTextAsAnAction() {
+        val chat = Conversation()
+        for (n in 1..5) chat.remember("question$n", "Tap Send")
+        val prompt = chat.prompt("next", "te-IN")
+        assertFalse(prompt.contains("question2"))
+        assertTrue(prompt.contains("question3"))
+        chat.clear()
+        assertFalse(chat.prompt("new","en-IN").contains("Tap Send"))
+        assertTrue(endConversation("ఆపు"))
+        assertTrue(endConversation("रुको।"))
+        assertFalse(endConversation("stopwatch"))
+    }
     @Test fun followingRequiresAnExplicitCommand() {
         assertEquals(Command("follow"),parseCommand("Follow headings"))
         assertEquals(Command("follow"),parseCommand("హెడ్డింగ్స్ ఫాలో చేయి"))

@@ -1,0 +1,237 @@
+package dev.glidecue
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class TalkActivity : ComponentActivity() {
+    private val model by lazy { Generation.getClient() }
+    private val context = Conversation()
+    private val handler = Handler(Looper.getMainLooper())
+    private var job: Job? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var speech: TextToSpeech? = null
+    private var voiceReady = false
+    private var started = false
+    private var version = 0
+    private var deadline = 0L
+    private var active by mutableStateOf(false)
+    private var language by mutableStateOf("en-IN")
+    private var question by mutableStateOf("")
+    private var answer by mutableStateOf("")
+    private var status by mutableStateOf("Checking this phone…")
+    private var ready by mutableStateOf(false)
+    private var downloadable by mutableStateOf(false)
+
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it && started) startTalk() else status = "Microphone unavailable. Type a question instead."
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent {
+            Screen("Talk on this phone") {
+                Text("Gemini Nano · on device", style = MaterialTheme.typography.titleMedium)
+                Text("Ask follow-up questions for five minutes. Speech uses installed recognition and voices. The conversation clears when you leave. No desktop or accessibility actions.")
+                Text(status, color = MaterialTheme.colorScheme.primary)
+                if (downloadable) Button({ checkModel(true) }) { Text("Download model with Android") }
+                if (!ready && !downloadable) OutlinedButton({ checkModel(false) }) { Text("Check again") }
+                Row {
+                    for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
+                        FilterChip(language == code, { language = code }, { Text(label) }, enabled = !active && ready)
+                    }
+                }
+                if (active) {
+                    Button({ stopTalk() }, Modifier.fillMaxWidth()) { Text("End conversation") }
+                    if (question.isNotEmpty()) Text(question)
+                } else if (ready) {
+                    Button({ startTalk() }, Modifier.fillMaxWidth()) { Text("Start voice conversation") }
+                    OutlinedTextField(question, { if (it.length <= 400) question = it },
+                        label = { Text("Type a question") }, modifier = Modifier.fillMaxWidth())
+                    FilledTonalButton({ ask(question, version) }, enabled = question.isNotBlank() && job?.isActive != true) { Text("Ask") }
+                }
+                if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        speech = TextToSpeech(this) { voiceReady = it == TextToSpeech.SUCCESS }
+        speech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) = Unit
+            override fun onDone(id: String?) { handler.postDelayed({ id?.toIntOrNull()?.let { listen(it) } }, 350) }
+            @Deprecated("Use the error-code overload")
+            override fun onError(id: String?) { handler.post { if (id == version.toString()) stopTalk("Speech unavailable.") } }
+        })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        checkModel(false)
+    }
+
+    private fun checkModel(download: Boolean) {
+        if (job?.isActive == true) return
+        ready = false
+        downloadable = false
+        status = if (download) "Downloading Gemini Nano…" else "Checking for Gemini Nano…"
+        job = lifecycleScope.launch {
+            try {
+                if (download) model.download().collect { }
+                val state = model.checkStatus()
+                downloadable = state == FeatureStatus.DOWNLOADABLE
+                ready = state == FeatureStatus.AVAILABLE
+                status = when {
+                    ready -> "Ready for a question."
+                    downloadable -> "Android needs to download the model. Use Wi-Fi."
+                    state == FeatureStatus.DOWNLOADING -> "Model download in progress. Check again shortly."
+                    else -> "Gemini Nano is unavailable here. The regular voice commands still work."
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = "Android could not load the model. Check AICore and device support." }
+        }
+    }
+
+    private fun startTalk() {
+        if (!started || active || !ready || job?.isActive == true) return
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            status = "On-device speech recognition is unavailable. You can still type."
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        val locale = Locale.forLanguageTag(language)
+        val voice = if (voiceReady) speech?.voices?.filter {
+            !it.isNetworkConnectionRequired && it.locale.language == locale.language &&
+                "notInstalled" !in it.features.orEmpty()
+        }?.maxByOrNull { if (it.locale == locale) 1 else 0 } else null
+        if (voice == null || speech?.setVoice(voice) != TextToSpeech.SUCCESS) {
+            status = "Install a local speech voice for this language, or type a question."
+            return
+        }
+        active = true
+        val token = ++version
+        deadline = SystemClock.elapsedRealtime() + 300_000
+        handler.postDelayed({ if (token == version) stopTalk() }, 300_000)
+        listen(token)
+    }
+
+    private fun current(token: Int): Boolean = started && active && token == version &&
+        SystemClock.elapsedRealtime() < deadline && !getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+    private fun listen(token: Int) {
+        if (Build.VERSION.SDK_INT < 31 || !current(token)) return
+        status = "Listening · say “Stop” to end"
+        question = ""
+        try {
+            val listener = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = listener
+            listener.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                override fun onError(error: Int) {
+                    if (current(token) && recognizer === listener) stopTalk("Listening stopped. Check the language pack or start again.")
+                }
+                override fun onPartialResults(results: Bundle?) {
+                    if (current(token) && recognizer === listener)
+                        question = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().take(400)
+                }
+                override fun onResults(results: Bundle?) {
+                    if (!current(token) || recognizer !== listener) return
+                    recognizer = null
+                    listener.destroy()
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                    if (text.isEmpty() || endConversation(text)) stopTalk() else ask(text.take(400), token)
+                }
+            })
+            listener.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            })
+        } catch (_: RuntimeException) { stopTalk("Local microphone unavailable.") }
+    }
+
+    private fun ask(text: String, token: Int) {
+        if (!started || text.isBlank() || job?.isActive == true) return
+        question = text
+        status = "Thinking on this phone…"
+        answer = ""
+        job = lifecycleScope.launch {
+            try {
+                val reply = model.generateContent(context.prompt(text, language)).candidates.first().text.trim()
+                if (!started || token != version || (active && !current(token))) return@launch
+                check(reply.isNotEmpty())
+                answer = reply.take(1600)
+                context.remember(text, answer)
+                if (active) {
+                    status = "Speaking · listening resumes after this reply"
+                    if (speech?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, token.toString()) != TextToSpeech.SUCCESS)
+                        stopTalk("Voice output unavailable.")
+                } else {
+                    status = "Ask a follow-up."
+                    question = ""
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { stopTalk("No local reply. Check model availability and try again.") }
+        }
+    }
+
+    private fun stopTalk(message: String = "Conversation ended.") {
+        ++version
+        active = false
+        handler.removeCallbacksAndMessages(null)
+        recognizer?.destroy()
+        recognizer = null
+        job?.cancel()
+        job = null
+        speech?.stop()
+        context.clear()
+        question = ""
+        answer = ""
+        status = message
+    }
+
+    override fun onStop() {
+        started = false
+        stopTalk()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        speech?.shutdown()
+        super.onDestroy()
+    }
+}

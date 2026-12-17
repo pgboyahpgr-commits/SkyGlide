@@ -92,6 +92,9 @@ class Main : ComponentActivity() {
             Screen("SkyGlide") {
                 Text(if (connected) "Voice button active" else "Set up voice control", color = colors.primary)
                 var selected by remember { mutableStateOf(avatar()) }
+                Button({ startActivity(Intent(this@Main, TalkActivity::class.java)) }, Modifier.fillMaxWidth()) {
+                    Text("Talk on this phone")
+                }
                 AvatarPicker(selected) { choice ->
                     getSharedPreferences("appearance", MODE_PRIVATE).edit { putString("avatar", choice.name) }
                     selected = choice
