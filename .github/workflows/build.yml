@@ -179,9 +179,12 @@ jobs:
           # Exercise the production version resource without publishing this unsigned fixture.
           $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
           $compiler = if ($iscc) { $iscc.Source } else { 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' }
-          & $compiler /Qp /DSkyGlideProduction=1 "/O$env:RUNNER_TEMP" windows/setup.iss
+          & $compiler /Qp /DSkyGlideProduction=1 "/O$env:RUNNER_TEMP" "$PWD\windows\setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Stable compilation failed with $LASTEXITCODE" }
           $fixture = "$env:RUNNER_TEMP/SkyGlide-Setup-x64.exe"
-          if ($LASTEXITCODE -or (Get-Item $fixture).VersionInfo.ProductVersion -cne '0.12.0') { throw 'Wrong stable metadata' }
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($fixture)
+          Write-Host "Stable installer product version '$($info.ProductVersion)'"
+          if ($info.ProductVersion.Trim() -cne '0.12.0') { throw 'Wrong stable metadata' }
           Remove-Item $fixture
           ./windows/installer.ps1 -UnsignedPreview
           $setup = 'dist/SkyGlide-Setup-x64-unsigned.exe'

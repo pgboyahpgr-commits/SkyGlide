@@ -75,7 +75,7 @@ try {
         if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Wrong digest.' }
         & "$PSScriptRoot/verify.ps1" -Path $setup -Thumbprint $Thumbprint
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
-        if ($info.ProductVersion -cne "$next") { throw 'Signed version does not match release.' }
+        if ($info.ProductVersion.Trim() -cne "$next") { throw 'Signed version does not match release.' }
         if (!$Install) { Write-Output "Verified $next. Run with -Install to update."; return }
         if (Get-Process SkyGlide -ErrorAction SilentlyContinue) { throw 'Close SkyGlide before updating.' }
         $job = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
