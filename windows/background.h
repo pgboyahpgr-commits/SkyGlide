@@ -27,7 +27,8 @@ bool prepare(string query,string operation){
  Move m;
  if(operation=="undo"){
   if(history.empty()||!query.empty())return false;
-  m=history.back();swap(m.before,m.after);m.undo=true;
+  m=history.back();std::swap(m.before,m.after);m.undo=true;
+  m.started=0;m.retried=false;
  }else{
   m.window=windowForSwitch(query);
   if(!m.window||!GetWindowRect(m.window,&m.before)||!layoutRect(m.window,operation,m.after))return false;

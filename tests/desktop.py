@@ -311,7 +311,8 @@ async function walkthrough(){
    await submit(command,false)
    if(!pending||pending.a.kind!=='background'||pending.code||pending.voiceOK)throw Error('Missing move review')
    await approve()
-   if($('state').textContent!=='Verified'||foreground!==await call('folderTitle'))throw Error('Window move changed focus')
+   if($('state').textContent!=='Verified')throw Error('Placement failed for '+command)
+   if(foreground!==await call('folderTitle'))throw Error('Window move changed focus')
   }
   const now=await call('inkProof')
   if(now[0]!==cursor[0]||now[1]!==cursor[1])throw Error('Window move changed mouse')
@@ -513,7 +514,9 @@ try:
         while frame*50<=now-start:
             ff.stdin.write(data)
             frame+=1
-        if frame%20==0 and 'finished' in timeline.read_text(encoding='utf-8'):break
+        if frame%20==0:
+            trace=timeline.read_text(encoding='utf-8')
+            if 'finished' in trace or 'FAILED ' in trace:break
         time.sleep(max(0,(frame*50-(clock()-start))/1000))
 finally:
     ff.stdin.close()
