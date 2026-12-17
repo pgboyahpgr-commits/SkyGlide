@@ -179,8 +179,14 @@ body{background:#0e1117}
 <div id="session" hidden>
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
 <div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
+<details class="extras"><summary>Talk with a local model</summary>
+<p id="talkHelp" class="small">Listen and speak together for five minutes. Windows recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
+<button class="primary" id="talkStart">Start conversation</button></details>
 <p class="small">Watch controls locally for five minutes. Say “Circle Save” to preview a button as you speak. Switching apps ends access.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
+<details class="extras"><summary>Follow visible text</summary>
+<p class="small">Display up to three accessible text excerpts as you scroll for five minutes. Only use public documents. Other people can see these cards. No images or model requests. Tap READ to stop.</p>
+<button id="readStart" class="primary">Follow this window</button></details>
 <div id="liveOffer" hidden><p class="small" id="liveNotice"></p>
 <label><input type="checkbox" id="autoGuide"> Explain visible changes automatically</label>
 <p class="small">Check controls and a coarse local image sample once a second. Allow up to three extra masked images, at least 15 seconds apart. Changes to the window title end automatic sharing. Cloud providers may charge for each image.</p>

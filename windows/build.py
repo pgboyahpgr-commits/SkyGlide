@@ -2,7 +2,7 @@ import os, subprocess, sys, pathlib, hashlib, zipfile, tempfile, shutil
 root=pathlib.Path(__file__).resolve().parents[1]
 os.chdir(root)
 def read(name): return (root/'ui'/name).read_text(encoding='utf-8')
-doc=read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js'))
+doc=read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js').replace('/*TALK*/',read('talk.js')))
 assert doc.count('@@TOKEN@@')==1
 pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
 pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+read('studio.html')+')WEB";',encoding='utf-8')

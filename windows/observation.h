@@ -34,6 +34,8 @@ struct Observation {
  ULONGLONG nextScan=0;
  string strip;
  VisualSample visual;
+ bool follow=false;
+ size_t page=0;
 };
 Observation watch;
 // Only the local Watch grant supplies hints. A hint has no UIA object,
@@ -69,7 +71,7 @@ void unmark();
 bool reading=false;
 unsigned liveTicket=0;
 void endWatch(){
- if(namedPreview)unmark();
+ if(namedPreview||watch.follow)unmark();
  hints={};
  KillTimer(bar,7);
  watch={nullptr,0,{},0,watch.version+1};
@@ -126,8 +128,11 @@ int visualChanges(RECT box){
 }
 // Bound cross-process work to one in-flight query. Only the UI thread can
 // publish results, after confirming the grant still applies.
+struct Excerpt {POINT at;wstring text;};
+void displayPage(const RECT&,const vector<Excerpt>&);
 struct Summary {
  unsigned version;
+ vector<Excerpt> lines;
  bool ok=false,error=false;
  RECT area{};
  POINT hint{};
@@ -177,6 +182,12 @@ void observe(){
      if(FAILED(el->get_CachedName(&label))||!label)continue;
      wstring name(label,min(256u,SysStringLen(label)));SysFreeString(label);
      if(name.empty())continue;
+     if(w.follow&&sample->lines.size()<150&&(type==UIA_TextControlTypeId||type==UIA_HeaderControlTypeId)&&
+        name.size()>=4&&name.size()<=180&&r.top>=box.top&&r.bottom<=box.bottom&&
+        r.left>=box.left&&r.right<=box.right&&
+        none_of(name.begin(),name.end(),[](wchar_t c){return c<32||c==127||(c>=0x2028&&c<=0x202e)||(c>=0x2066&&c<=0x2069);})){
+      sample->lines.push_back({{(r.left+r.right)/2,(r.top+r.bottom)/2},name});
+     }
      CharLowerBuffW(name.data(),name.size());
      if(sample->controls.sampled&&name.size()<=64&&
         (type==UIA_ButtonControlTypeId||type==UIA_HyperlinkControlTypeId)){
@@ -203,6 +214,10 @@ void observe(){
    reading=false;
    if(result->version!=watch.version)return;
    if(!result->ok||!approved(watch)){endWatch();event("watchEnd");return;}
+   if(watch.follow){
+    displayPage(result->area,result->lines);
+    return;
+   }
    result->controls.area=result->area;
    hints=std::move(result->controls);
    static Summary previous{};
