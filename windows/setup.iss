@@ -1,8 +1,14 @@
 [Setup]
 AppId=SkyGlide.Desktop
 AppName=SkyGlide
-AppVersion=0.11.0-preview
-VersionInfoVersion=0.11.0.0
+#ifdef SkyGlideProduction
+AppVersion=0.12.0
+VersionInfoProductTextVersion=0.12.0
+#else
+AppVersion=0.12.0-rc.1
+VersionInfoProductTextVersion=0.12.0-rc.1
+#endif
+VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
 AppSupportURL=https://github.com/sivasaiboggu/SkyGlide
 DefaultDirName={localappdata}\Programs\SkyGlide

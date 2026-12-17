@@ -8,11 +8,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-function Select-SkyGlideRelease($Release, [version]$Installed) {
+function Select-SkyGlideRelease($Release, [version]$Installed, [bool]$Candidate=$false) {
     if ($Release.draft -or $Release.prerelease -or
         $Release.tag_name -cnotmatch '^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$') { return }
     $version = [version]$Release.tag_name.Substring(1)
-    if ($version -le $Installed) { return }
+    if ($version -lt $Installed -or ($version -eq $Installed -and !$Candidate)) { return }
     foreach ($name in 'SkyGlide-Setup-x64.exe','SHA256SUMS.txt') {
         if (@($Release.assets | Where-Object { $_.name -ceq $name }).Count -ne 1) { return }
     }
@@ -29,7 +29,9 @@ if ($SelfTest) {
     if (!(Select-SkyGlideRelease $fixture '1.1.0')) { throw 'Stable release rejected' }
     if (Select-SkyGlideRelease $fixture '1.2.0') { throw 'Reinstall accepted' }
     if (Select-SkyGlideRelease $fixture '1.3.0') { throw 'Rollback accepted' }
-    foreach ($tag in 'v1.2.0-preview','v1.2.0/..','v1.02.0','v9.1') {
+    if (!(Select-SkyGlideRelease $fixture '1.2.0' $true)) { throw 'Candidate promotion rejected' }
+    if (Select-SkyGlideRelease $fixture '1.3.0' $true) { throw 'Candidate rollback accepted' }
+    foreach ($tag in 'v1.2.0-rc.1','v1.2.0-preview','v1.2.0/..','v1.02.0','v9.1') {
         $fixture.tag_name = $tag
         if (Select-SkyGlideRelease $fixture '1.0.0') { throw 'Invalid release accepted' }
     }
@@ -46,7 +48,7 @@ if ($SelfTest) {
 if (!$Thumbprint) { throw 'Supply the publisher thumbprint from a separate trusted channel.' }
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SkyGlide.Desktop_is1'
 $current = (Get-ItemProperty -LiteralPath $registry -Name DisplayVersion).DisplayVersion
-if ($current -notmatch '^\d+\.\d+\.\d+(-preview)?$') { throw 'Unknown installed version.' }
+if ($current -notmatch '^\d+\.\d+\.\d+(-preview|-rc\.[1-9][0-9]*)?$') { throw 'Unknown installed version.' }
 $repo = 'sivasaiboggu/SkyGlide'
 try {
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -MaximumRedirection 0 -TimeoutSec 20
@@ -57,7 +59,7 @@ try {
     }
     throw
 }
-$next = Select-SkyGlideRelease $release ($current -replace '-preview$','')
+$next = Select-SkyGlideRelease $release ($current.Split('-')[0]) ($current.Contains('-'))
 if (!$next) { Write-Output 'No eligible newer stable installer.'; return }
 $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null

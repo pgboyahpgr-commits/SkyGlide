@@ -23,10 +23,16 @@ function Set-SkyGlideSignature([string]$Path) {
     & "$PSScriptRoot\verify.ps1" -Path $Path -Thumbprint $Thumbprint
 }
 
-if (!$UnsignedPreview) { Set-SkyGlideSignature "$dist\Windows\SkyGlide.exe" }
-& $compiler /Qp "$PSScriptRoot\setup.iss"
+if ($UnsignedPreview) {
+    & $compiler /Qp "$PSScriptRoot\setup.iss"
+} else {
+    Set-SkyGlideSignature "$dist\Windows\SkyGlide.exe"
+    & $compiler /Qp /DSkyGlideProduction=1 "$PSScriptRoot\setup.iss"
+}
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
 $setup = Join-Path $dist 'SkyGlide-Setup-x64.exe'
+$expected = if ($UnsignedPreview) { '0.12.0-rc.1' } else { '0.12.0' }
+if ((Get-Item $setup).VersionInfo.ProductVersion -cne $expected) { throw 'Incorrect installer version.' }
 if ($UnsignedPreview) {
     Move-Item $setup "$dist\SkyGlide-Setup-x64-unsigned.exe" -Force
 } else {
