@@ -52,7 +52,7 @@ bool writeConfig(Prefs p){
 string probe(Prefs p){
  if(p.provider=="basic")return "Offline controls are available. No service is required.";
  bool local=p.provider=="local",gemini=p.provider=="gemini",studio=p.provider=="studio",claude=p.provider=="claude";
- Handle s{WinHttpOpen(L"SkyGlide/0.9",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle s{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!s.h)return "Network unavailable.";
  WinHttpSetTimeouts(s.h,3000,3000,5000,7000);
  Handle c{WinHttpConnect(s.h,(local||studio)?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
@@ -82,7 +82,7 @@ string localInstall(string body){
   int state=pullState.load();
   if(state!=1&&pullState.compare_exchange_strong(state,1)){
    thread([model](){
-    Handle ses{WinHttpOpen(L"SkyGlide/0.9",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+    Handle ses{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
     WinHttpSetTimeouts(ses.h,3000,3000,5000,120000);
     Handle conn{WinHttpConnect(ses.h,L"127.0.0.1",11434,0)};
     Handle req{WinHttpOpenRequest(conn.h,L"POST",L"/api/pull",nullptr,nullptr,nullptr,0)};

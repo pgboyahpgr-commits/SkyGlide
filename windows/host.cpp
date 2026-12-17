@@ -12,6 +12,8 @@
 #include <map>
 #include <cctype>
 #include <initguid.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
 #include <uiautomation.h>
 #include <sapi.h>
 #include <shlobj.h>
@@ -122,7 +124,8 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
-     L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
+     L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
+     L"explain as I scroll",L"guide mode",L"assist mode",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
      L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
@@ -364,7 +367,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  bool studio=provider=="studio",claude=provider=="claude";
  bool loopback=local||studio;
  if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.9",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
@@ -585,6 +588,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(arg=="live"&&a[6]=="changes"&&!a[3].empty()){
   if(!a[7].empty()&&a[7]!="left"&&a[7]!="right"&&a[7]!="top"){endWatch();bad("Invalid privacy mask.");return;}
+  watch.voice=a[8]=="voice"&&listening&&(a[5]=="local"||a[5]=="studio");
   watch.pinnedTitle=a[3];watch.remaining=3;watch.strip=a[7];
  }
  if(!SetTimer(bar,7,1000,nullptr)){endWatch();bad("Watch unavailable.");return;}
@@ -670,7 +674,7 @@ void bridge(const char* id,const char* raw,void*){
  unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
-   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||listening){
+   if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||(listening&&!watch.voice)){
     bad("Automatic explanation paused.");return;
    }
    watch.remaining--;watch.nextScan=GetTickCount64()+15000;

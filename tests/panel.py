@@ -38,6 +38,8 @@ with sync_playwright() as pw:
  if(op==='sendReply')return 'received'
  if(op==='reviewMove')return window.badNonce?'deny':args[1]
  if(op==='receiveDraft')return 'Snap left'
+ if(op==='personal'&&location.hash==='#launch')return JSON.stringify({launchMic:true})
+ if(op==='config'&&location.hash==='#launch')return {provider:'basic',model:'',flags:'000000'}
  if(op==='init')return 'Untitled — Notepad'
  if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask'&&window.holdInk)await new Promise(resolve=>window.releaseInk=resolve)
@@ -506,6 +508,69 @@ with sync_playwright() as pw:
  fire('heard','stop listening')
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
  assert (count('look'),count('act'),count('ask'),count('planMove'))==before
+ # A voice grant belongs to a single request. It cannot be granted by
+ # hypotheses, ordinary approvals, a stale color phrase or a cloud config.
+ def confirm():
+  code=p.text_content("#hint").split("“")[1].split("”")[0]
+  assert code.startswith('glide ') and len(code.split())==4,code
+  fire('heard',code)
+ fire('configured','{"provider":"local","model":"test","flags":"000000","hasKey":false}')
+ fire('toggleMic');fire('micReady')
+ old=count('watch')
+ fire('partial','Follow visible text')
+ fire('heard','Follow visible text')
+ fire('heard','glide approve')
+ assert count('watch')==old
+ fire('heard','Follow visible text')
+ assert p.text_content('#state')=='Voice review',(p.text_content('#state'),errors,p.evaluate('calls.slice(-4)'))
+ confirm()
+ assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).slice(1)")==['read','Untitled — Notepad','100','']
+ fire('heard','stop')
+ fire('heard','Start hands free');confirm()
+ assert p.get_attribute('#hands','aria-pressed')=='true'
+ before=count('moveWindow')
+ fire('heard','scroll Atlas down in background')
+ assert p.is_visible('#review') and count('moveWindow')==before
+ confirm();p.wait_for_timeout(560)
+ assert count('moveWindow')==before+1 and p.text_content('#state')=='Verified'
+ fire('heard','explain as I scroll')
+ stale=p.text_content('#hint').split('“')[1].split('”')[0]
+ fire('target','New app')
+ fire('heard',stale)
+ assert p.is_hidden('#watchStrip')
+ old=count('watch')
+ fire('heard','explain as I scroll')
+ assert count('watch')==old
+ confirm()
+ assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).slice(1,5)")==['live','Untitled — Notepad','100','local']
+ assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).at(-1)")=='voice'
+ asks=count('ask')
+ fire('soundStart');fire('observation','6|4|0')
+ assert count('ask')==asks
+ p.wait_for_timeout(950)
+ fire('observation','6|4|0');p.wait_for_timeout(150)
+ assert count('ask')==asks+1
+ fire('heard','stop listening')
+ assert p.is_hidden('#watchStrip')
+ fire('toggleMic');fire('micReady')
+ mic=count('mic')
+ fire('heard','start local conversation');confirm()
+ assert count('mic')==mic and 'Ask a question' in p.text_content('#message')
+ fire('heard','stop listening')
+ fire('configured','{"provider":"gemini","model":"test","flags":"000000","hasKey":true}')
+ fire('toggleMic');fire('micReady')
+ old=count('watch')
+ fire('heard','explain as I scroll')
+ assert count('watch')==old and p.text_content('#state')=='Local model required'
+ fire('heard','stop listening')
+ # Explicit startup preference opens only the microphone, in Guide.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?startup#launch')
+ p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
+ fire('micReady')
+ assert p.get_attribute('#guide','aria-pressed')=='true' or p.locator('#guide.on').count()==1
+ assert count('mic')==1 and not count('watch') and not count('act')
+ fire('heard','Stop listening')
+ assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
  assert not errors,errors
  print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -34,7 +34,7 @@ struct Observation {
  ULONGLONG nextScan=0;
  string strip;
  VisualSample visual;
- bool follow=false;
+ bool follow=false,voice=false;
  size_t page=0;
 };
 Observation watch;
@@ -84,7 +84,7 @@ bool approved(const Observation& w){
 }
 int visualChanges(RECT box){
  if(!watch.remaining||watch.pinnedTitle.empty()||watch.provider.empty()||
-    GetForegroundWindow()!=watch.hwnd||listening||Ink::active()||
+    GetForegroundWindow()!=watch.hwnd||(listening&&!watch.voice)||Ink::active()||
     IsWindowVisible(grid)||IsWindowVisible(marker)||GetTickCount64()<watch.nextScan)return 0;
  vector<RECT> masks;
  RECT frame{};

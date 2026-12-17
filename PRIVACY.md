@@ -1,6 +1,6 @@
-# SkyGlide 0.9.0 preview
+# SkyGlide 0.10.0 preview
 
-The app starts muted. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
+The app starts muted by default. You can explicitly enable Windows speech in Guide on launch in Tools. Turn this off and save locally to return to muted startup. Use **Windows controls** for built-in navigation without a vision provider. Say **Stop listening** or press **Esc twice** to stop and mute. Closing a browser settings tab leaves the native bar running. Quit from the tray menu to end the process.
 
 ## What leaves the app
 
@@ -16,7 +16,7 @@ The app starts muted. Use **Windows controls** for built-in navigation without a
 | Gemini | Approved image and task context or reviewed text go to generativelanguage.googleapis.com | Use a dedicated Gemini key. No OpenAI voice requests use this key. |
 | Live Guide | During the grant, a screen request can send the current masked image and task to the selected provider without another image review | Opt in for one window for up to five minutes. This session is read-only. |
 | Ask and Follow up | Only the text in the review and a fixed assistant instruction go to the selected model | Each turn requires a click. Follow up can include up to three completed exchanges from the last five minutes. No screenshot or desktop action is attached. |
-| Watch window | Local UI Automation queries on one foreground window, with names and positions summarized by region | Start explicitly in Tools. Stop at any time. No periodic screenshot or model request. |
+| Watch window | Local UI Automation queries on one foreground window, with names and positions summarized by region | Start explicitly in Tools or use a voice review. Stop at any time. No periodic screenshot or model request. |
 | Screen ink | Built-in drawing reads window geometry, the pointer and any requested control labels locally. Model-generated marks use the vision flow above. | Drawings accept no clicks and send no keystrokes. The note is visible on screen and in screen recordings. Use “Clear annotations” to remove it. |
 | Downloads preview | Local filenames only | Up to 100 ordinary file names are categorized in memory. No file content is read and nothing is moved. |
 | Optional Marin speech | Spoken reply text goes to OpenAI separately | Turn off Marin in Voice & control for Windows speech output. |
@@ -26,6 +26,8 @@ The app starts muted. Use **Windows controls** for built-in navigation without a
 Capture uses the visible desktop rectangle. SkyGlide attempts to cover Windows password fields, overlapping windows and your chosen fixed region before JPEG encoding. These checks depend on the app and Windows accessibility metadata. New notifications, custom controls and readable titles can still appear. Drag on a preview to add opaque masks before sharing. The preview and outgoing image use the same JPEG. Manual masks apply to that frame only and limit the reply to guidance. A screenshot is created in memory **before** a provider preview. Hiding an unrelated window name from request metadata does not hide it in pixels. Clear private content first. If you do not want any image capture for vision, choose Windows controls.
 
 Local side notes display plain text on the desktop. They need no image. A request to summarize a window uses the selected vision provider and the image permissions described above. The cards are click-through and may appear in recordings. Partial speech previews only point. During local Watch, SkyGlide reuses the current scan’s button and link positions with hashed labels to preview exact matches. Only hints from the last 1.35 seconds are eligible. They are discarded on revocation and never authorize input. This feature makes no extra image or provider requests. The separate button activation command requires manual approval and rechecks the accessible element before invoking it.
+
+The voice command **Explain as I scroll** needs a fresh on-screen phrase. It allows automatic images while listening only with Ollama or LM Studio. Only use trusted local models and servers. Stopping the microphone ends that grant. The Tools version pauses automatic images while listening. Neither version records continuous video.
 
 The optional automatic mode uses changes to visible Windows controls and sustained changes in regional brightness to trigger at most three additional masked images per grant. The first scan sends nothing. Only with this additional permission, the app also samples the visible window rectangle at 48 × 36 pixels locally. It excludes the selected privacy strip, skips the sample when additional masks are needed and clears the pixel buffer after computing 108 coarse brightness values. The baseline lasts for the grant. This is a change detector, so small text changes may be missed and unrelated motion may trigger an update. Updates are at least 15 seconds apart. Title changes observed during the grant end access. A tab with the same title can still be in scope. Read-only explanations do not authorize input.
 
@@ -41,9 +43,11 @@ Watch lasts up to five minutes. Switching to another application, locking, expir
 
 **READ** is a separate five-minute permission. Short UI Automation text excerpts appear directly over the desktop. SkyGlide skips edit and password elements and suppresses the cards if the password or overlap check fails. Excerpts stay in native memory and can be visible to others. There is no semantic secret detector. Use only public material. Stop by tapping READ before opening confidential content.
 
-Background window placement stores the last twelve verified window titles, identities and rectangles in memory for undo. Locking Windows clears them. The operation can reposition a window without activating it, and the newly exposed area may be visible to others.
+A reviewed background scroll uses the pane identity and scroll percentage only. SkyGlide never reads its document text for this operation. Background window placement stores the last twelve verified window titles, identities and rectangles in memory for undo. Locking Windows clears them. The operation can reposition a window without activating it, and the newly exposed area may be visible to others.
 
 ## Android and Bluetooth
+
+**Talk on this phone** uses on-device recognition and offline speech voices. The system may download Gemini Nano after you request it. The app sends bounded text context to the device model. This mode uses neither Bluetooth nor accessibility commands. Leaving the screen, clearing or ending the conversation, or reaching five minutes clears the app’s conversation buffer. The separate Android command recognizer may use a network.
 
 Follow headings grants up to one minute of local access to headings exposed by the approved window after scrolling. A ring identifies the active session. Switching apps, focusing a password field, locking or tapping the companion ends it.
 
@@ -65,6 +69,6 @@ The app checks the active window and reviews model-generated actions individuall
 
 ## Release checks
 
-Windows CI creates unsigned preview binaries. APKs are development-signed. A checksum from the same download can detect corruption but does not establish publisher identity. Only trust signed releases from a publisher you can verify independently. The verification script refuses unsigned files. Running the optional update script contacts GitHub for stable release metadata and downloads. It requires a publisher fingerprint from a separate trusted source and rejects prereleases.
+GitHub build attestations for 0.10 verify workflow origin. Windows CI creates unsigned preview binaries. APKs are development-signed. A checksum from the same download can detect corruption but does not establish publisher identity. Only trust signed releases from a publisher you can verify independently. The verification script refuses unsigned files. Running the optional update script contacts GitHub for stable release metadata and downloads. It requires a publisher fingerprint from a separate trusted source and rejects prereleases.
 
 The hosted desktop walkthrough uses synthetic content and a simulated lock notification. Tests do not replace an independent security assessment, real lock and unlock testing, microphone and Bluetooth trials, or a live provider account. See the [roadmap](ROADMAP.md) for outstanding validation.

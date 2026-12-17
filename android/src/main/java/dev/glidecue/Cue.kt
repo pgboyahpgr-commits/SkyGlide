@@ -17,6 +17,8 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import android.widget.ImageButton
+import android.view.ContextThemeWrapper
+import androidx.appcompat.widget.AppCompatImageButton
 import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -84,7 +86,9 @@ class Cue : AccessibilityService() {
         icon.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
     }
 
-    private inner class CompanionButton(private val params: WindowManager.LayoutParams) : ImageButton(this@Cue) {
+    private inner class CompanionButton(private val params: WindowManager.LayoutParams) : AppCompatImageButton(
+        ContextThemeWrapper(this@Cue, androidx.appcompat.R.style.Theme_AppCompat)
+    ) {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f

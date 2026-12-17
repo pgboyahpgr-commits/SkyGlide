@@ -36,11 +36,70 @@ function record(metric,start){
  timings.set(metric,values.slice(-64))
 }
 /*TALK*/
-let readingPage=false
+// Read a fresh phrase off the review panel. It never goes through TTS,
+// the model, or the user's command history. Any other answer cancels.
+let offer=null,offerTimer=0,lastVoice=-Infinity
+function clearOffer(){
+ clearTimeout(offerTimer)
+ offer=null
+}
+function confirmation(){
+ const colors=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
+ return 'glide '+Array.from(crypto.getRandomValues(new Uint8Array(3)),i=>colors[i%colors.length]).join(' ')
+}
+const sessions=new Map([
+ ['start hands free','hands'],['start hands-free','hands'],['start local conversation','talk'],
+ ['follow visible text','read'],['watch this window','watch'],['explain as i scroll','live'],
+ ['स्थानीय बातचीत शुरू करो','talk'],['మాట్లాడుకుందాం','talk'],
+ ['स्क्रीन पढ़ो','read'],['స్క్రీన్ చదువు','read']
+])
+async function offerSession(kind){
+ if(busy||watching||pending||$('text').value)return
+ const local=kind==='talk'||kind==='live'
+ if(local&&(!['local','studio'].includes(config.provider)||!config.model)){
+  compact=false;view('main')
+  return show('Local model required','Select Ollama or LM Studio first.','No screen or transcript was sent.')
+ }
+ const request=offer={kind,version:targetVersion,g:gen}
+ compact=false;view('main')
+ if(kind!=='talk'&&kind!=='hands'){
+  try{request.window=await call('candidate')}catch{}
+  if(request!==offer)return
+  if(!request.window?.id||!request.window.title){
+   clearOffer();return show('No access','Choose a readable window and ask again.')
+  }
+ }
+ request.code=confirmation()
+ request.until=performance.now()+15000
+ const what={
+  hands:'Allow basic navigation without a prompt until muted',
+  talk:'Send questions to '+providerName()+' for five minutes',
+  read:'Read visible text locally for five minutes',
+  watch:'Watch control changes locally for five minutes',
+  live:'Allow '+providerName()+' up to 3 automatic images plus views on request for five minutes'
+ }
+ show('Voice review',what[kind]+(request.window?' · '+request.window.title:''),
+      'Say “'+request.code+'” within 15 seconds or say “Cancel”.')
+ offerTimer=setTimeout(()=>{if(offer===request){clearOffer();show('Expired','No access granted.')}},15000)
+}
+function answerOffer(phrase){
+ const request=offer
+ clearOffer()
+ if(!request.code||request.code!==phrase||request.g!==gen||request.version!==targetVersion||
+    performance.now()>=request.until||busy||watching||!listening||$('main').hidden||$('text').value){
+  return show('Cancelled','No access granted.')
+ }
+ if(request.kind==='hands')return $('hands').click()
+ if(request.kind==='talk')return $('talkStart').click()
+ hands=false;mode='guide';compact=true;view('main')
+ candidate=request.window
+ return beginWatch(request.kind==='live',request.kind==='read',request.kind==='live')
+}
+let readingPage=false,voiceScan=false
 let autoLeft=0,nextScan=0,scanning=false
 function watchOff(native=true){
  cancelPreview()
- readingPage=false;autoLeft=0;$('autoGuide').checked=false
+ clearOffer();voiceScan=false;readingPage=false;autoLeft=0;$('autoGuide').checked=false
  watchVersion++
  if(native&&watching)call('watch','off')
  watching=live=false;$('watchStrip').hidden=true
@@ -50,24 +109,26 @@ $('watchStop').onclick=()=>{if(live)stop();else{watchOff();draw()}}
 $('watchStart').onclick=()=>beginWatch(false)
 $('liveStart').onclick=()=>beginWatch(true)
 $('readStart').onclick=()=>beginWatch(false,true)
-async function beginWatch(guide,read=false){
+async function beginWatch(guide,read=false,spoken=false){
  if(watching){watchOff();draw();return}
  if(!candidate)return
  const version=++watchVersion
  const selected=candidate
- const auto=guide&&$('autoGuide').checked
+ voiceScan=spoken&&guide
+ const auto=guide&&(voiceScan||$('autoGuide').checked)
  autoLeft=auto?3:0;nextScan=0;$('autoGuide').checked=false
  watching=true;live=guide;readingPage=read
  $('watchStrip').hidden=false;$('changes').textContent=guide?'Live · '+providerName():'Watching · Local only'
  $('watchStart').textContent='Stop watching';draw()
  try{
- await call('watch',read?'read':guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes',mask]:[]))
+ await call('watch',read?'read':guide?'live':'on',selected.title,selected.id,guide?config.provider:'',...(auto?['changes',mask]:[]),...(voiceScan?['voice']:[]))
  if(version!==watchVersion)return
- if(read){compact=true;show('Reading','Following visible text','Stop reading from the READ indicator.')}
+ if(!guide&&!read&&listening)show('Watching','Local changes only','Say “Stop” to end.')
+ if(read){compact=true;show('Reading','Following visible text','Say “Stop” or use the READ indicator.')}
  if(guide){mode='guide';hands=false;show('Live Guide · '+providerName(),auto?'Watching for changes · 3 images left':'What should I explain?','Read-only for five minutes. Ask about this window or say “Stop”.')}
  view('main')
  }catch(e){
- if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);draw()}
+ if(version===watchVersion){watchOff();$('sessionNote').textContent=String(e);show('Access stopped',String(e))}
  }
 }
 function observation(data){
@@ -79,19 +140,19 @@ function observation(data){
  if(autoLeft)$('changes').textContent+=' · Auto '+autoLeft
  draw()
  if(!bits||!live||!autoLeft||scanning||performance.now()<nextScan||mode!=='guide'||busy||
-    $('main').hidden||$('text').value||partial||pending||sharing||chatConsent||listening)return
+    $('main').hidden||$('text').value||partial||pending||sharing||chatConsent||(listening&&(!voiceScan||performance.now()-lastVoice<900)))return
  // The accessibility event supplies a bitset only. Never interpolate screen text.
  autoLeft--;nextScan=performance.now()+15000
  $('changes').textContent='Live · '+providerName()+' · '+(autoLeft?'Auto '+autoLeft:'Ask only')
  submit('Summarize the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',offlineNav=false,piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput='windows',language='auto',launchMic=false,offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
- if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
+ if(!['windows','whisper'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper,offlineNav}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,language,piper,offlineNav,launchMic}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -106,6 +167,7 @@ function fillPersonal(index=0){
  $('project').value=saved.project||'';$('customWake').value=wakePhrase;$('mask').value=mask;$('theme').value=saved.theme||'dark'
  chooseAvatar(saved.avatar||'plane')
  $('companion').checked=saved.companion!==false
+ $('launchMic').checked=saved.launchMic
  $('offlineNav').checked=!!saved.offlineNav
  $('speechInput').value=saved.speechInput||'windows';$('language').value=saved.language||'auto';$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
@@ -326,7 +388,7 @@ async function savePersonal(forget){
  }
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
- offlineNav:$('offlineNav').checked,speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ launchMic:$('launchMic').checked,offlineNav:$('offlineNav').checked,speechInput:$('speechInput').value,language:$('language').value,piper:$('piper').checked,avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -618,6 +680,7 @@ function closeFiles(){
 }
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
+ clearOffer()
  cancelPreview()
  resetHandoff();scanning=false;stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
@@ -634,6 +697,8 @@ function finish(state,note,hint=''){
 }
 function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 function setMic(on){
+ clearOffer()
+ if(!on&&voiceScan)watchOff()
  if(!on&&talk)return endTalk()
  if(on&&readingPage)watchOff()
  if(on){$('tour').hidden=true;if(dockEnabled&&!pending&&!sharing&&!chatConsent){compact=true;view('main')}}
@@ -689,10 +754,13 @@ async function next(task,steps,g){
   if(mode!=='assist'||watching||queue.length||workflow)throw Error('Use Assist with observation off for one background move.')
   const plan=await call('planMove',move.name,move.move)
   if(g!==gen)return
-  const desc=(move.move==='undo'?'Restore':move.move==='center'?'Center':'Snap '+move.move.slice(5))+' · '+plan.title
-  pending={g,a:{kind:'background'},args:[plan.id],desc,voiceOK:false,code:''}
+  const scroll=move.move.startsWith('scroll ')
+  const code=scroll&&voiceRequest&&listening?confirmation():''
+  const desc=(scroll?'Scroll '+move.move.slice(7):move.move==='undo'?'Restore':move.move==='center'?'Center':'Snap '+move.move.slice(5))+' · '+plan.title
+  pending={g,a:{kind:'background'},args:[plan.id],desc,voiceOK:false,code,scroll}
   compact=false;view('main')
-  show('Review background move',desc,'Only the window position and size will change. Your mouse stays free.')
+  if(scroll)show('Review background scroll',desc,'One page, without moving your mouse.'+(code?' Say “'+code+'” to allow once.':''))
+  else show('Review background move',desc,'Only the window position and size will change. Your mouse stays free.')
   timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Ask again to review the window.')}},30000)
   return
  }
@@ -941,6 +1009,10 @@ async function approve(fromPhone=false){
    result=await call('verifyMove',p.args[0])
   }
   if(gen!==p.g)return
+  if(p.scroll){
+   if(result!=='verified')throw Error('Scroll unverified ('+result+'). Check the window. No automatic retry.')
+   return finish('Verified',p.desc,'Scroll position changed. Your original application stayed in front.')
+  }
   if(result!=='verified')throw Error('Could not confirm the placement. Check the background window before continuing.')
   return finish('Verified',p.desc,'Window position checked. Your original application stayed in front.')
  }
@@ -1008,7 +1080,7 @@ window.signal=(name,data)=>{
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
  case 'watchEnd':if(live){stop();show('Live Guide ended','Window access removed.')}else{watchOff(false);draw()}break
- case 'soundStart':interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
+ case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
  discardWorkspace()
  $('tour').hidden=true
@@ -1039,7 +1111,7 @@ window.signal=(name,data)=>{
  if(part.interrupt&&!interrupted&&Engine.norm(data)!=='stop listening'){
  interrupted=true;stop()
  }
- if(Date.now()<quietUntil||busy)break
+ if(offer||Date.now()<quietUntil||busy)break
  if(data===partial)break
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';draw()},1800)
@@ -1051,7 +1123,7 @@ window.signal=(name,data)=>{
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
  case 'stop':stop();if(listening){listening=false;hands=false;call('mic','off');show('Stopped','Microphone off.')}break
- case 'micError':listening=false;hands=false;stop(true);reject(data);break
+ case 'micError':if(voiceScan)watchOff();listening=false;hands=false;stop(true);reject(data);break
  case 'micReady':
  if(listening&&!busy&&saved.speechInput==='whisper'){
  const quick=hands&&saved.offlineNav
@@ -1060,6 +1132,7 @@ window.signal=(name,data)=>{
  }
  if(listening&&!busy)show('Listening',hands?'Say “open Pictures”':'Go ahead.',config.wake?'Start with “'+(wakePhrase||'Hey Glide')+'”.':'Try “open Notepad” or “scroll down”.');break
  case 'unclear':cancelPreview();
+ if(offer)break
  if(listening&&!busy&&Date.now()>=quietUntil&&!config.wake){
  compact=false;view('main');show('Try again','I couldn’t make that out.','Check the Windows default microphone or type your request.')
  }
@@ -1081,6 +1154,7 @@ window.signal=(name,data)=>{
  if(!listening)return
  const turn=Engine.speech(data,wakePhrase,config.wake)
  if(turn.interrupt){stop();if(Engine.norm(data).endsWith('stop listening')||turn.body==='stop listening')setMic(false);return}
+ if(offer){clearOffer();show('Cancelled','Unclear confirmation. No access granted.');return}
  if(busy||!turn.body||Date.now()<quietUntil||$('text').value)return
  compact=false;view('main');$('text').value=turn.body.slice(0,800)
  show('Check transcript','Did I hear that right?','Edit the draft or press Send. Nothing has run.')
@@ -1100,10 +1174,15 @@ window.signal=(name,data)=>{
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
  if(Date.now()<quietUntil||chatConsent||sharing||drive||waitingForLaunch)return
  const approval=Engine.norm(data)
+ if(offer)return answerOffer(approval)
+ if(!pending&&/^glide (?:blue|red|green|orange|gold|silver|purple|white|yellow|brown|pink|black) /.test(approval))return
  if(pending?.code&&approval===pending.code){approve();return}
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
  }
  if(!q)return
+ if(sessions.has(q))return offerSession(sessions.get(q))
+ if(!busy&&!watching&&q==='guide mode')return $('guide').click()
+ if(!busy&&!watching&&q==='assist mode')return $('assist').click()
  if(q==='open settings'||q==='glide settings'||q==='open preferences'){$('prefs').click();return}
  if(q==='expand panel'||q==='show controls'){compact=false;view('main');return}
  if(q==='compact mode'||q==='hide controls'){compact=true;view('main');return}
@@ -1122,7 +1201,8 @@ function renderCommands(){
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
- 'Background windows':['Move Atlas to the left in background','Undo background move'],
+ 'Spoken sessions':['Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
+ 'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
@@ -1222,9 +1302,15 @@ $('clear').onclick=()=>{discardWorkspace();lastChat=[];searchContext=null;recent
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
 call('tour').then(value=>{offerTour=value==='new'})
-call('personal').then(data=>{
+const initialGeneration=gen
+const loadedPersonal=call('personal').then(data=>{
  if(typeof data==='string'&&data)applyPersonal(JSON.parse(data))
  }).catch(()=>show('Paused','Saved choices could not be read.'))
-call('init').then(title=>{current=title;draw();call('config').then(c=>applyConfig(c,true))})
+Promise.all([call('init'),call('config'),loadedPersonal]).then(([title,c])=>{
+ current=title;applyConfig(c,true)
+ if(saved.launchMic&&saved.speechInput==='windows'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
+  mode='guide';setMic(true)
+ }
+})
 draw()
 })()

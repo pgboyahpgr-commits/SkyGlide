@@ -1,7 +1,7 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
 namespace Speech {
 string request(bool decode,string body,int generation){
- Handle session{WinHttpOpen(L"SkyGlide/0.9",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return {};
  WinHttpSetTimeouts(session.h,1500,1500,4000,20000);
  Handle conn{WinHttpConnect(session.h,L"127.0.0.1",decode?8080:5000,0)};
@@ -56,6 +56,54 @@ struct VoiceGate {
  }
  bool voiced(int volume) const {return volume>onset()*2/3;}
 };
+// Request the driver's communications processing graph. Available effects
+// depend on the endpoint. Never switch devices halfway through an utterance.
+template<class Consume>
+bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume){
+ Com<IMMDeviceEnumerator> devices;
+ Com<IMMDevice> device;
+ Com<IAudioClient2> client;
+ Com<IAudioCaptureClient> capture;
+ AudioClientProperties props{};
+ props.cbSize=sizeof props;props.eCategory=AudioCategory_Communications;
+ const DWORD flags=AUDCLNT_STREAMFLAGS_EVENTCALLBACK|AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|
+                   AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+ if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
+         IID_IMMDeviceEnumerator,(void**)&devices.p))||
+    FAILED(devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p))||
+    FAILED(device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
+    FAILED(client->SetClientProperties(&props))||
+    FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
+    FAILED(client->SetEventHandle(signal))||
+    FAILED(client->GetService(IID_IAudioCaptureClient,(void**)&capture.p)))return false;
+ if(id!=micEpoch)return true;
+ if(FAILED(client->Start()))return false;
+ post("micReady","communications",id);
+ short frame[160]{};unsigned used=0;
+ bool ok=true;
+ while(id==micEpoch&&ok){
+  DWORD ready=WaitForSingleObject(signal,40);
+  if(ready==WAIT_TIMEOUT)continue;
+  if(ready!=WAIT_OBJECT_0){ok=false;break;}
+  while(id==micEpoch){
+   BYTE* bytes=nullptr;UINT32 frames=0;DWORD status=0;
+   HRESULT hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
+   if(hr==AUDCLNT_S_BUFFER_EMPTY)break;
+   if(FAILED(hr)){ok=false;break;}
+   if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)used=0;
+   const bool silent=status&AUDCLNT_BUFFERFLAGS_SILENT;
+   for(UINT32 i=0;i<frames;i++){
+    frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
+    if(used==160){consume(frame,sizeof frame);used=0;}
+   }
+   if(FAILED(capture->ReleaseBuffer(frames))){ok=false;break;}
+  }
+ }
+ client->Stop();
+ SecureZeroMemory(frame,sizeof frame);
+ if(!ok)post("micError","The microphone disconnected. Check the input and start again.",id);
+ return true;
+}
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
 void listen(int id,string language){
@@ -63,40 +111,23 @@ void listen(int id,string language){
  WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
- if(!signal||waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT)){
-  if(signal)CloseHandle(signal);
-  post("micError","Allow microphone access and select a 16 kHz compatible input.",id);return;
- }
- constexpr int count=32;
- short raw[count][160]{};WAVEHDR buffers[count]{};
- int prepared=0;
- for(int i=0;i<count;i++){
-  auto& b=buffers[i];b.lpData=(char*)raw[i];b.dwBufferLength=sizeof raw[i];
-  if(waveInPrepareHeader(input,&b,sizeof b))break;
-  prepared++;
-  if(waveInAddBuffer(input,&b,sizeof b)){prepared--;waveInUnprepareHeader(input,&b,sizeof b);break;}
- }
- bool running=prepared==count&&!waveInStart(input);
- if(running)post("micReady","",id);
  auto decoding=make_shared<atomic<bool>>(false);
  VoiceGate gate;
- string pre,clip;int silence=0,voiced=0,index=0;
- while(running&&id==micEpoch){
-  WaitForSingleObject(signal,40);
-  auto& b=buffers[index];
-  if(!(b.dwFlags&WHDR_DONE))continue;
+ string pre,clip;int silence=0,voiced=0;unsigned index=0;
+ auto consume=[&](const short* samples,DWORD length){
   int volume=0;
-  for(DWORD j=0;j<b.dwBytesRecorded/2;j++)volume+=abs(int(raw[index][j]));
+  for(DWORD j=0;j<length/2;j++)volume+=abs(int(samples[j]));
+  index++;
   volume/=160;
   if(index%2==0||(clip.empty()&&volume>gate.onset()))post("level",to_string(min(100,volume/15)),id);
   if(!*decoding){
    bool onset=clip.empty()&&gate.start(volume);
    if(clip.empty()){
     if(onset){clip.swap(pre);post("soundStart","",id);}
-    else{pre.append(b.lpData,b.dwBytesRecorded);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
+    else{pre.append((const char*)samples,length);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
    }
    if(!clip.empty()||onset){
-    clip.append(b.lpData,b.dwBytesRecorded);
+    clip.append((const char*)samples,length);
     if(gate.voiced(volume)){silence=0;voiced++;}else ++silence;
     if(silence>=27||clip.size()>=480000){
      if(voiced>=14){
@@ -112,8 +143,35 @@ void listen(int id,string language){
     }
    }
   }
+ };
+ if(signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
+  bool handled=communications(id,fmt,signal,consume);
+  CoUninitialize();
+  if(handled){CloseHandle(signal);return;}
+ }
+ if(!signal||waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT)){
+  if(signal)CloseHandle(signal);
+  post("micError","Allow microphone access and select a 16 kHz compatible input.",id);return;
+ }
+ constexpr int count=32;
+ short raw[count][160]{};WAVEHDR buffers[count]{};
+ int prepared=0;
+ for(int i=0;i<count;i++){
+  auto& b=buffers[i];b.lpData=(char*)raw[i];b.dwBufferLength=sizeof raw[i];
+  if(waveInPrepareHeader(input,&b,sizeof b))break;
+  prepared++;
+  if(waveInAddBuffer(input,&b,sizeof b)){prepared--;waveInUnprepareHeader(input,&b,sizeof b);break;}
+ }
+ bool running=prepared==count&&!waveInStart(input);
+ if(running)post("micReady","",id);
+ int slot=0;
+ while(running&&id==micEpoch){
+  WaitForSingleObject(signal,40);
+  auto& b=buffers[slot];
+  if(!(b.dwFlags&WHDR_DONE))continue;
+  consume(raw[slot],b.dwBytesRecorded);
   if(waveInAddBuffer(input,&b,sizeof b))running=false;
-  index=(index+1)%count;
+  slot=(slot+1)%count;
  }
  waveInReset(input);
  for(int i=0;i<prepared;i++)waveInUnprepareHeader(input,&buffers[i],sizeof(WAVEHDR));
