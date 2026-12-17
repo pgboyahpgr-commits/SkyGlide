@@ -6,11 +6,11 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
 
-## Download the 0.11.0 preview
+## Download 0.12.0 release candidate 1
 
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SkyGlide-debug.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.11.0-preview/SHA256SUMS.txt)
+[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.1/SHA256SUMS.txt)
 
-Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK uses a development key. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
+Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK is a non-debuggable release build with a temporary development key. It may conflict with an older installation. Removing an installed app erases its local data. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
 
 ### Check a download before opening it
 
@@ -24,7 +24,13 @@ gh attestation verify .\SkyGlide-Setup-x64-unsigned.exe --repo sivasaiboggu/SkyG
 
 This checks which workflow built the exact bytes. It cannot certify the code as safe, verify a Windows publisher or guarantee a warning-free download. [Microsoft explains how reputation works](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
-## Speak naturally in the 0.11 preview
+## Check the microphone before your first request
+
+Open **Tools → Test Windows microphone** with observation stopped. Wait for the first prompt, then say each phrase separately. You have 30 seconds. SkyGlide shows the input level, counts confident matches and lists available recognition timings under **Session timings**. The check uses Windows speech even if you selected Whisper for regular requests. It runs no commands. Say “Stop listening” to finish early.
+
+For Android, choose the [speech service](#android) that fits your phone and privacy needs. Compare timings separately for each provider.
+
+## Speak naturally
 
 Start with one of these examples while listening. The follow-up uses the last successful action in the same window. Leaving the window, stopping or waiting more than 20 seconds clears the reference. On Windows, label references expire after 16 seconds. SkyGlide looks up the label again before highlighting it.
 
@@ -257,7 +263,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.11.0 preview | Current boundary |
+| Interaction | SkyGlide 0.12.0 release candidate 1 | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
@@ -286,7 +292,15 @@ The optional **Hey Glide** phrase filters recognized English dictation. It is no
 
 ## Android
 
-**Voice guide** works on Android 12+ phones with an installed on-device recognizer. Enable Accessibility, open the app you want help with and tap the floating companion. Choose your language, tap **Start listening** and grant microphone access. For up to one minute, ask to find or mark a visible label, scroll, show headings or display notes in that window. Try “Where is Search?” followed by “Underline it.” No Gemini download is needed for this mode.
+**Voice guide** starts from the floating companion. Enable Accessibility, open the app you want help with, tap the companion and choose a language. Select an available listening option and grant microphone access.
+
+| Option | Availability | What happens to speech |
+| --- | --- | --- |
+| Listen on device · 1 min | Android 12+ with an on-device recognizer | Uses the on-device recognizer. If it fails, listening stops. |
+| Phone speech service · 30 sec | Android 8+ with a compatible provider | Requests offline recognition. The provider may send audio online. Review the warning and choose **Allow this session** each time. |
+| Type a request | Android 8+ | No microphone required. |
+
+Ask to find or mark a visible label, scroll, show headings or display notes in that window. Try “Where is Search?” followed by “Underline it.” Voice guide works without Gemini. The separate **Talk on this phone** feature still needs compatible hardware.
 
 Say **Stop**, tap the meter or companion, or tap the foreground notification. Two consecutive empty recognition turns also end the session. Android may stop listening sooner. Switching windows, locking or entering a password field revokes access. Use **One request** to review taps, global actions and other unsupported requests. The main screen shows recent software timings after use.
 
@@ -299,7 +313,7 @@ The speech meter adapts the [Joyride animation](https://github.com/fundotinc/joy
 **Follow headings** on Android 9+ tracks up to three visible headings in the approved app window. Tap the companion, say the command, review it and choose **Allow once**. The ring around your companion shows the session is active. Scrolling clears stale headings and asks Android for fresh ones after a short pause. Tap the companion to stop. The grant lasts one minute. Apps must expose headings to Accessibility.
 
 
-The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID remains `dev.glidecue` for compatibility. Use a test device. CI builds use a development key. A different key requires uninstalling the previous build.
+The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID remains `dev.glidecue` for compatibility. Use a test device. Use a clean device if the old app has a different signing key.
 
 - **On the phone** — Read the disclosure before enabling SkyGlide in Accessibility. Choose Plane, Ember, Pip, Luna, Bolt, Iris, Astro or Halo. Drag your companion away from controls. Open another app and tap the companion. Speak or type “Find Search” to highlight an exact label or “Tap Search” to activate it. Choose English, Hindi or Telugu for speech. If the recognizer provides alternatives, tap a transcript to correct it. Verify the app and command, then choose **Allow once** within a minute. The service checks the original package and window before acting. Long-press the companion to disable it.
 - **Notes on the phone** — Try “Note Check the dates”, “Circle Search” or “Underline Help”. On Android 9 or newer, “Show headings” displays up to three visible headings that the app exposes to Accessibility. Say “Note Check dates next note Confirm venue” to review two cards. Hindi “अगला नोट” and Telugu “తర్వాతి నోట్” also separate notes. Try “Search circle karo” or “Save underline cheyi”. Review the command before allowing it. The temporary overlay clears after 20 seconds or when you scroll away. These commands do not send a screenshot to a model.
@@ -342,7 +356,7 @@ On Windows with Inno Setup 6, run `./windows/installer.ps1 -UnsignedPreview` aft
 ./windows/update.ps1 -Thumbprint <trusted-publisher-thumbprint>
 ~~~
 
-Add **-Install** to install a verified update when SkyGlide is closed. There is no background schedule. Preview builds are ineligible. The public preview has no production signing certificate.
+Add **-Install** to install a verified update when SkyGlide is closed. There is no background schedule. The updater accepts only stable downloads. A candidate can upgrade to its matching stable version, with the same signature and digest checks used for newer versions. The public preview has no production signing certificate.
 
 For Android, install JDK 21, Gradle 8.11.1, the Android 35 platform and build tools 35.0.0.
 
@@ -374,4 +388,14 @@ python android/sign.py android/build/outputs/apk/release/SkyGlide-release-unsign
   --out SkyGlide-release.apk
 ```
 
-The script requires Android SDK `apksigner` on PATH or supplied with `--tool`. It checks the signer before moving the file into place. CI checks rejection and successful signing with a disposable key on an unsigned release build. It publishes only the development APK and unsigned installer. Keep production credentials off pull request runners.
+The script requires Android SDK `apksigner` and `aapt` on PATH or in the same build tools directory supplied via `--tool` pointing to `apksigner`. It checks the signer before moving the file into place. CI checks rejection and successful signing with a disposable key on an unsigned release build. It publishes only the development APK and unsigned installer. Keep production credentials off pull request runners.
+
+### Stage a stable release
+
+Start from a fresh, reviewed checkout on a trusted Windows machine. Build the two packages above before exposing signing credentials. Set `ANDROID_HOME` and provide the signing variables through the protected environment. Supply both certificate fingerprints independently of the build.
+
+~~~powershell
+./tools/package-release.ps1 -Thumbprint $windowsPin -Store $keystore -KeyAlias $alias -AndroidPin $androidPin
+~~~
+
+The script checks the APK version, application ID, debug flag, Internet permission and signer. It rejects known test identities, signs and verifies the Windows app and installer, and stages the installer, APK and SHA-256 manifest together in a new `dist/0.12.0` folder. It clears the Android password variables after the signing attempt. It never publishes. Review the signer identities and run [physical device checks](DEVICE-CHECKS.md) before promoting a build.
