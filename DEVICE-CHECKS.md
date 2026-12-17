@@ -15,3 +15,10 @@ Use test documents and a separate device profile. Record the build, hardware, OS
 Use a dedicated test phone. Open SkyGlide and interact with its companion and command review screen. With Android platform tools and your authorized USB device, run `python android/measure.py` or add `--serial DEVICE_ID`. This reads only recent frame statistics for the app, skips flagged and incomplete frames and prints summary counts. The number of frames over 16.67 ms is a 60 Hz budget comparison, not a measured FPS value.
 
 Try Follow headings in an app with accessible headings. Scroll rapidly, then pause. Confirm that tapping the companion stops reading, changing apps removes the overlay and a password field ends the grant. Separately test Bluetooth draft, approval timeout, wrong-device rejection and reply transfer with a paired Windows machine. Disable USB debugging when finished.
+
+### Natural speech and interruption
+
+1. On Windows in Hands-free or Android in Voice guide, ask “Where is Search?” then “Circle it.” Use a sample app with exactly one visible Search label. Confirm that neither request clicks it. Change windows and say “Circle it” again. No mark should be carried over.
+2. In a long public document, try “Show me more”, “A little further”, then “The other way”. Each request should scroll once. Say “Stop” during a partial result. Try a protected field and a lock event. Check that audio capture ends when the session is revoked.
+3. On Android, return to the launcher screen in SkyGlide and inspect **Voice timings**. Report the phone, recognition language, sample count, median and p95 separately for first partial and final-to-action. These events exclude audio hardware latency and rendering. A recognizer that emits no partial events produces no first-partial samples.
+4. On Windows, compare the same nine scripted operations across builds, including Large icons and Scroll down. Repeat on the same device before drawing performance conclusions. Capture end-to-end microphone latency separately.

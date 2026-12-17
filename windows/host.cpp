@@ -377,7 +377,7 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
  bool studio=provider=="studio",claude=provider=="claude";
  bool loopback=local||studio;
  if(!loopback&&(key.empty()||key.find_first_of("\r\n")!=string::npos))return "Enter an API key in Preferences.";
- Handle session{WinHttpOpen(L"SkyGlide/0.10",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+ Handle session{WinHttpOpen(L"SkyGlide/0.11",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
  if(!session.h)return "Network unavailable.";
  WinHttpSetTimeouts(session.h,6000,6000,12000,60000);
  Handle conn{WinHttpConnect(session.h,loopback?L"127.0.0.1":claude?L"api.anthropic.com":gemini?L"generativelanguage.googleapis.com":L"api.openai.com",studio?1234:local?11434:443,0)};
