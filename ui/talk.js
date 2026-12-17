@@ -15,7 +15,7 @@ function endTalk(){
 }
 $('talkStart').onclick=()=>{
  if(!['local','studio'].includes(config.provider)||!config.model||saved.speechInput==='whisper'){
-  $('sessionNote').textContent='Select Ollama or LM Studio and Windows recognition first.'
+  $('sessionNote').textContent='Select Ollama or LM Studio and built-in or Windows speech first.'
   $('talkError').textContent=$('sessionNote').textContent
   return
  }
@@ -81,11 +81,12 @@ function talkEvent(name,data){
  }
  if(name==='quiet'){talk.until=performance.now()+450;return true}
  if(name==='micReady'){show('Listening','Ask a question','Local conversation · no desktop actions');return true}
- if(['unclear','uncertain','draft'].includes(name))return true
+ if(name==='draft'){if(!busy)show('Listening',String(data).trim());return true}
+ if(['unclear','uncertain'].includes(name))return true
  if(name!=='partial'&&name!=='heard')return false
  const part=Engine.speech(data,wakePhrase,config.wake)
  const text=part.body.trim()
- if(/^(stop listening|end conversation|exit conversation)$/i.test(text)||/^stop listening$/i.test(data)){
+ if(/^(stop listening|end conversation|exit conversation)$/i.test(Engine.norm(text))||/^stop listening$/i.test(Engine.norm(data))){
   endTalk();return true
  }
  if(!part.interrupt&&!text)return true

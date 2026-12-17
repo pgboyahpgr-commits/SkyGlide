@@ -94,9 +94,11 @@ function spokenRequest(raw,last,now){
  const shape=phrase.match(/^(?:now )?(circle|underline|highlight|point to) (?:it|that|that one)$/)
  if(shape)return ref?.label?shape[1]+' '+ref.label:''
  if(everyday.has(phrase))return everyday.get(phrase)
+ if(/^(?:now )?(?:click|tap|press) (?:it|that|that one|there)(?: for me)?$/.test(phrase))return 'click that'
+ if(/^(?:what(?:'s| is) (?:on (?:the |my )?screen|in this window)|what can you see(?: (?:here|on my screen))?|describe (?:my screen|this window)|show me the controls)$/.test(phrase))return 'what is on my screen'
  const side=phrase.match(/^(?:put|move|keep|fit) (?:this|it|this window) (?:on|to|in) (?:the )?(left|right)(?: half| side)?(?: of (?:my |the )?screen)?$/)
  if(side)return 'snap '+side[1]
- const where=phrase.match(/^(?:where(?: is|'s| can i find)|help me find|point out|show me where) (?:the )?(.+?)(?: button)?$/)
+ const where=phrase.match(/^(?:where(?: is|'s| can i find)|help me find|point out|show me where(?: to find| i can find)?) (?:the )?(.+?)(?: button)?$/)
  if(where)return 'point to '+where[1]
  const open=phrase.match(/^(?:bring up|pull up|i need|i want to open|take me to) (?:my |the )?(.+)$/)
  if(open&&direct('open '+open[1])?.kind==='open')return 'open '+open[1]
@@ -105,10 +107,11 @@ function spokenRequest(raw,last,now){
 }
 function speech(text,wake='',required=false){
  let body=text.trim()
- const prefixes=[wake||'hey glide',...(wake?[]:['hey skyglide','hey sky glide'])]
+ const prefixes=[wake||'hey glide',...(wake?[]:['hey skyglide','hey sky glide','hey, skyglide','hey, sky glide','hey, glide'])]
+
  const prefix=prefixes.find(w=>body.toLowerCase().startsWith(w.toLowerCase())&&/[, ]/.test(body[w.length]))
  if(prefix)body=body.slice(prefix.length).replace(/^[, ]+/,'')
- if(/^(?:mic off cheyi|వినడం ఆపు|सुनना बंद करो|sunna band karo)$/i.test(body))body='stop listening'
+ if(/^(?:mic off cheyi|వినడం ఆపు|सुनना बंद करो|sunna band karo)$/i.test(norm(body).replace(/।$/,'')))body='stop listening'
  const trigger=body.match(/^(?:hold on|pause now|wait|stop|cancel|ruko|aagu|रुको|ఆగు|ఆపు)(?=$|[ ,.!?।])[ ,.!?।]*/i)
  const interrupt=!!trigger
  if(trigger&&norm(body)!=='stop listening')body=body.slice(trigger[0].length)

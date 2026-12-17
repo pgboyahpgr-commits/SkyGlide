@@ -135,13 +135,18 @@ void paintDock(HWND h){
  for(int i=0;i<13;i++){
  float energy=dockBusy?.65f:pulse;
  float extent=1+energy*(3+8*abs(sin(i*.83f+phase)));
- float center=dockWatch?18.f:26.f;
+ float center=(listening||dockWatch)?18.f:26.f;
  g.DrawLine(&wave,54.f+i*4.6f,center-extent,54.f+i*4.6f,center+extent);
  }
- if(dockWatch){
+ if(dockWatch||listening){
+ const wchar_t* label=dockRead?L"READ":dockTalk?L"TALK":dockLive?L"LIVE":dockWatch?L"WATCH":
+  dockBusy?L"WORKING":dockStatus==L"STARTING MICROPHONE"?L"STARTING":
+  dockMessage==L"Say that again"?L"REPEAT":dockMessage==L"Check microphone in Tools"?L"TEST MIC":
+  dockStatus==L"RECOGNIZING"?L"HEARD":L"LISTENING";
  SolidBrush tag(dockLive?Color(255,202,125):mint);
- FontFamily segoe(L"Segoe UI");Font small(&segoe,10,FontStyleBold,UnitPixel);
- g.DrawString(dockRead?L"READ":dockTalk?L"TALK":dockLive?L"LIVE":L"WATCH",-1,&small,PointF((dockLive||dockTalk)?69.f:61.f,28.f),&tag);
+ FontFamily segoe(L"Segoe UI");Font small(&segoe,9,FontStyleBold,UnitPixel);
+ StringFormat center;center.SetAlignment(StringAlignmentCenter);
+ g.DrawString(label,-1,&small,PointF(82,29),&center,&tag);
  }
  if(dockBusy)g.FillRectangle(&white,127,21,10,10);
  else{Pen arrow(Color(215,229,248),2.f);g.DrawLine(&arrow,126,28,132,22);g.DrawLine(&arrow,132,22,138,28);}

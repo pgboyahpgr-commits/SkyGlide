@@ -28,6 +28,10 @@ MinVersion=10.0
 LicenseFile=..\LICENSE
 
 [Files]
+Source: "..\dist\Windows\SkyVoice.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\ggml-base-q5_1.bin"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\Whisper-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\whisper.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "update.ps1"; DestDir: "{app}"
 Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion

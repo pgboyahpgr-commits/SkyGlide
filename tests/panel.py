@@ -69,11 +69,19 @@ with sync_playwright() as pw:
  fire('check:heard','open Chrome')
  assert p.is_hidden('#micLevel') and not count('act') and not count('mark') and not count('look')
  p.click('#sessionBack')
- p.click('#guide');cmd('click save');snap('guide');assert count('mark')==1 and not count('act')
- p.click('#assist');cmd('type Hello | café & keyboard');snap('review')
+ assert not p.locator('#guide,#assist,#hands').count()
+ cmd('point to save');snap('guide');assert count('mark')==1 and not count('act')
+ cmd('type Hello | café & keyboard');snap('review')
  assert not count('act')
  p.click('#allow');fire('move');p.wait_for_timeout(480);assert not count('act')
- p.click('#mic');fire('micReady');fire('heard','scroll down');fire('heard','glide approve');p.wait_for_timeout(460)
+ p.click('#mic');fire('micReady')
+ assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1).slice(1)")==['on','embedded','en']
+ fire('partial','troops');fire('unclear')
+ assert p.is_visible('#mini') and not p.text_content('#heard') and not count('act')
+ fire('draft','Open Pictures');fire('unclear')
+ assert p.is_visible('#mini') and not count('act') and not count('ask')
+ fire('heard','scroll down');p.wait_for_timeout(460)
+ fire('focus')
  assert count('act')==1
  cmd('click save');fire('target','Another window');assert p.is_hidden('#review')
  p.click('#prefs');p.select_option('#provider','local');snap('settings');p.click('#save')
@@ -96,7 +104,7 @@ with sync_playwright() as pw:
  p.click('#collapse');snap('mini');p.click('#expand')
  p.click('#historyBtn');snap('history');p.click('#back')
  p.click('#prefs');p.select_option('#provider','basic');p.click('#save')
- p.click('#hands');fire('micReady')
+ p.click('#mic');fire('micReady')
  fire('heard','Open Pictures, then snap left')
  p.wait_for_timeout(450);assert count('act')==3
  fire('target','Pictures');p.wait_for_timeout(1100)
@@ -117,7 +125,7 @@ with sync_playwright() as pw:
  fire('heard','Show controls');cmd('open pictures')
  assert p.is_visible('#review')
  fire('heard','stop listening');p.wait_for_timeout(450)
- assert count('act')==5 and p.get_attribute('#hands','aria-pressed')=='false'
+ assert count('act')==5 and p.get_attribute('#mic','aria-pressed')=='false'
  # Command selection must only prepare a draft, never act on click.
  cmd('What can I say?')
  p.fill('#filter','snap');snap('commands')
@@ -169,7 +177,7 @@ with sync_playwright() as pw:
  assert not p.get_attribute('#snapshot','src') and count('ask')==3
  fire('focus');p.click('#historyBtn')
  assert p.inner_text('#log')=='No requests yet.'
- p.click('#back');p.click('#hands');fire('micReady')
+ p.click('#back');p.click('#mic');fire('micReady')
  fire('heard','snap right');p.wait_for_timeout(220)
  assert count('act')==5
  fire('heard','Hey Glide, snap right');p.wait_for_timeout(330)
@@ -191,7 +199,7 @@ with sync_playwright() as pw:
  p.locator('#state').get_by_text('Paused',exact=True).wait_for(state='attached')
  assert count('act')==10 and 'verify the folder' in p.text_content('#message')
  fire('heard','Hey Glide, stop listening')
- assert p.get_attribute('#hands','aria-pressed')=='false'
+ assert p.get_attribute('#mic','aria-pressed')=='false'
  fire('configured','{"provider":"basic","model":"","flags":"000010","hasKey":false}')
  meters=count('meter')
  fire('level','70')
@@ -207,7 +215,8 @@ with sync_playwright() as pw:
  p.click('#mic');fire('micReady')
  assert p.is_visible('#mini')
  fire('uncertain','snap left')
- assert p.input_value('#text')=='snap left' and count('act')==10 and not p.is_visible('#review')
+ assert p.is_visible('#mini') and not p.input_value('#text') and count('act')==10 and not p.is_visible('#review')
+ fire('focus')
  cmd('type private text');p.click('#allow')
  fire('partial','wait');p.wait_for_timeout(440)
  assert count('act')==10 and p.text_content('#state')=='Stopped'
@@ -279,9 +288,9 @@ with sync_playwright() as pw:
  assert p.evaluate("calls.filter(x=>x[0]==='look').at(-1).slice(1)")==['image','left']
  p.click('#denyShare')
  p.click('#mic');fire('micReady')
- fire('heard','Hey Glide, snap left')
+ fire('heard','Hey Glide, click Save')
  assert not p.is_visible('#review')
- fire('heard','Hey Pilot, snap left')
+ fire('heard','Hey Pilot, click Save')
  assert p.is_visible('#review')
  fire('locked')
  assert p.is_hidden('#review') and not p.input_value('#text')
@@ -358,7 +367,7 @@ with sync_playwright() as pw:
  assert p.is_visible('#share') and count('ask')==asks+1
  p.click('#denyShare')
  fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
- fire('focus');p.click('#hands');fire('micReady')
+ fire('focus');p.click('#mic');fire('micReady')
  placed=count("placed")
  p.evaluate("window.placements=[false,false,true]")
  before=(count('look'),count('act'),count('ask'))
@@ -371,7 +380,7 @@ with sync_playwright() as pw:
  fire('partial','Circle Details')
  p.wait_for_timeout(220)
  assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1)[1]")=='off'
- fire("focus");p.click("#sessionBtn");p.click("#watchStart");p.click("#hands");fire("micReady")
+ fire("focus");p.click("#sessionBtn");p.click("#watchStart");p.click("#mic");fire("micReady")
  fire('partial','Click Save')
  p.wait_for_timeout(240)
  assert p.evaluate("calls.filter(x=>x[0]==='preview').at(-1).slice(1)")==['named','save','circle']
@@ -432,7 +441,7 @@ with sync_playwright() as pw:
  p.click('#exportSkill');p.fill('#steps','')
  p.click('#importSkill');assert p.input_value('#steps')=='Snap left'
  p.click('#phones');p.check('#allowPhone');p.click('#sessionBack')
- p.click('#assist');cmd('Type document')
+ cmd('Type document')
  assert p.is_hidden('#phoneReview')
  p.click('#cancel')
  p.evaluate('window.badNonce=true')
@@ -446,7 +455,7 @@ with sync_playwright() as pw:
  p.select_option('#speechInput','whisper');p.select_option('#language','te');p.check('#piper')
  p.check('#offlineNav');p.fill('#customWake','Hey Pilot')
  p.click('#savePersonal');p.click('#sessionBack')
- p.fill('#text','');p.click('#hands');fire('micReady')
+ p.fill('#text','');p.click('#mic');fire('micReady')
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1).slice(-2)")==['whisper','te']
  fire('whisper','{"text":"Snap right"}')
  p.wait_for_timeout(140)
@@ -487,7 +496,7 @@ with sync_playwright() as pw:
  p.wait_for_timeout(120)
  assert count('notes')==2 and count('act')==16 and p.text_content('#state')=='Paused'
  fire('configured','{"provider":"local","model":"test","flags":"000000","hasKey":false}')
- fire('focus');p.click('#assist')
+ fire('focus')
  cmd('Move Atlas to the left in background')
  assert p.is_visible('#review') and count('moveWindow')==0
  fire('heard','glide approve')
@@ -538,7 +547,7 @@ with sync_playwright() as pw:
  assert p.evaluate("calls.filter(x=>x[0]==='watch').at(-1).slice(1)")==['read','Untitled — Notepad','100','']
  fire('heard','stop')
  fire('heard','Start hands free');confirm()
- assert p.get_attribute('#hands','aria-pressed')=='true'
+ assert p.get_attribute('#mic','aria-pressed')=='true'
  # Natural requests and follow-ups stay in the active window.
  n=count('act')
  fire('partial','Show me more')
@@ -598,7 +607,7 @@ with sync_playwright() as pw:
  assert count('watch')==old and p.text_content('#state')=='Local model required'
  fire('heard','stop listening')
  # Skip the temporary marker only for instant, hands-free scrolling.
- fire('focus');p.click('#hands');fire('micReady')
+ fire('focus');p.click('#mic');fire('micReady')
  fire('heard','scroll down')
  p.wait_for_timeout(420)
  assert p.evaluate("calls.filter(c=>c[0]==='mark').at(-1).at(-1)==='instant'")
@@ -608,14 +617,25 @@ with sync_playwright() as pw:
  fire('stop');p.click('#sessionBtn');p.click('#micCheck');fire('check:micReady')
  fire('check:heard','open pictures');fire('locked');fire('check:heard','snap right')
  assert not p.text_content('#micPrompt') and not p.text_content('#micScore')
- # Explicit startup preference opens only the microphone, in Guide.
+ # A fresh installation can describe visible controls with no model.
+ fire('focus')
+ fire('configured','{"provider":"basic","model":"","flags":"000000","hasKey":false}')
+ fire('dockMic');fire('micReady')
+ old=count('act'),count('ask'),count('chat')
+ fire('heard','What can you see here?')
+ p.wait_for_timeout(120)
+ assert p.evaluate("calls.filter(c=>c[0]==='notes').at(-1).at(-1)==='Visible controls · Save'")
+ assert old==(count('act'),count('ask'),count('chat'))
+ fire('heard','Stop listening.')
+ # Existing startup grants remain read-only.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'?startup#launch')
  p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
  fire('micReady')
- assert p.get_attribute('#guide','aria-pressed')=='true' or p.locator('#guide.on').count()==1
+ fire('heard','snap left');p.wait_for_timeout(450)
+ assert p.is_hidden('#review')
  assert count('mic')==1 and not count('watch') and not count('act')
  fire('heard','Stop listening')
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
  assert not errors,errors
- print('PASS: guide, approval, interruption, voice, focus changes, model continuation, history and compact panel')
+ print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
