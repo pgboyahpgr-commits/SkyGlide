@@ -1,7 +1,7 @@
 """Browser contract test. Fakes only OS input, time-independent events and model responses."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import subprocess,sys,shutil,os
+import subprocess,sys,shutil,os,time
 root=Path(__file__).resolve().parents[1]
 subprocess.run([sys.executable,'windows/build.py','--ui'],cwd=root,check=True)
 with sync_playwright() as pw:
@@ -53,6 +53,14 @@ with sync_playwright() as pw:
  return true
  }""")
  p.goto((root/'dist/Windows/panel.html').as_uri());p.set_default_timeout(2200)
+ # Poll using DevTools evaluations. Older stock Chromium cannot execute
+ # Playwright's injected eval loop under the production panel's strict CSP.
+ def eventually(expression,arg=None):
+  until=time.monotonic()+6
+  while not p.evaluate(expression,arg):
+   if time.monotonic()>=until:
+    raise AssertionError(f'{expression}: {p.text_content("#state")} / {p.text_content("#message")}')
+   p.wait_for_timeout(35)
  def snap(name):
   p.wait_for_timeout(90)
   p.locator('#shell').screenshot(path=str(root/f'dist/{name}.png'))
@@ -426,7 +434,7 @@ with sync_playwright() as pw:
  assert count('ink')==2 and count('act')==13 and p.text_content('#state')=='Paused'
  p.evaluate("delete window.inkResponse.marks[0].action;window.holdInk=true")
  cmd('Annotate this chart')
- p.wait_for_function("typeof window.releaseInk==='function'")
+ eventually("typeof window.releaseInk==='function'")
  fire('target','Different app')
  p.evaluate("window.releaseInk()")
  p.wait_for_timeout(100)
@@ -466,7 +474,7 @@ with sync_playwright() as pw:
  assert p.input_value('#text')=='Snap right' and count('act')==15
  p.fill('#text','')
  fire('whisper','{"text":"Hey Pilot, ఎడమ వైపు పెట్టు"}')
- p.wait_for_function("calls.filter(x=>x[0]==='act').length===16")
+ eventually("calls.filter(x=>x[0]==='act').length===16")
  assert p.evaluate("calls.filter(x=>x[0]==='act').at(-1)[3]")=='snap left'
  fire('whisper','{"text":"ఆపు"}')
  assert p.text_content('#state')=='Stopped'
@@ -492,7 +500,7 @@ with sync_playwright() as pw:
  cmd('Summarize this window')
  assert p.is_visible('#share') and count('ask')==asks
  p.click('#shareOnce')
- p.wait_for_function("calls.filter(x=>x[0]==='notes').length===2")
+ eventually("calls.filter(x=>x[0]==='notes').length===2")
  assert count('act')==16
  p.evaluate("window.inkResponse.action='click'")
  cmd('Summarize this window')
@@ -633,7 +641,7 @@ with sync_playwright() as pw:
  fire('heard','Stop listening.')
  # Existing startup grants remain read-only.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'?startup#launch')
- p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
+ eventually("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
  fire('micReady')
  fire('heard','snap left');p.wait_for_timeout(450)
  assert p.is_hidden('#review')
@@ -662,13 +670,13 @@ with sync_playwright() as pw:
  assert not count('act') and not count('ask')
  snap('mic-recovery')
  fire('heard','Can you scroll down a little?')
- p.wait_for_function("calls.filter(c=>c[0]==='act').length===1")
+ eventually("calls.filter(c=>c[0]==='act').length===1")
  assert p.is_hidden('#fixMic')
  fire('heard','Stop listening.')
  # Automatic standby requires a separate explicit choice. It filters
  # unaddressed speech before the panel, model or desktop sees a request.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'?voice#standby')
- p.wait_for_function("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
+ eventually("calls.some(x=>x[0]==='mic'&&x[1]==='on')")
  fire('micReady')
  assert p.text_content('#state')=='Standby'
  fire('partial','Hey SkyGlide, point to number 4')
@@ -680,7 +688,7 @@ with sync_playwright() as pw:
  assert not any(count(op) for op in ['act','mark','ask','look','chat','preview'])
  assert not p.text_content('#heard') and not p.input_value('#text')
  fire('heard','Hey, Sky Glide. Scroll down.')
- p.wait_for_function("calls.some(c=>c[0]==='act')")
+ eventually("calls.some(c=>c[0]==='act')")
  fire('heard','The other way.')
  assert p.evaluate("calls.filter(c=>c[0]==='act').map(c=>c[3])")==['down','up']
  fire('heard','Go to sleep.')
@@ -690,7 +698,7 @@ with sync_playwright() as pw:
  fire('heard','Hey Glide!')
  assert p.text_content('#state')=='Listening'
  fire('heard','Snap left')
- p.wait_for_function("calls.filter(c=>c[0]==='act').length===3")
+ eventually("calls.filter(c=>c[0]==='act').length===3")
  p.evaluate("window.nowBefore = performance.now.bind(performance); performance.now=()=>nowBefore()+16000")
  fire('heard','Snap right')
  assert count('act')==3 and p.text_content('#state')=='Standby'
@@ -714,6 +722,55 @@ with sync_playwright() as pw:
  fire('heard','Hey Glide')
  fire('locked');fire('heard','Scroll down')
  assert count('act')==3 and p.get_attribute('#mic','aria-pressed')=='false'
+ # Reviewed navigation: exercise the same built panel as the desktop host.
+ # Only the OS/device responses are fixtures. No screenshots or model used.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?reviewed')
+ eventually("calls.some(x=>x[0]==='init')")
+ def reviewed(step):
+  eventually("s=>document.querySelector('#planList [aria-current=step]')?.textContent.includes(s)&&!document.querySelector('#review').hidden",arg=step)
+ def acted():return p.evaluate("calls.filter(c=>c[0]==='act').map(c=>c.slice(2,4))")
+ cmd('Walk me through zoom in then click Save')
+ assert not acted() and p.is_hidden('#planCard') and p.text_content('#state')=='Paused'
+ cmd('Walk me through open Calculator then snap right')
+ reviewed('Open Calculator')
+ assert p.locator('#planList li').count()==2 and not acted()
+ # Change a visible step. No old action should start or inherit approval.
+ p.select_option('#planEdit','Open Notepad');reviewed('Open Notepad')
+ p.evaluate("window.earlyTarget='Notepad'")
+ p.click('#allow');reviewed('Snap right')
+ assert acted()==[['open','notepad']]
+ p.select_option('#planEdit','Snap left');reviewed('Snap left')
+ p.click('#allow');eventually("document.querySelector('#state').textContent==='Plan complete'")
+ assert acted()==[['open','notepad'],['window','snap left']]
+ assert count('placed') and count('launched') and p.is_hidden('#planCard')
+ assert count('chat')==0 and count('ask')==0
+ cmd('Walk me through zoom in then scroll down')
+ reviewed('Zoom in');fire('target','Other window')
+ assert p.is_hidden('#review') and p.is_hidden('#planCard') and len(acted())==2
+ cmd('Walk me through zoom in then scroll down')
+ reviewed('Zoom in');p.click('#allow');fire('stop')
+ p.wait_for_timeout(420)
+ assert len(acted())==2 and p.is_hidden('#planCard')
+ # Spoken steering retains the unexecuted tail. Old one-time phrases,
+ # generic approvals, and ordinary speech must not execute or replace it.
+ p.click('#mic');fire('micReady');fire('heard','Walk me through zoom in then scroll down')
+ reviewed('Zoom in')
+ def code():
+  hint=p.text_content('#hint')
+  return hint.split('“')[1].split('”')[0]
+ first=code();fire('heard','glide approve');assert len(acted())==2
+ fire('heard','change this step to zoom out');reviewed('Zoom out');second=code()
+ assert first!=second
+ fire('heard',first);fire('heard','open calculator')
+ assert len(acted())==2 and p.is_visible('#review')
+ fire('heard',second);reviewed('Scroll down')
+ assert acted()[-1]==['key','zoom out']
+ fire('heard','change this step to click Send')
+ assert p.is_hidden('#planCard') and p.is_hidden('#review') and len(acted())==3
+ fire('heard','Walk me through zoom in then scroll down');reviewed('Zoom in')
+ fire('locked');fire('heard',code() if p.is_visible('#review') else second)
+ assert len(acted())==3 and p.is_hidden('#planCard')
  assert not errors,errors
+ print('PASS: two-step reviewed plan, redirects, fresh spoken approval, foreground change, stop, and lock')
  print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

@@ -350,6 +350,18 @@ async function walkthrough(){
    await wait(1400)
  }
  }
+ // The microphone is now muted. Exercise a typed plan on the real
+ // foreground fixture, with the same human-review entry points as the UI.
+ await submit('Walk me through snap left then center')
+ if(!pending||pending.a.value!=='snap left'||queue.length!==1)throw Error('Missing reviewed plan')
+ const old=pending.args[0]
+ await replaceStep('snap right')
+ if(!pending||pending.args[0]===old||pending.a.value!=='snap right')throw Error('Old review survived correction')
+ await approve()
+ if(!pending||pending.a.value!=='center'||stepsDone!==1)throw Error('Second step not separately reviewed')
+ await approve()
+ if($('state').textContent!=='Plan complete'||pending||reviewPlan)throw Error('Unverified end of reviewed plan')
+ await call('trace','REVIEWED PLAN VERIFIED')
  await call('preferences')
  await call('trace','finished')
 }
@@ -592,6 +604,7 @@ finally:
     fixture.server_close()
 log=timeline.read_text(encoding='utf-8')
 print(log.encode('ascii','backslashreplace').decode('ascii'))
+assert 'REVIEWED PLAN VERIFIED' in log
 assert 'BACKGROUND SCROLL VERIFIED' in log and (work/'scrolled.txt').read_text()=='moved'
 assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log

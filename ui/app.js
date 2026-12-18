@@ -18,6 +18,7 @@ icon('miniStop','stop')
 for(let i=0;i<16;i++){let e=document.createElement('i');e.style.setProperty('--i',i);$('wave').append(e);$('miniWave').append(e.cloneNode())}
 let gen=0,busy=false,pending=null,startupOnly=false,listening=false,quietUntil=0,compact=false,history=[],timer,drive=false
 let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
+let reviewPlan=null,revisingPlan=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null,live=false
 let verbalRef=null,hasEmbedded=false,retries=0
@@ -591,7 +592,62 @@ function layout(){
  })
 }
 new ResizeObserver(layout).observe($('shell'))
+// This sheet only displays fixed command labels from Engine.planSteps;
+// it never captures or interpolates text from other applications.
+const unchanged=document.createElement('option')
+unchanged.value='';unchanged.textContent='Choose a replacement…'
+$('planEdit').append(unchanged)
+for(const step of Engine.planSteps){
+ const option=document.createElement('option');option.value=option.textContent=step;$('planEdit').append(option)
+}
+let lastSheet=''
+function drawPlan(){
+ const visible=!!reviewPlan,editable=visible&&!!pending&&!pending.phone
+ $('planCard').hidden=!visible;$('planEditLabel').hidden=!editable
+ const key=visible?JSON.stringify([reviewPlan.steps,stepsDone,editable]):''
+ if(lastSheet===key)return
+ lastSheet=key;$('planList').replaceChildren();$('planEdit').value=''
+ if(!visible)return
+ reviewPlan.steps.forEach((step,i)=>{
+  const li=document.createElement('li'),state=document.createElement('small')
+  state.textContent=i<stepsDone?'✓ Finished':i===stepsDone?'● Current':'○ Up next'
+  if(i===stepsDone)li.setAttribute('aria-current','step')
+  li.append(state,document.createTextNode(step));$('planList').append(li)
+ })
+}
+function approvalPhrase(){
+ for(let i=0;i<12;i++){
+  const code=confirmation()
+  if(!reviewPlan.used.has(code)){reviewPlan.used.add(code);return code}
+ }
+ throw Error('Could not create a fresh spoken approval. Please restart the plan.')
+}
+async function replaceStep(text){
+ const plan=reviewPlan
+ if(!plan||!pending||pending.phone)return
+ const value=Engine.reviewedStep(text)
+ if(!value){stop(true);return show('Plan stopped','That replacement is not a supported navigation step. No further input sent.')}
+ // Invalidate the JS generation and revoke the native review ticket BEFORE
+ // capturing a new target. Never transfer an approval to a corrected step.
+ const index=stepsDone,version=targetVersion
+ const revoked=stop(true)
+ const g=gen
+ revisingPlan=busy=true;show('Updating plan','Discarding the old approval…')
+ try{
+ await revoked
+ if(g!==gen)return
+ revisingPlan=false
+ if(targetVersion!==version)throw Error('The foreground app changed during the correction. Start a new plan.')
+ const steps=[...plan.steps];steps[index]=value
+ reviewPlan={steps,used:plan.used,spoken:plan.spoken}
+ workflow=true;stepsDone=index;totalSteps=steps.length;queue=steps.slice(index+1)
+ voiceRequest=plan.spoken
+ await next(value,[],g)
+ }catch(e){if(g===gen)reject(e)}
+}
+$('planEdit').onchange=()=>{const value=$('planEdit').value;$('planEdit').value='';if(value)replaceStep(value)}
 function draw(){
+ drawPlan()
  $('shell').classList.toggle('active',listening||busy)
  for(const id of ['mic','miniMic']){icon(id,'mic');$(id).classList.toggle('live',listening)}
  $('audio').classList.toggle('on',config.speak);icon('audio',config.speak?'audio':'mute')
@@ -838,18 +894,20 @@ function stop(silent=false){
  cancelPreview()
  resetHandoff();scanning=false;stream=null;closeFiles();releaseChat(false)
  releasePreview(false)
- clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;call('stop',silent?'':'all')
+ clearTimeout(timer);clearTimeout(speechTimer);wakeLaunch?.();reviewPlan=null;revisingPlan=false;workflow=false;queue=[];waitingForLaunch=false;pending=null;drive=false;stepsDone=totalSteps=0;++gen;busy=false;quietUntil=0;const revoked=call('stop',silent?'':'all')
  if(!silent){lesson=null;teachingStatus();$('tour').hidden=true;watchOff(false);buttonMap=null;lastPoint=null;partial=''}
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
+ return revoked
 }
 function finish(state,note,hint=''){
+ reviewPlan=null
  clearTimeout(timer);pending=null;busy=false;drive=false
  if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='On screen'&&note.length>28&&!config.speak)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
  const silent=scanning;scanning=false
  show(state,note,hint);if(!silent)say(note)
 }
-function reject(e){drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
+function reject(e){revisingPlan=false;drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
 // Standby is a local transcript gate, not speaker recognition. Only an
 // accepted final can open a short command window. Check the deadline on
 // each event too, since WebView timers can be throttled in the background.
@@ -1162,7 +1220,7 @@ async function next(task,steps,g){
  const voiceOK=!viaModel&&['window','switch','media','scroll','open','key'].includes(a.kind)&&!['enter','paste','undo','backspace'].includes(a.value)
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
- const code=(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
+ const code=reviewPlan&&listening?approvalPhrase():(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
  pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
@@ -1305,6 +1363,10 @@ async function approve(fromPhone=false){
  waitingForLaunch=false
  }
  if(listening&&(hands||dockEnabled)&&!compact){compact=true;view('main')}
+ if(reviewPlan){
+ const n=totalSteps
+ return finish('Plan complete',n+' of '+n+' steps sent.','Last step: '+p.desc+'. Check the result in your app.')
+ }
  return finish(listening?'Listening':'Input sent',p.a.kind==='type'?'Text inserted.':p.desc, hands?'Ready for the next command.':'Check the result in your app.')
  }
  show('Checking',p.desc,'Waiting for the screen to settle…')
@@ -1313,8 +1375,16 @@ async function approve(fromPhone=false){
 }
 async function submit(text,spoken=false,automaticScan=false){
  if(talk)return
- if(readingPage)watchOff()
  text=text.trim();if(!text)return
+ const replacement=text.match(/^change this step to (.+)$/i)
+ if(reviewPlan&&pending&&replacement)return replaceStep(replacement[1])
+ let requestedPlan
+ try{requestedPlan=Engine.reviewedPlan(text)}catch(e){stop(true);return reject(e)}
+
+ if(requestedPlan&&(readOnly()||watching)){
+  stop(true);return finish('Read-only',requestedPlan.join(' → '),'End observation before running a plan. No steps ran.')
+ }
+ if(readingPage)watchOff()
  if(!$('tourNext').disabled)$('tour').hidden=true
  const updated=Engine.redirect(text,searchContext,Date.now())
  if(updated!==text)text=searchContext.chrome?'open chrome and '+updated:updated
@@ -1327,7 +1397,10 @@ async function submit(text,spoken=false,automaticScan=false){
  let recipe=saved.routines?.find(r=>'start '+r.name===shortcut)?.steps
  if(Object.hasOwn(Engine.recipes,shortcut))recipe=Engine.recipes[shortcut]
  if(shortcut==='start coding mode'&&saved.project)recipe=['Open my project in VS Code',...recipe.slice(1)]
- if(recipe){
+ if(requestedPlan){
+ reviewPlan={steps:requestedPlan,used:new Set(),spoken};workflow=true
+ queue=[...requestedPlan];totalSteps=queue.length;text=queue.shift()
+ }else if(recipe){
  if(readOnly())return finish('Routine',recipe.join(' → '))
  workflow=true;queue=Engine.routine(recipe);totalSteps=queue.length;text=queue.shift()
  }else if(spoken&&hands&&!readOnly()){
@@ -1400,7 +1473,7 @@ window.signal=(name,data)=>{
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';$('heard').textContent='';draw()},1800)
  }break
- case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
@@ -1463,12 +1536,18 @@ window.signal=(name,data)=>{
  return submit(turn.body,false)
  }else{
  if(q==='exit hands free'||q==='exit hands-free'||q==='pause listening'){stop(true);setMic(false);return}
- if(Date.now()<quietUntil||chatConsent||sharing||drive||waitingForLaunch)return
+ if(Date.now()<quietUntil||chatConsent||sharing||drive||waitingForLaunch||revisingPlan)return
  const approval=Engine.norm(data)
  if(offer)return answerOffer(approval)
  if(!pending&&/^glide (?:blue|red|green|orange|gold|silver|purple|white|yellow|brown|pink|black) /.test(approval))return
  if(pending?.code&&approval===pending.code){approve();return}
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
+ if(reviewPlan&&busy){
+  const change=turn.body.match(/^change this step to (.+)$/i)
+  if(change&&pending)return replaceStep(change[1])
+  // A stale approval or unrelated speech must not start a different task.
+  return
+ }
  }
  if(!q){if(!busy&&!pending&&!offer)show('Listening','Go ahead.');return}
  const sentence=Engine.spokenRequest(turn.body,verbalRef,performance.now())
@@ -1509,6 +1588,7 @@ function renderCommands(){
  'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
  'Spoken sessions':['Hey SkyGlide, scroll down','Go to sleep','Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
  'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
+ 'Reviewed plans':['Walk me through open Notepad then snap right','Walk me through zoom in then scroll down'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],

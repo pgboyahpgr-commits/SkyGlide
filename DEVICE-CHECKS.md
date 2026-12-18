@@ -12,6 +12,12 @@ Run **Tools → Test Windows microphone**. Read each phrase once. Check that Pic
 4. With two visible windows, review a background move. Resize the target before approving. Check that the move is cancelled. Repeat without changing the window, then undo. Check the foreground window and mouse position throughout.
 5. In READ, scroll through a public document. Test app switching, expiry, password focus, overlap, title changes and locking. Verify that cards disappear when access ends. Check that no model is required.
 
+### Reviewed navigation plan
+
+With the mic muted, type **Walk me through opening Notepad then snapping it right**. Both steps must be shown before any input. Approve the launch, verify the new foreground app, and change the second step to **Snap left** before approving. Check the actual placement. Try again, switch to a different app at review, and check that no further input runs there. For a failed launch, e.g. an unavailable Calculator install, no next step should execute. Already-dispatched input cannot be undone by Stop.
+
+Repeat with the mic on and a non-sensitive test document: **Walk me through zoom in then scroll down**. Say **Change this step to zoom out**. Read the *old* phrase (nothing should happen), then the new one. Cancel during the next review. Confirm no other action and repeat after locking and unlocking. Repeat on each recognition backend, with a real mic and speakers. A browser fixture or scripted Windows test does not validate acoustic accuracy or echo.
+
 ## Android
 
 On Android 8+ with a system speech provider, select **Phone speech service**, cancel and verify that no mic starts. Repeat, allow the session and verify the 30-second limit. On Android 12+ with on-device recognition, test **Listen on device** offline and verify the 60-second limit. A missing language or local recognizer must never select another service. Repeat on a Bluetooth headset and the built-in mic. The emulator suite checks startup, permissions and the consent UI. It cannot establish acoustic quality or Bluetooth reliability.

@@ -66,6 +66,11 @@ body{background:#0e1117}
 #send{border-radius:50%;background:#383f4b}
 #app{max-width:162px}
 #review button{border-radius:16px;padding:10px}
+#planCard{padding:10px 12px;margin:0 3px 12px;border:1px solid #42504f;border-radius:12px}
+#planCard strong{font-size:12px;color:var(--mint)}#planList{padding:0;margin:7px 0 0;list-style:none;font-size:13px}
+#planList li{display:flex;align-items:baseline;gap:10px;margin:4px 0;overflow-wrap:anywhere}
+#planList small{color:#b5bdc9;font-size:11px;min-width:68px}
+#planList [aria-current=step]{color:#aff5e1}#planCard select{margin:7px 0 2px}
 #review #allow{background:#b5f8e8;color:#143b34}
 #settings{max-height:min(534px,80vh);scrollbar-width:thin}
 #settings,#archive{max-height:505px}
@@ -179,6 +184,8 @@ body{background:#0e1117}
 <div class="row"><button id="denyShare" class="chip">Discard</button><button id="shareOnce" class="primary" disabled>Share once</button></div></div>
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <button id="endLesson" class="chip" hidden>Review teaching</button><div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
+<section id="planCard" hidden aria-label="Reviewed plan"><strong>YOUR PLAN</strong><ol id="planList"></ol>
+<label id="planEditLabel" hidden>Change this step<select id="planEdit" aria-label="Replace the current step"></select></label></section>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="phoneReview" class="chip" hidden>Review on phone</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask about your screen or give a task…" aria-label="Request"><button id="send" title="Run"></button></form>
 <footer><button id="sessionBtn" title="Microphone, observation and saved routines">Tools</button><div class="row"><span id="monitor"></span><span id="connection">Windows</span><span id="app">Active window</span></div></footer>

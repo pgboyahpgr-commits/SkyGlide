@@ -278,6 +278,31 @@ function offlineNavigation(text,wake){
  if(action.kind==='grid')return 'show grid'
  return ''
 }
+// Explicit, reviewed navigation only. A rejected plan never falls through
+// to free-form dictation, a model, or the automatic navigation grammar.
+const planSteps=Object.freeze(['Open Notepad','Open Calculator','Open Pictures','Open Downloads',
+ 'Open Documents','Snap left','Snap right','Center','Maximize','Restore',
+ 'Scroll up','Scroll down','Zoom in','Zoom out','Reset zoom'])
+function reviewedStep(text){
+ if(typeof text!=='string'||text.length>70||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(text))return ''
+ const words=norm(text).replace(/^opening /,'open ').replace(/^snapping (?:it |the window )?/,'snap ')
+  .replace(/^scrolling /,'scroll ').replace(/^zooming /,'zoom ')
+ const a=direct(spokenRequest(words))
+ if(!a)return ''
+ return planSteps.find(step=>{const allowed=direct(step)
+  return allowed.kind===a.kind&&allowed.value===a.value&&!a.project
+ })||''
+}
+function reviewedPlan(text){
+ if(typeof text!=='string'||!/^walk me through\b/i.test(text.trim()))return null
+ if(text.length>400||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(text))
+  throw Error('Use two to four simple navigation steps separated by “then”.')
+ const parts=norm(text).replace(/^walk me through[:,]?\s*/,'').split(/[,.]? +(?:and then|then) +/)
+ const steps=parts.map(reviewedStep)
+ if(steps.length<2||steps.length>4||steps.some(step=>!step))
+  throw Error('Use two to four local steps, for example “Walk me through open Notepad then snap right”. No steps ran.')
+ return steps
+}
 function sequence(text){
  if(/^type /i.test(text)||/^(?:search|google) /i.test(text))return [text]
  const parts=text.split(/,? (?:and then|then|and) /i).map(t=>t.trim())
@@ -457,6 +482,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {planSteps,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

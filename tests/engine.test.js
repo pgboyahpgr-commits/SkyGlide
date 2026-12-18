@@ -338,3 +338,16 @@ test('standalone wake words also work across Whisper sentence boundaries',()=>{
  assert.equal(E.speech('Hey SkyGlide','Hey Pilot',true).woke,false)
  assert.equal(E.speech('Hey Pilot.','Hey Pilot',true).woke,true)
 })
+
+test('reviewed plans use a short local vocabulary and validate the entire request first',()=>{
+ assert.equal(E.reviewedPlan('open Notepad'),null)
+ assert.deepEqual(E.reviewedPlan('Walk me through opening Notepad, then snapping it right.'),['Open Notepad','Snap right'])
+ assert.deepEqual(E.reviewedPlan('Walk me through zoom in. And then scroll down.'),['Zoom in','Scroll down'])
+ for(const name of E.planSteps)assert.equal(E.reviewedStep(name),name)
+ for(const step of ['type Send now','send','open Terminal','delete','click Save','open https://example.com',
+   'press enter','open my project in VS Code','zoom in; open terminal','snap left\n'])assert.equal(E.reviewedStep(step),'')
+ for(const request of ['walk me through scroll up','walk me through scroll up then click save',
+   'walk me through scroll up then scroll up then scroll up then scroll up then scroll up',
+   'walk me through zoom in then open Calculator\nthen press enter'])
+  assert.throws(()=>E.reviewedPlan(request))
+})

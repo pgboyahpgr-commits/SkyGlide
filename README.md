@@ -49,6 +49,14 @@ Start with one of these examples while listening. The follow-up uses the last su
 
 General questions can open a local conversation after spoken review. SkyGlide sends the first question as text after you confirm. The conversation cannot issue desktop actions. The navigation vocabulary is bounded. An open-ended request may still require a model or clarification. Clicks, typing and other sensitive steps keep their existing approval rules.
 
+### Walk through a task, one reviewed step at a time (new in source)
+
+Speak or type **Walk me through opening Notepad then snapping it right**. You see both steps before the first one runs. Choose **Allow once** for each step, or, with the mic on, say the fresh three-colour phrase shown for that step. Simply saying “approve” does not approve a plan. The voice prompt is an accidental-input safeguard, not speaker authentication.
+
+Changed your mind? Before approving, select **Change this step**, or say **Change this step to snap left**. The old approval is discarded, Windows is checked again, and the remaining steps stay visible. Approve the replacement only if the plan and active window are correct. **Stop** cancels everything not yet sent; it cannot undo a completed step.
+
+Plans contain two to four local actions: open Notepad, Calculator, Pictures, Downloads or Documents; snap, center, maximize or restore a window; scroll or zoom. They do not take screenshots, contact a model, read text, type into forms or run scripts. After a launch SkyGlide checks that the intended window appeared, and it checks placement after a layout step. For scroll and zoom, “sent” means the input was dispatched, not that every app accepted it. Mic capture and the optional speech-provider settings still apply. This feature is not in the older RC3 downloads above.
+
 ### Control Windows without a keyboard shortcut
 
 1. Optionally select **Open SkyGlide when I sign in to Windows** in the installer. The microphone still defaults to off.
