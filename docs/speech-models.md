@@ -16,4 +16,12 @@ Use a Windows x64 AVX2 build containing this change **and its matching SkyVoice.
 
 Try the same phrases, microphone distance and room noise with Base and Small. Compare exact words and how often you need to repeat them, as well as response time. Specify your language for short commands if automatic detection guesses wrong. Review what was heard; a wrong transcript is not evidence of what you actually said. A larger model is not guaranteed to improve a particular accent or device.
 
+For an optional repeatable check on Windows with Python 3, use a local recording you have permission to test: a single 0.1–15 second mono 16 kHz, 16-bit PCM WAV and a UTF-8 file containing what was actually spoken. Run this from the source checkout after setting up both models:
+
+```powershell
+python tools/compare-speech.py command.wav expected.txt --language en
+```
+
+It runs the **installed decoder** on the same audio twice, reports word edits against the reference plus model load/decode time, and does not print the transcript, send audio or perform any action. One clip is not a general accuracy benchmark and excludes the live microphone pipeline.
+
 [OpenAI’s Whisper README](https://github.com/openai/whisper#available-models-and-languages) documents 74M parameters for Base and 244M for Small and the speed/accuracy tradeoff. Its published GPU timings are not Windows CPU measurements; no live microphone benchmark or new accuracy claim is made here. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) supplies the native CPU backend and the converted model above.
