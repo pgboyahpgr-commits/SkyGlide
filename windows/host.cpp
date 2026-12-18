@@ -483,6 +483,7 @@ void resizeBar(int height){
 #include "invoke.h"
 #include "background.h"
 #include "notepad.h"
+#include "local_plan.h"
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 string speakingTurn;
 void halt(){
@@ -578,6 +579,14 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(dockTalk&&(op=="act"||op=="look"||op=="arm"||op=="ask"||(op=="watch"&&arg!="off"))){
   bad("End the local conversation first.");return;
+ }
+ if(op=="localPlan"){
+  if(dockTalk||!LocalPlan::valid(arg)){bad("Invalid local navigation request.");return;}
+  thread([seq=string(id),request=arg,gen=int(epoch)](){
+    auto result=http(true,"",LocalPlan::body(request),gen);
+    bool ok=gen==epoch&&result.size()<=16384&&result.find_first_not_of(" \t\r\n")!=string::npos&&result[result.find_first_not_of(" \t\r\n")]=='{';
+    reply(web,seq.c_str(),ok?0:1,quote(ok?result:"Local planner unavailable. Start Ollama with qwen2.5:1.5b already installed, or use the built-in commands.").c_str());
+  }).detach();return;
  }
  if(op=="ask"||op=="chat"){
  if(dockTalk){

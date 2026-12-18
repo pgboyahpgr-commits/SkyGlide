@@ -99,6 +99,12 @@ This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/4
 
 ## Windows sessions
 
+### Make a local navigation draft without an API key
+
+With voice standby enabled, say **“Hey SkyGlide, draft a plan to open my calculator then put it on the left.”** The overlay lists the proposed steps. Review or change each step and use the current confirmation phrase, or say **“Stop.”** The bundled English intent model uses original phrase examples, not downloaded weights, for 15 common navigation actions. Unfamiliar wording can be declined. Clear direct voice commands still work as before.
+
+For broader phrasing within those same actions, there is a separate, optional text-only [local planner](docs/LOCAL-PLAN.md). It never switches to a paid provider and does not need access to your screen.
+
 ### Talk with a local model
 
 Choose a running Ollama or LM Studio model in Settings. Use **Windows** under **Tools → Offline speech**. Then open **Tools → Talk with a local model → Start conversation**. The compact controller shows **TALK** for up to five minutes.

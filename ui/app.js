@@ -651,7 +651,7 @@ async function replaceStep(text){
  revisingPlan=false
  if(targetVersion!==version)throw Error('The foreground app changed during the correction. Start a new plan.')
  const steps=[...plan.steps];steps[index]=value
- reviewPlan={steps,used:plan.used,spoken:plan.spoken}
+ reviewPlan={steps,used:plan.used,spoken:plan.spoken,localDraft:plan.localDraft}
  workflow=true;stepsDone=index;totalSteps=steps.length;queue=steps.slice(index+1)
  voiceRequest=plan.spoken
  await next(value,[],g)
@@ -915,6 +915,7 @@ function stop(silent=false){
  return revoked
 }
 function finish(state,note,hint='',silentReply=false){
+ silentReply=silentReply||!!reviewPlan?.localDraft // local draft results never use optional network TTS
  reviewPlan=null
  clearTimeout(timer);pending=null;busy=false;drive=false
  if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='On screen'&&note.length>28&&!config.speak)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
@@ -1414,6 +1415,32 @@ async function reviewDictation(text,spoken){
   timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Notepad draft discarded.')}},30000)
  }catch(e){if(g===gen){stop(true);reject(e)}}
 }
+// Local model output is data, not a command string. It never re-enters submit.
+async function draftNavigation(q,spoken){
+ const revoked=stop(true),g=gen,v=targetVersion
+ compact=false;view('main');busy=true;voiceRequest=spoken
+ try{
+  await revoked
+  if(g!==gen)return
+  if(readOnly()||watching)throw Error('End observation before drafting a navigation plan.')
+  let ids=LocalDrafts.classify(q)
+  if(!ids){
+   if(!LocalDrafts.eligible(q))throw Error('I could not match that to supported navigation. No text was sent.')
+   if(!$('useLocalDraftModel').checked)throw Error('That wording is outside the built-in planner. Try “Draft a plan to open Calculator then snap left”, or enable your local model in Tools.')
+   show('Drafting locally','Waiting for your local text model…','No screen access. Stop cancels this request.')
+   const wire=await call('localPlan',q.input)
+   if(g!==gen)return
+   if(!$('useLocalDraftModel').checked)throw Error('Local planner disabled. Nothing ran.')
+   ids=LocalDrafts.modelReply(wire,q)
+  }
+  if(g!==gen)return
+  if(v!==targetVersion||readOnly()||watching)throw Error('The active window changed. Ask again.')
+  const steps=LocalDrafts.labels(ids,Engine)
+  reviewPlan={steps,used:new Set(),spoken,localDraft:true};workflow=true;stepsDone=0
+  queue=[...steps];totalSteps=queue.length
+  await next(queue.shift(),[],g)
+ }catch(e){if(g===gen){stop(true);show('No plan',String(e.message||e).slice(0,230),'Nothing else was sent or run.')}}
+}
 async function submit(text,spoken=false,automaticScan=false){
  if(talk)return
  text=text.trim();if(!text)return
@@ -1423,7 +1450,18 @@ async function submit(text,spoken=false,automaticScan=false){
  const replacement=text.match(/^change this step to (.+)$/i)
  if(reviewPlan&&pending&&replacement)return replaceStep(replacement[1])
  let requestedPlan
- try{requestedPlan=Engine.reviewedPlan(text)}catch(e){stop(true);return reject(e)}
+ try{
+  const draft=LocalDrafts.request(text)
+  if(draft)return draftNavigation(draft,spoken)
+  // Hands-free phrasing can use the embedded model without a prefix. Never
+  // route an implicit request to a service or override a direct command.
+  if(spoken&&config.provider==='basic'&&!Engine.direct(text)&&Engine.sequence(text).length===1&&!/^walk me through\b/i.test(text)){
+   let inferred
+   try{inferred=LocalDrafts.request('Draft a plan to '+text)}catch{}
+   if(inferred&&LocalDrafts.classify(inferred))return draftNavigation(inferred,spoken)
+  }
+  requestedPlan=Engine.reviewedPlan(text)
+ }catch(e){stop(true);if(/^draft (?:a |my )?plan\b/i.test(text)){compact=false;view('main');return show('No plan',e.message,'Nothing was sent or run.')}return reject(e)}
 
  if(requestedPlan&&(readOnly()||watching)){
   stop(true);return finish('Read-only',requestedPlan.join(' → '),'End observation before running a plan. No steps ran.')
@@ -1470,6 +1508,7 @@ window.signal=(name,data)=>{
  case 'watchEnd':if(live){stop();show('Screen help ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
+ $('useLocalDraftModel').checked=false
  discardWorkspace()
  $('fixMic').hidden=true;$('inputDevice').replaceChildren()
  $('tour').hidden=true
@@ -1517,9 +1556,9 @@ window.signal=(name,data)=>{
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';$('heard').textContent='';draw()},1800)
  }break
- case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||$('state').textContent==='Checking editor'||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||$('state').textContent==='Checking editor'||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking','Drafting locally'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
- case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
+ case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking','Drafting locally'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
  case 'quiet':quietUntil=Date.now()+350;break
  case 'focus':compact=false;view('main');showTour();$('text').focus();break
@@ -1633,6 +1672,7 @@ function renderCommands(){
  'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
  'Spoken sessions':['Hey SkyGlide, scroll down','Go to sleep','Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
  'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
+ 'Local plan drafts':['Draft a plan to open my calculator then put it on the left'],
  'Reviewed plans':['Walk me through open Notepad then snap right','Walk me through zoom in then scroll down'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen writing':['Write on screen: Check units','Clear screen writing','Dictate in Notepad: Review the introduction'],

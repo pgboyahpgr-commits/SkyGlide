@@ -294,6 +294,10 @@ body{background:#0e1117}
 <meter id="micLevel" aria-label="Microphone level" min="0" max="100" value="0" hidden></meter>
 <div role="status" id="micPrompt"></div><div id="micScore" class="small"></div>
 </div>
+<details class="extras"><summary>Draft navigation by voice</summary>
+<p class="small">Say “Draft a plan to open my calculator then place it in the middle.” The built-in planner needs no key or download. Each proposed step is reviewed before it runs.</p>
+<label><input id="useLocalDraftModel" type="checkbox"> Try my local Ollama model for unfamiliar wording this session</label>
+<p class="small">Optional: install Qwen2.5 1.5B in Ollama first (about 986 MB). Only the words after “draft a plan” go to your trusted local server on port 11434. No screen, history, or API key. No automatic downloads.</p></details>
 <details class="extras"><summary>Talk with a local model</summary>
 <p id="talkHelp" class="small">Listen and speak together for five minutes. Local recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
 <div id="talkError" role="status"></div><button class="primary" id="talkStart">Start conversation</button></details>
@@ -371,4 +375,4 @@ body{background:#0e1117}
 <input id="filter" maxlength="64" placeholder="Search commands" aria-label="Search commands">
 <p>Choose a draft below or <button class="chip" id="tourReplay">Take a quick tour</button></p><div id="catalog"></div></div>
 <div id="archive" hidden><div class="row"><h2 class="fill">This session</h2><button id="clear" class="chip">Clear</button></div><div id="log"></div><button id="back" class="primary">Back</button></div>
-</div></div><script>/*ENGINE*/</script><script>/*APP*/</script></body></html>
+</div></div><script>/*LOCAL_DRAFTS*/</script><script>/*ENGINE*/</script><script>/*APP*/</script></body></html>
