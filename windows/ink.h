@@ -95,7 +95,8 @@ void movePlane(float x,float y,float unit,Pose pose=Draw){
    g.ScaleTransform(unit,unit);
    painted=avatar;lastPose=pose;
    if(avatar!="plane")character(g,pose);
-   else drawJoy(g,26,23,30,pose==Blink||pose==Rest,pose==Smile);
+   else if(pose==Draw)drawJoy(g,26,23,30); // keep the sharp annotation endpoint
+   else drawEmber(g,true,pose==Blink||pose==Rest,pose==Smile,pose==Thinking?.9f:0.f);
   }
   plane.present(left,top);
  }

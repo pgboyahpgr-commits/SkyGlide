@@ -328,21 +328,11 @@ body{background:#0e1117}
 <div class="row"><label class="fill">Pointer motion<select id="speed"><option value="220">Natural</option><option value="100">Quick</option><option value="400">Slow</option></select></label><label class="fill">Panel<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></div>
 <label><input type="checkbox" id="companion" checked> Follow my pointer while listening</label>
 <div id="faces" role="group" aria-label="Companion"><button value="plane" aria-pressed="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true" class="logo">
-  <defs>
-    <radialGradient id="faceWash" gradientUnits="userSpaceOnUse" cx="11.33" cy="-4" r="55.33">
-      <stop stop-color="#8befff"/><stop offset=".27" stop-color="#37abff"/>
-      <stop offset=".55" stop-color="#206df3"/><stop offset=".82" stop-color="#163daf"/>
-      <stop offset="1" stop-color="#102578"/>
-    </radialGradient>
-    <radialGradient id="facePearl" cx=".28" cy=".25" r=".76">
-      <stop stop-color="white"/><stop offset=".55" stop-color="#e7ebfc"/><stop offset="1" stop-color="#a4afdd"/>
-    </radialGradient>
-  </defs>
-  <rect width="48" height="48" rx="12" fill="url(#faceWash)"/>
-  <g transform="translate(9 9) scale(1.333)">
-    <path fill="url(#facePearl)" d="M1.4 5.5C.7 2 2.5 .5 5.4 1.2C10 2.3 17.8 5.2 21.4 7.1C24 8.4 24.3 11.5 21.4 12.5L16.2 14C15 14.3 14.4 14.8 13.9 15.8L11.5 21.1C10.2 23.8 7.3 24.1 6 20.9C4.3 16.8 2.4 10.2 1.4 5.5Z"/>
-    <ellipse cx="7.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
-    <ellipse cx="12.3" cy="10" rx="1.2" ry="1.9" fill="#161522"/>
+  <defs><linearGradient id="faceEmber" x2=".7" y2="1"><stop stop-color="#ffc17c"/><stop offset="1" stop-color="#f16941"/></linearGradient></defs>
+  <rect width="48" height="48" rx="12" fill="#242830"/>
+  <g transform="translate(-7 -3) scale(1.22)">
+    <path fill="url(#faceEmber)" d="M14 22C12 18 15 13 20 13C22 8 29 8 32 13C38 12 41 18 37 23C39 29 34 34 29 32C25 37 18 35 17 29C12 29 11 25 14 22Z"/>
+    <g fill="#2c1c24"><ellipse cx="22.4" cy="22.2" rx="1.7" ry="3.4"/><ellipse cx="29.8" cy="21.8" rx="1.7" ry="3.4"/></g>
   </g>
 </svg>Joy</button>
 <button value="robot" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 54 54"><path fill="#7AF9DB" d="M25 6H29V17H25Z M23 3H31V10H23Z"/><path fill="#5896FF" d="M4 22H50V36H4Z"/><path fill="#E7F5FF" d="M11 13H43Q46 13 46 17V39Q46 43 42 43H12Q8 43 8 39V17Q8 13 11 13Z"/><path fill="#132139" d="M21 20H33A9 9 0 0 1 33 38H21A9 9 0 0 1 21 20Z"/><path fill="#8EFFE7" d="M17 23H22V31H17Z M32 23H37V31H32Z"/></svg>Robot</button>

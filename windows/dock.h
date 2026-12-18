@@ -157,35 +157,14 @@ void paintDock(HWND h){
  // animation: only measured input moves the listening halo, never the text.
  const float level=(listening&&!reduced)?clamp(meter.level,0.f,1.f):0.f;
  const float ox=26.f,oy=22.f;
- GraphicsPath glyph;
- glyph.AddBezier(14,22,12,18,15,13,20,13);
- glyph.AddBezier(20,13,22,8,29,8,32,13);
- glyph.AddBezier(32,13,38,12,41,18,37,23);
- glyph.AddBezier(37,23,39,29,34,34,29,32);
- glyph.AddBezier(29,32,25,37,18,35,17,29);
- glyph.AddBezier(17,29,12,29,11,25,14,22);
- glyph.CloseFigure();
  const bool overMic=dockHot==DockPart::Mic;
  if(overMic){SolidBrush ho(Color(50,58,71));g.FillEllipse(&ho,8,4,36,36);}
  if(listening){
-  SolidBrush halo(Color(35+int(level*55),128,188,249));
+  SolidBrush halo(Color(35+int(level*55),255,150,75));
   float radius=13.7f+level*3.f;
   g.FillEllipse(&halo,ox-radius,oy-radius,2*radius,2*radius);
  }
- LinearGradientBrush porcelain(Point(18,13),Point(31,32),
-    listening?Color(250,253,255):Color(183,195,210),
-    listening?Color(163,195,237):Color(113,130,153));
- g.FillPath(&porcelain,&glyph);
- SolidBrush eyes(Color(30,40,58));
- float gaze=(!reduced&&overMic)?-.75f:0.f;
- if(listening){
-  g.FillEllipse(&eyes,20.7f+gaze,18.8f,3.4f,6.8f);
-  g.FillEllipse(&eyes,28.1f+gaze,18.4f,3.4f,6.8f);
- }else{
-  Pen resting(Color(42,54,75),1.65f);resting.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
-  g.DrawLine(&resting,20.5f,22.f,23.6f,22.5f);
-  g.DrawLine(&resting,28.f,22.4f,31.f,21.8f);
- }
+ drawEmber(g,listening,!listening,false,(!reduced&&overMic)?-.75f:0.f);
  FontFamily family(L"Segoe UI");
  Font body(&family,13.f,FontStyleRegular,UnitPixel),caption(&family,10.f,FontStyleRegular,UnitPixel),button(&family,12.f,FontStyleRegular,UnitPixel);
  SolidBrush ink(Color(239,243,248)),muted(Color(181,193,200));
@@ -200,7 +179,7 @@ void paintDock(HWND h){
   SolidBrush ho(Color(49,55,63));g.FillPath(&ho,&shape);
  }
  if(dockCanStop()){
-  SolidBrush stopInk(Color(255,210,203));
+  SolidBrush stopInk(Color(233,237,244));
   g.FillRectangle(&stopInk,135,19,7,7);
   g.DrawString(L"Stop",-1,&button,RectF(146.f,0.f,35.f,44.f),&line,&ink);
  }else{

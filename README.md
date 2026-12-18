@@ -169,7 +169,7 @@ The button command only works in the current target app. It needs a manual decis
 
 ### Draw over a window
 
-With the compact mic listening, move the mouse over the active window. Joy, a robot, fox, cat, astronaut or orb follows the pointer. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
+With the compact mic listening, move the mouse over the active window. The default orange cloud face follows the pointer; a robot, fox, cat, astronaut and orb are also available. The pointed guide remains for precise drawing. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
 
 1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. Joy traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
 2. Say **“Show grid”** to see the 60 numbered cells. Try **“Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45”**. Named controls also work when Windows reports a unique label, for example **“Underline Save”**.
@@ -254,7 +254,7 @@ SkyGlide starts as an always-on-top Win32 bar above your real Windows apps. The 
 - Say **Show buttons** to number up to 60 visible Windows controls in mint. Say **Point to button two**, then **Click that**. Check the label before approving. Each number expires after 16 seconds. If the window, label or location changes, ask for a fresh map. If the app exposes few controls, **Show grid** works by position.
 - Named controls use local Windows UI Automation first, including when a model is connected. A missing label can fall back to your chosen vision provider. Ambiguous matches pause for clarification. Numbered buttons always stay local.
 - Open **Settings → PC check** to see audio device availability, speech output, UI Automation, the native bar and shortcut registrations. This does not record audio or test speech recognition.
-- Click Joy on the floating bar or tap the microphone in the expanded panel to start voice navigation. Use the arrow to type a request, review actions or open history.
+- Click the face on the floating bar or tap the microphone in the expanded panel to start voice navigation. An orange face with open eyes indicates listening; gray resting eyes indicate the mic is off. Hover for hints without taking focus. Choose **Stop** to stop and mute, or **Open** while idle to see the panel.
 - Drag the middle of the bar to move it. Right-click it or the system tray icon to open settings. To move SkyGlide to another display, right-click its tray icon on that display and select **Move to this monitor**.
 - Press **Ctrl + Shift + comma** for the private settings page. Opening settings from the app pauses listening. Choose **Windows controls**, **Ollama**, **LM Studio**, **Claude**, **OpenAI** or **Gemini**, then **Test connection** and **Save changes**. A model lookup checks access without sending a screenshot or a prompt. It cannot prove that a model accepts images. Click the microphone again when ready.
 - Configure the wake phrase, spoken approvals and voice under **Voice & control**. Choose **Appearance** to reduce motion. If a page expires or is refreshed, reopen it from the bar.
