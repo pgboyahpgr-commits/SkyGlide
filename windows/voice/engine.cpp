@@ -37,16 +37,16 @@ static bool verifiedSmall(const std::vector<char>& bytes) {
     }
     return true;
 }
-static whisper_context* openModel(const wchar_t* path, bool small) noexcept {
+static whisper_context* openModel(const wchar_t* path, bool useSmallModel) noexcept {
     try {
         std::unique_ptr<FILE, decltype(&fclose)> file(_wfopen(path, L"rb"), fclose);
         if (!file || fseek(file.get(), 0, SEEK_END)) return nullptr;
         const long bytes = ftell(file.get());
-        if (bytes <= 0 || (small ? bytes != long(SpeechModel::smallBytes) : bytes > 64000000) ||
+        if (bytes <= 0 || (useSmallModel ? bytes != long(SpeechModel::smallBytes) : bytes > 64000000) ||
             fseek(file.get(), 0, SEEK_SET)) return nullptr;
         std::vector<char> model(bytes);
         if (fread(model.data(), 1, bytes, file.get()) != size_t(bytes)) return nullptr;
-        if (small && !verifiedSmall(model)) return nullptr;
+        if (useSmallModel && !verifiedSmall(model)) return nullptr;
         auto options = whisper_context_default_params();
         options.use_gpu = false;
         return whisper_init_from_buffer_with_params(model.data(), model.size(), options);
