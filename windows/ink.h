@@ -14,6 +14,7 @@ struct Item {
  shared_ptr<IUIAutomationElement> anchor;
  POINT offset{};
  size_t identity=0;
+ bool fixedPrice=false; RECT freezeAt{}; DWORD inputAt=0,verifiedPid=0;
  DWORD start{},writeTime{};
 };
 struct Layer {
@@ -247,7 +248,7 @@ bool anchorRect(Item& m,RECT& r,bool initial){
  BOOL password=TRUE,hidden=TRUE;
  BSTR name=nullptr;int pid=0;
  auto el=m.anchor.get();
- if(!el||FAILED(el->get_CurrentProcessId(&pid))||DWORD(pid)!=boundPid||
+ if(!el||FAILED(el->get_CurrentProcessId(&pid))||DWORD(pid)!=(m.verifiedPid?m.verifiedPid:boundPid)||
     FAILED(el->get_CurrentIsPassword(&password))||password||
     FAILED(el->get_CurrentIsOffscreen(&hidden))||hidden||
     FAILED(el->get_CurrentBoundingRectangle(&r))||IsRectEmpty(&r)||
@@ -274,6 +275,18 @@ bool reflow(){
 void tick(){
  if(items.empty())return;
  DWORD age=GetTickCount()-began;
+ // A price is a snapshot, not a live quote. Discard it on any physical
+ // input (including wheel/keyboard scrolling), or when the label moves/changes.
+ if(items.front().fixedPrice){
+  auto& m=items.front();LASTINPUTINFO i{sizeof i};RECT r{};
+  if(age>=5500||!GetLastInputInfo(&i)||i.dwTime!=m.inputAt||!stillValid()){
+   clear();return;
+  }
+  static DWORD checked=0;
+  if(GetTickCount()-checked>=125){checked=GetTickCount();
+   if(!anchorRect(m,r,false)||!EqualRect(&r,&m.freezeAt)){clear();return;}
+  }
+ }
  bool notes=items.front().shape=="note";
  if(age>=(notes?45000:lifetime)||!stillValid()){clear();return;}
  if(completed==int(items.size())){if(!notes&&!reflow())clear();return;}
@@ -317,7 +330,7 @@ void tick(){
  // lifetime and window identity at a lower frequency.
  SetTimer(bar,8,150,nullptr);
 }
-bool start(const vector<string>& args){
+bool start(const vector<string>& args,DWORD verifiedTextPid=0){
  vector<Item> scene;
  for(int i=4;i<4+limit&&!args[i].empty();i++){
   const auto& raw=args[i];
@@ -332,7 +345,7 @@ bool start(const vector<string>& args){
    return n.empty()||n.size()>3||n.find_first_not_of("0123456789")!=string::npos?-1:atoi(n.c_str());
   };
   int x=coord(),y=coord();
-  Item m;m.shape=read();m.text=wide(raw.substr(offset));
+  Item m;m.verifiedPid=verifiedTextPid;m.shape=read();m.text=wide(raw.substr(offset));
   bool track=!m.shape.empty()&&m.shape.front()=='@';
   if(track)m.shape.erase(0,1);
   if(x<0||y<0||m.text.size()>48||(m.shape=="write"&&m.text.empty())||

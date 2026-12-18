@@ -15,6 +15,11 @@ with sync_playwright() as pw:
  if(op==='placed')return window.placements?.shift()??true
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
+ if(op==='lowestPrice'){
+  if(window.holdPrice)await new Promise(resolve=>window.releasePrice=resolve)
+  if(window.mixedPrice)throw Error('The labeled prices use different currencies. Nothing marked.')
+  return 3
+ }
  if(op==='pointed')return 'Save'
  if(op==='notepadReview'){
   if(window.noNotepad)throw Error('Focus the editable Notepad document with no text selected.')
@@ -78,6 +83,17 @@ with sync_playwright() as pw:
   p.fill('#text',t);p.press('#text','Enter');p.wait_for_timeout(60)
  def count(op):return p.evaluate('op=>calls.filter(x=>x[0]===op).length',op)
  def fire(event,value=''):p.evaluate('a=>signal(...a)',[event,value])
+ # Read-only guide bypasses cloud providers and never arms, moves, or clicks.
+ baseline={op:count(op) for op in ['arm','act','chat','ask','look','ink','say']}
+ p.evaluate("submit('Mark down the lowest price')")
+ eventually("document.getElementById('message').textContent==='Lowest of 3 labels marked.'")
+ p.evaluate("window.mixedPrice=true");p.evaluate("submit('Highlight the cheapest price')")
+ eventually("document.getElementById('message').textContent.includes('different currencies')")
+ p.evaluate("window.mixedPrice=false;window.holdPrice=true;void submit('Mark the lowest price')")
+ eventually("!!window.releasePrice");p.evaluate("stop();window.releasePrice()")
+ eventually("document.getElementById('state').textContent==='Stopped'")
+ assert baseline=={op:count(op) for op in baseline} and count('lowestPrice')==3
+ p.evaluate("window.holdPrice=false")
  snap('ready')
  p.click('#sessionBtn');p.click('#micCheck');fire('check:micReady')
  assert 'Open Pictures' in p.inner_text('#micPrompt')

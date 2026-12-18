@@ -122,6 +122,10 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   done(!duplicate.find(L"Details",box,p)&&!stale.find(L"Details",box,p)?"true":"false");return;
  }
  if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
+ if(op=="priceProof"){
+  bool ok=Ink::items.size()==1&&Ink::items[0].fixedPrice&&Ink::items[0].text==L"Lowest labeled: INR 499";
+  done(ok?"true":"false");return;
+ }
  if(op=="inkProof"){
   POINT p{};GetCursorPos(&p);
   RECT pos{};GetWindowRect(Ink::plane.hwnd,&pos);
@@ -207,6 +211,14 @@ async function walkthrough(){
  await call('watch','off')
  if((await call('inkProof'))[2])throw Error('Reading overlay survived revocation')
  await call('trace','READING VERIFIED')
+ const priceBefore=await call('writingProof')
+ const numPrices=await call('lowestPrice')
+ if(numPrices!==2||!await call('priceProof'))throw Error('Wrong labeled-price comparison')
+ const priceAfter=await call('writingProof')
+ if(priceBefore.join()!==priceAfter.join())throw Error('Price guide sent physical input')
+ await call('stop')
+ if((await call('inkProof'))[2])throw Error('Price guide survived Stop')
+ await call('trace','PRICE GUIDE VERIFIED')
  stream={g:gen,started:performance.now(),read:Engine.replyStream(true)}
  const wire=await call('chat','local','',JSON.stringify({stream:true}),String(gen))
  if(stream.started||Engine.replyStream(true)(wire,true)!=='Hello తెలుగు world')throw Error('Incomplete WinHTTP stream')
@@ -462,7 +474,7 @@ page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style
 body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
 h1{font:normal clamp(36px,6vw,76px) Georgia;margin:22px 0}
 section{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}img{width:100%;border-radius:12px}small{font:12px Consolas;letter-spacing:1px;color:#646464}p{margin:8px 0 16px}
-</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small> <button style="border:0;padding:6px 12px;border-radius:12px;background:#e2ecec;color:#284449" onclick="this.innerText='Details open'">Details</button></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
+</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small> <small style="letter-spacing:0">Price: INR 899</small><small style="letter-spacing:0">Price: INR 499</small><span hidden>Price: INR 1</span> <button style="border:0;padding:6px 12px;border-radius:12px;background:#e2ecec;color:#284449" onclick="this.innerText='Details open'">Details</button></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
 for(const photo of document.images)photo.onclick=()=>{
   const name=photo.parentNode.querySelector("p").firstChild.textContent;
   document.title="Atlas - "+name;
@@ -670,6 +682,7 @@ assert 'Top mask verified' in log and 'Personal store ready' in log
 assert 'Acting | Click the last pointer' in log and opened, 'The image did not open'
 assert 'finished' in log and 'Paused |' not in log and 'Stopped | You have control.' not in log.split('Stop listening')[0]
 assert (evidence/'notes.png').exists() and 'INVOKE VERIFIED' in log and 'PREVIEW VERIFIED' in log
+assert 'PRICE GUIDE VERIFIED' in log, 'Two labeled prices did not produce a cancellable read-only mark'
 assert ink_visible and 'INK CLEAR' in log, 'Could not verify the desktop writing'
 assert ring_visible, 'Could not verify the guide ring in the desktop recording'
 assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'

@@ -94,11 +94,17 @@ function verbalReference(action,now){
   return {label:action.label,until:now+16000}
  return null
 }
+// This is a read-only local command, never a shopping, checkout or input action.
+function priceGuide(text){
+ const q=norm(text).replace(/ +/g,' ').replace(/^(?:hey[, ]+)?(?:(?:can|could|would) you (?:please )?(?:just )?|please )/,'').replace(/,? please$/,'')
+ return /^(?:mark(?: down)?|highlight|underline|circle|point (?:at|to|out)|show me) (?:the )?(?:lowest|cheapest)(?: visible| labeled)? price(?: (?:here|on (?:this page|my screen|the screen)))?$/.test(q)
+}
 function spokenRequest(raw,last,now){
  if(!raw||raw.length>800||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(raw))return ''
  const q=norm(raw).replace(/[।]+$/,'').replace(/ +/g,' ')
  if(/^(?:type|note|write|ask|follow up|search|google|tap|click|activate|invoke)\b/.test(q))return raw
  const phrase=q.replace(/^(?:hey[, ]+)?(?:(?:can|could|would) you (?:please )?|please |i(?:'d| would) like (?:you )?to )/,'').replace(/,? please$/,'')
+ if(/^(?:just )?open (?:my |the )?(?:web )?browser$/.test(phrase))return 'open browser'
  const ref=last&&now<last.until?last:null
  if(/^(?:again|once more|do that again|फिर से|మళ్ళీ|మళ్లీ)$/.test(phrase))return ref?.name||''
  if(/^(?:keep going|a (?:little|bit) (?:further|more)|more|थोड़ा और|ఇంకా కొంచెం)$/.test(phrase))
@@ -497,6 +503,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {priceGuide,planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

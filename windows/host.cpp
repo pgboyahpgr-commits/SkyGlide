@@ -148,7 +148,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
      L"again",L"a little further",L"the other way",L"circle it",L"show me more",
      L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
      L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
-     L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
+     L"open the browser",L"mark the lowest price",L"mark down the lowest price",L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
      L"zoom in",L"zoom out",L"start coding mode",L"what am I pointing at"}){
   if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return;
  }
@@ -444,6 +444,7 @@ void halt();
 #include "phone.h"
 #include "ink.h"
 #include "reading.h"
+#include "price_guide.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
 // WebView on every animation frame would trigger repeated browser layouts.
 struct Reveal { int width,height,radius,from; ULONGLONG start; } reveal{};
@@ -509,6 +510,7 @@ void bridge(const char* id,const char* raw,void*){
  DWORD flag=1;RegSetKeyValueW(HKEY_CURRENT_USER,reg,L"Tour",REG_DWORD,&flag,sizeof flag);
  done("true");return;
  }
+ if(op=="lowestPrice"){PriceGuide::start(id);return;}
  if(op=="downloads"){
  thread([seq=string(id),gen=int(epoch)](){
  string result=downloads();

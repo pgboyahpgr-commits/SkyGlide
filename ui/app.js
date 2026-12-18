@@ -1097,6 +1097,14 @@ async function next(task,steps,g){
   timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Ask again to review the window.')}},30000)
   return
  }
+ if(!steps.length&&Engine.priceGuide(task)){
+  lastPoint=buttonMap=null
+  try{
+   const count=await call('lowestPrice')
+   if(g===gen)finish('On screen','Lowest of '+count+' labels marked.','Visible labeled prices at scan time only. No clicks or purchases.',true)
+  }catch(e){if(g===gen)finish('Price guide',String(e.message||e).slice(0,230),'Only clearly labeled prices in the active browser are compared.',true)}
+  return
+ }
  const notes=steps.length?null:Engine.sideNotes(task)
  if(notes){
  lastPoint=buttonMap=null
@@ -1488,7 +1496,7 @@ async function submit(text,spoken=false,automaticScan=false){
   if(draft)return draftNavigation(draft,spoken)
   // Hands-free phrasing can use the embedded model without a prefix. Never
   // route an implicit request to a service or override a direct command.
-  if(spoken&&config.provider==='basic'&&!Engine.direct(text)&&Engine.sequence(text).length===1&&!/^walk me through\b/i.test(text)){
+  if(spoken&&config.provider==='basic'&&!Engine.priceGuide(text)&&!Engine.direct(text)&&Engine.sequence(text).length===1&&!/^walk me through\b/i.test(text)){
    let inferred
    try{inferred=LocalDrafts.request('Draft a plan to '+text)}catch{}
    if(inferred&&LocalDrafts.classify(inferred))return draftNavigation(inferred,spoken)
@@ -1709,7 +1717,7 @@ function renderCommands(){
  'Reviewed plans':['Walk me through open Notepad then snap right','Walk me through zoom in then scroll down'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
  'Screen writing':['Write on screen: Check units','Clear screen writing','Dictate in Notepad: Review the introduction'],
- 'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
+ 'Screen ink':['Mark the lowest price','Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],
  'My routines':(saved.routines||[]).map(r=>'Start '+r.name),
