@@ -157,7 +157,7 @@ jobs:
           retention-days: 5
   installer:
     runs-on: windows-2025
-    timeout-minutes: 22
+    timeout-minutes: 38
     needs: windows
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -173,6 +173,12 @@ jobs:
           ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315 # v1.8.2
           path: upstream-whisper
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 60199339bcff9092dd7273d371b52308c85a92de # b11000
+          path: upstream-llama
+          persist-credentials: false
       - name: Check package and compile per-user installer
         shell: pwsh
         run: |
@@ -181,6 +187,7 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne $expected) { throw 'Package digest mismatch' }
           Expand-Archive $zip dist
           ./windows/voice/build.ps1 -WhisperSource upstream-whisper
+          ./windows/planner/build.ps1 -LlamaSource upstream-llama
           if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and !(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
@@ -219,9 +226,11 @@ jobs:
               if ($link.TargetPath -ne (Join-Path $dest 'SkyGlide.exe')) { throw 'Incorrect sign-in target' }
             } elseif (Test-Path $shortcut) { throw 'Sign-in launch remained active' }
           }
-          foreach ($name in 'SkyGlide.exe','webview.dll','SkyVoice.dll','ggml-base-q5_1.bin','Whisper-LICENSE.txt','whisper.cpp-LICENSE.txt') {
+          foreach ($name in 'SkyGlide.exe','webview.dll','SkyVoice.dll','ggml-base-q5_1.bin','Whisper-LICENSE.txt','whisper.cpp-LICENSE.txt','SkyPlan.exe','qwen2.5-0.5b-instruct-q4_k_m.gguf','Qwen2.5-LICENSE.txt','llama.cpp-LICENSE.txt') {
             if ((Get-FileHash "$dest/$name").Hash -ne (Get-FileHash "dist/Windows/$name").Hash) { throw "Installed file mismatch for $name" }
           }
+          python tests/bundled_planner.py "$dest/SkyPlan.exe" "$dest/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+          if ($LASTEXITCODE) { throw 'Installed planner check failed' }
           (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() + "  SkyGlide-Setup-x64-unsigned.exe" | Set-Content "$setup.sha256" -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

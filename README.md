@@ -103,7 +103,7 @@ This [Windows recording](https://github.com/sivasaiboggu/SkyGlide/actions/runs/4
 
 With voice standby enabled, say **“Hey SkyGlide, draft a plan to open my calculator then put it on the left.”** The overlay lists the proposed steps. Review or change each step and use the current confirmation phrase, or say **“Stop.”** The bundled English intent model uses original phrase examples, not downloaded weights, for 15 common navigation actions. Unfamiliar wording can be declined. Clear direct voice commands still work as before.
 
-For broader phrasing within those same actions, there is a separate, optional text-only [local planner](docs/LOCAL-PLAN.md). Choose the compact 986 MB or expanded 3.3 GB Ollama preset if you want one; neither downloads automatically. It never switches to a paid provider or sends your screen.
+The full x64 installer includes a Qwen2.5 0.5B language model (491 MB) for unfamiliar phrasing within the same reviewed navigation actions. There is no separate download or key. The portable ZIP and PCs without AVX2 use the built-in rules and examples. If you already run Ollama, the compact or expanded [local planner](docs/LOCAL-PLAN.md) is still optional.
 
 ### Talk with a local model
 

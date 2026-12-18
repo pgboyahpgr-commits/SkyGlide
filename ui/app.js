@@ -21,7 +21,7 @@ let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let reviewPlan=null,revisingPlan=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null,live=false
-let verbalRef=null,hasEmbedded=false,hasSmall=false,retries=0
+let verbalRef=null,hasEmbedded=false,hasSmall=false,hasBundledPlanner=false,retries=0
 const readOnly=()=>startupOnly||live||readingPage
 const speechRoute=()=>saved.speechInput||(hasEmbedded?'embedded':'windows')
 const speechLanguage=()=>saved.language||(speechRoute()==='embedded'?'en':'auto')
@@ -1454,7 +1454,7 @@ function updateLocalDraftSettings(){
 $('useLocalDraftModel').onchange=updateLocalDraftSettings
 $('localDraftPreset').onchange=updateLocalDraftSettings
 // Local model output is data, not a command string. It never re-enters submit.
-async function draftNavigation(q,spoken){
+async function draftNavigation(q,spoken,bundledOnly=false){
  const revoked=stop(true),g=gen,v=targetVersion
  compact=false;view('main');busy=true;voiceRequest=spoken
  try{
@@ -1464,13 +1464,15 @@ async function draftNavigation(q,spoken){
   let ids=LocalDrafts.classify(q)
   if(!ids){
    if(!LocalDrafts.eligible(q))throw Error('I could not match that to supported navigation. No text was sent.')
-   if(!$('useLocalDraftModel').checked)throw Error('That wording is outside the built-in planner. Try “Draft a plan to open Calculator then snap left”, or enable your local model in Tools.')
-   show('Drafting locally','Waiting for your local text model…','No screen access. Stop cancels this request.')
+   const external=!bundledOnly&&$('useLocalDraftModel').checked
+   if(!external&&!hasBundledPlanner)
+    throw Error('That wording is outside the built-in planner. Try “Draft a plan to open Calculator then snap left”.')
+   show('Drafting locally',external?'Waiting for your selected Ollama model…':'Reading the request with the bundled model…','No screen access. Stop cancels this request.')
    const preset=$('localDraftPreset').value,settingsVersion=localDraftSettingsVersion
-   if(!['compact','expanded'].includes(preset))throw Error('Choose an installed planner.')
-   const wire=await call('localPlan',q.input,preset)
+   if(external&&!['compact','expanded'].includes(preset))throw Error('Choose an installed planner.')
+   const wire=external?await call('localPlan',q.input,preset):await call('bundledPlan',q.input)
    if(g!==gen)return
-   if(!$('useLocalDraftModel').checked||settingsVersion!==localDraftSettingsVersion||$('localDraftPreset').value!==preset)
+   if(external&&(!$('useLocalDraftModel').checked||settingsVersion!==localDraftSettingsVersion||$('localDraftPreset').value!==preset))
     throw Error('Local planner settings changed. Ask again.')
    ids=LocalDrafts.modelReply(wire,q)
   }
@@ -1499,7 +1501,8 @@ async function submit(text,spoken=false,automaticScan=false){
   if(spoken&&config.provider==='basic'&&!Engine.priceGuide(text)&&!Engine.direct(text)&&Engine.sequence(text).length===1&&!/^walk me through\b/i.test(text)){
    let inferred
    try{inferred=LocalDrafts.request('Draft a plan to '+text)}catch{}
-   if(inferred&&LocalDrafts.classify(inferred))return draftNavigation(inferred,spoken)
+   if(inferred&&(LocalDrafts.classify(inferred)||(hasBundledPlanner&&LocalDrafts.eligible(inferred))))
+    return draftNavigation(inferred,spoken,true)
   }
   requestedPlan=Engine.reviewedPlan(text)
  }catch(e){stop(true);if(/^draft (?:a |my )?plan\b/i.test(text)){compact=false;view('main');return show('No plan',e.message,'Nothing was sent or run.')}return reject(e)}
@@ -1810,7 +1813,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=fals
 call('tour').then(value=>{offerTour=value==='new'})
 const initialGeneration=gen
 const loadedPersonal=call('personal').catch(()=>null)
-Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false),call('speechSmallAvailable').catch(()=>false)]).then(([title,c,data,available,small])=>{
+Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false),call('speechSmallAvailable').catch(()=>false),call('bundledPlanner').catch(()=>false)]).then(([title,c,data,available,small,planner])=>{
+ hasBundledPlanner=planner==='qwen2.5'
+ $('bundledPlannerStatus').hidden=!hasBundledPlanner
  hasSmall=small===true
  hasEmbedded=available===true
  if(typeof data==='string'&&data){

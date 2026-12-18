@@ -11,6 +11,10 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args]);
  if(op==='config')return {provider:'basic',model:'',flags:'000000'};
+ if(op==='bundledPlanner')return location.search==='?bundle'?'qwen2.5':false;
+ if(op==='bundledPlan'){if(window.hold)await new Promise(r=>window.release=r);
+ return JSON.stringify({done:true,message:{content:JSON.stringify({steps:window.modelIds||['calculator','right']})}});}
+
  if(op==='localPlan'){if(window.modelDown)throw Error('Local planner unavailable');if(window.hold)await new Promise(r=>window.release=r);
  return JSON.stringify({done:true,message:{content:JSON.stringify({steps:window.modelIds||['calculator','right']})}});}
  if(op==='init')return 'Untitled - Notepad'; if(op==='personal')return '{}';
@@ -64,5 +68,30 @@ with sync_playwright() as pw:
  event('locked');assert not js("document.querySelector('#useLocalDraftModel').checked")
  assert js("document.querySelector('#localDraftPreset').disabled && document.querySelector('#localDraftPreset').value==='compact'")
  assert not count('ask') and not count('chat') and not count('voice') and not count('arm')
+
+ # The full installer uses the local model without checking the Ollama option.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?bundle')
+ wait("!document.querySelector('#bundledPlannerStatus').hidden")
+ event('focus')
+ submit('Draft a plan to open my calculator then place it in the middle')
+ wait("!document.querySelector('#planCard').hidden")
+ assert not count('bundledPlan')  # known navigation skips the language model
+ stop();submit(ask)
+ wait("!document.querySelector('#planCard').hidden")
+ assert count('bundledPlan')==1 and 'Snap right' in plan()
+ assert not count('localPlan') and not count('act') and not count('ask')
+ stop();js("window.modelIds=['notepad','right']");submit(ask)
+ wait("document.querySelector('#state').textContent==='No plan'")
+ assert not count('act')
+ stop();js("delete window.modelIds;window.hold=true");submit(ask)
+ wait("typeof window.release==='function'");stop();js("release()");p.wait_for_timeout(60)
+ assert js("document.querySelector('#planCard').hidden") and not count('act')
+ js("window.hold=false")
+ # Implicit voice must not send input to Ollama even if explicitly opted in
+ # for prefixed drafts.
+ box(True);event('focus');js("document.querySelector('#mic').click()");event('micReady')
+ event('heard','Kindly bring up calculator then position it on the right')
+ wait("!document.querySelector('#planCard').hidden")
+ assert count('bundledPlan')==4 and not count('localPlan') and not count('act')
  b.close()
-print('Panel passed: offline plan, two explicit local presets, change invalidation, missing model, valid/invalid result, Stop, changed target, lock, no autonomous or remote actions.')
+print('Panel passed: offline plan, bundled model, two explicit local presets, change invalidation, missing model, valid/invalid result, Stop, changed target, lock, no autonomous or remote actions.')

@@ -485,6 +485,7 @@ void resizeBar(int height){
 #include "background.h"
 #include "notepad.h"
 #include "local_plan.h"
+#include "bundled_plan.h"
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 string speakingTurn;
 void halt(){
@@ -581,6 +582,15 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(dockTalk&&(op=="act"||op=="look"||op=="arm"||op=="ask"||(op=="watch"&&arg!="off"))){
   bad("End the local conversation first.");return;
+ }
+ if(op=="bundledPlanner"){done(BundledPlan::installed()?"\"qwen2.5\"":"false");return;}
+ if(op=="bundledPlan"){
+  if(dockTalk||!LocalPlan::valid(arg)){bad("Invalid offline navigation request.");return;}
+  thread([seq=string(id),request=arg,gen=int(epoch)](){
+   auto result=BundledPlan::classify(request,gen);
+   const bool ok=gen==epoch&&!result.empty();
+   reply(web,seq.c_str(),ok?0:1,quote(ok?result:"The bundled planner could not draft that request. Try a shorter command.").c_str());
+  }).detach();return;
  }
  if(op=="localPlan"){
   const string preset=a[3],body=LocalPlan::body(arg,preset);

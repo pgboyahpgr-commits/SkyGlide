@@ -32,6 +32,10 @@ Source: "..\dist\Windows\SkyVoice.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\ggml-base-q5_1.bin"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\Whisper-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\whisper.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\SkyPlan.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\qwen2.5-0.5b-instruct-q4_k_m.gguf"; DestDir: "{app}"; Flags: ignoreversion nocompression
+Source: "..\dist\Windows\Qwen2.5-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\llama.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "update.ps1"; DestDir: "{app}"
 Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion
