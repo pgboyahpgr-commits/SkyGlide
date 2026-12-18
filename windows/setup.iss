@@ -44,12 +44,14 @@ Source: "..\dist\Windows\PRIVACY.md"; DestDir: "{app}"
 Source: "..\dist\Windows\ROADMAP.md"; DestDir: "{app}"
 
 [Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "signin"; Description: "Open SkyGlide when I sign in to Windows"; Flags: unchecked
 
 [InstallDelete]
 Type: files; Name: "{userstartup}\SkyGlide.lnk"; Tasks: not signin
 
 [Icons]
+Name: "{userdesktop}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; Tasks: desktopicon
 Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; Tasks: signin
 Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"
 Name: "{group}\Privacy"; Filename: "{app}\PRIVACY.md"

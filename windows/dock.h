@@ -81,25 +81,24 @@ void dockMenu(){
  if(result==4){halt();event("stop");}
  if(result==5)PostMessage(bar,WM_CLOSE,0,0);
 }
-HICON flightIcon(){
- using namespace Gdiplus;
- Bitmap icon(64,64,PixelFormat32bppARGB);
- {
- Graphics g(&icon);g.SetSmoothingMode(SmoothingModeAntiAlias);
- g.Clear(Color(0,0,0,0));SolidBrush ink(Color(19,27,44)),mint(Color(117,242,211)),blue(Color(156,191,255));
- g.FillEllipse(&ink,0,0,64,64);
- drawJoy(g,12,12,40);
- }
- HICON result=nullptr;icon.GetHICON(&result);
- return result?result:LoadIcon(nullptr,IDI_APPLICATION);
+// Application mark is the same multi-resolution resource as Explorer and Setup.
+// The compact dock uses this mark only while idle; live microphone cues stay intact.
+HICON wingIcon(int pixels){
+ // Keep one handle per supported DPI size instead of loading one per meter tick.
+ static const int sizes[]={16,20,24,32,40,48,64,128,256};
+ static HICON cache[9]{};
+ int slot=0;while(slot<8&&sizes[slot]<pixels)++slot;
+ if(!cache[slot])cache[slot]=reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
+    MAKEINTRESOURCEW(1),IMAGE_ICON,sizes[slot],sizes[slot],0));
+ return cache[slot];
 }
 void registerTray(){
- static HICON symbol=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1));
- if(!symbol)symbol=flightIcon();
- SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)symbol);
- SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)symbol);
+ HICON small=wingIcon(GetSystemMetrics(SM_CXSMICON)),large=wingIcon(GetSystemMetrics(SM_CXICON));
+ if(!small)small=LoadIcon(nullptr,IDI_APPLICATION);
+ SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)small);
+ SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)(large?large:small));
  tray.cbSize=sizeof tray;tray.hWnd=bar;tray.uID=11;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
- tray.uCallbackMessage=WM_APP+44;tray.hIcon=symbol;
+ tray.uCallbackMessage=WM_APP+44;tray.hIcon=small;
  lstrcpyW(tray.szTip,L"SkyGlide · Right-click for settings");
  Shell_NotifyIconW(NIM_ADD,&tray);
 }
@@ -118,13 +117,11 @@ void paintDock(HWND h){
  float pulse=reduced?0:clamp(meter.level,0.f,1.f);
  Pen glow(Color(80+int(pulse*130),127,248,215),1.4f);
  if(listening){float pad=5-2*pulse;g.DrawEllipse(&glow,pad,pad,52-2*pad,52-2*pad);}
- g.FillEllipse(&accent,8,8,36,36);
  if(listening){
+ g.FillEllipse(&accent,8,8,36,36);
  Pen mic(Color(12,38,44),1.7f);
  g.FillEllipse(&dark,23,16,6,12);g.DrawArc(&mic,19,19,14,13,0,180);
  g.DrawLine(&mic,26,32,26,36);g.DrawLine(&mic,22,36,30,36);
- }else{
- drawJoy(g,13,13,26);
  }
  float phase=reduced?0:float(GetTickCount()%97400)/145.f;
  Pen wave(mint,2.8f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
@@ -146,6 +143,10 @@ void paintDock(HWND h){
  }
  if(dockBusy)g.FillRectangle(&white,127,21,10,10);
  else{Pen arrow(Color(215,229,248),2.f);g.DrawLine(&arrow,126,28,132,22);g.DrawLine(&arrow,132,22,138,28);}
+ }
+ if(!listening){
+  int size=max(1,36*height/dockHeight);
+  if(auto icon=wingIcon(size))DrawIconEx(mem,8*w/dockWidth,8*height/dockHeight,icon,size,size,0,nullptr,DI_NORMAL);
  }
  BitBlt(screen,0,0,w,height,mem,0,0,SRCCOPY);
  SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);EndPaint(h,&ps);

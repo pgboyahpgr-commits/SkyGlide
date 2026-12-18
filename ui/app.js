@@ -346,7 +346,7 @@ function inputHint(){
  $('startupHint').textContent=standby?
   'Mic stays on locally. Say “'+(wakePhrase||'Hey SkyGlide')+', scroll down”. '+(config.wake?'Repeat the wake phrase for each request.':'Follow up for 15 seconds without repeating the name.')+' Nearby voices can trigger actions. Say “Go to sleep” to wait or “Stop listening” to mute.':
   start.value==='read'?'Say “Start hands free” and read the confirmation aloud to navigate.':
-  engine==='whisper'?'External speech requires a manual start.':'Tap Joy to start listening.'
+  engine==='whisper'?'External speech requires a manual start.':'Tap the wing to start listening.'
  $('inputPicker').hidden=engine!=='embedded'
  $('inputHelp').textContent=engine==='embedded'?'Audio stays on this PC. If your headset disconnects, listening stops.':
   engine==='windows'?'Uses the Windows speech input. Check the default device in Sound settings.':

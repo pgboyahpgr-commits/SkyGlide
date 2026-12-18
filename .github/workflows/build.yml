@@ -34,6 +34,7 @@ jobs:
       - run: python windows/build.py
       - name: Check archive and write checksum
         run: |
+          python tests/windows_icon.py
           unzip -t dist/SkyGlide-Windows-x64.zip
           grep -q 'Thomas Dimson and contributors' dist/Windows/NOTICE.txt
           cd dist

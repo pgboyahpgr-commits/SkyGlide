@@ -30,10 +30,10 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 ## Check the microphone before your first request
 
-1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The blue Joy icon and one microphone identify this preview.
+1. Quit the old copy from its tray menu before installing. Open SkyGlide again. RC3 uses a blue pearl cursor. New source builds use a folded mint wing with a copper tail, plus an optional desktop shortcut.
 2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
 3. Select the microphone you speak into. Use **Test microphone** before saving. This check asks for three English phrases in 30 seconds, measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
-4. Focus an app, tap Joy once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
+4. Focus an app, tap the microphone control once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
 
 After three missed phrases, **Check input and language** takes you directly to the microphone settings. For a flat level meter, check the hardware mute switch and desktop microphone permission in Windows. If the selected device disconnects, reconnect it or explicitly choose another. For Windows speech, set the default device in Windows Sound settings and install a compatible speech pack. Existing Windows speech selections are preserved on upgrade.
 
@@ -260,7 +260,7 @@ Settings persist in the current Windows account under `HKCU\Software\GlideCue`. 
 4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
 5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or waveform to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
 
-A single microphone starts continuous voice navigation. Low-confidence transcripts cannot approve actions. Tap Joy again to mute, or type a request in the expanded panel.
+A single microphone starts continuous voice navigation. Low-confidence transcripts cannot approve actions. Tap the microphone again to mute, or type a request in the expanded panel.
 
 ### What can run by voice?
 
