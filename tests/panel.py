@@ -85,12 +85,12 @@ with sync_playwright() as pw:
  def fire(event,value=''):p.evaluate('a=>signal(...a)',[event,value])
  # Read-only guide bypasses cloud providers and never arms, moves, or clicks.
  baseline={op:count(op) for op in ['arm','act','chat','ask','look','ink','say']}
- p.evaluate("submit('Mark down the lowest price')")
+ cmd("Mark down the lowest price")
  eventually("document.getElementById('message').textContent==='Lowest of 3 labels marked.'")
- p.evaluate("window.mixedPrice=true");p.evaluate("submit('Highlight the cheapest price')")
+ p.evaluate("window.mixedPrice=true");cmd("Highlight the cheapest price")
  eventually("document.getElementById('message').textContent.includes('different currencies')")
- p.evaluate("window.mixedPrice=false;window.holdPrice=true;void submit('Mark the lowest price')")
- eventually("!!window.releasePrice");p.evaluate("stop();window.releasePrice()")
+ p.evaluate("window.mixedPrice=false;window.holdPrice=true");cmd("Mark the lowest price")
+ eventually("!!window.releasePrice");fire("endSession");p.evaluate("window.releasePrice()")
  eventually("document.getElementById('state').textContent==='Stopped'")
  assert baseline=={op:count(op) for op in baseline} and count('lowestPrice')==3
  p.evaluate("window.holdPrice=false")
