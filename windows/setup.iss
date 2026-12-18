@@ -59,3 +59,7 @@ Name: "{userdesktop}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{
 Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"; Tasks: signin
 Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"
 Name: "{group}\Privacy"; Filename: "{app}\PRIVACY.md"
+
+[Run]
+; Finish-page launch is separate from the optional Windows sign-in task.
+Filename: "{app}\SkyGlide.exe"; Description: "Open SkyGlide"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent runasoriginaluser

@@ -1,6 +1,8 @@
 """Verify the actual icon resources inside the shipped portable executable (stdlib only)."""
 from pathlib import Path
 from struct import unpack_from
+import re
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +49,20 @@ def packaged_icons(image):
     return resources
 
 
+def check_panel_icon():
+    panel = (ROOT / "ui/index.html").read_text(encoding="utf-8")
+    mark = re.search(r'<div id="brand">(<svg\b.*?</svg>)SkyGlide</div>', panel, re.S)
+    assert mark, "missing SkyGlide panel brand"
+    packed = ET.parse(ROOT / "windows/skyglide.svg").getroot()
+    inline = ET.fromstring(mark.group(1))
+    assert packed.attrib["viewBox"] == inline.attrib["viewBox"]
+    def shape(el):
+        return el.tag, el.attrib, tuple(shape(child) for child in el)
+    assert tuple(map(shape, packed)) == tuple(map(shape, inline)), "panel and app brand disagree"
+
+
 def main():
+    check_panel_icon()
     ico = (ROOT / "windows/skyglide.ico").read_bytes()
     source = {}
     for i in range(unpack_from("<H", ico, 4)[0]):

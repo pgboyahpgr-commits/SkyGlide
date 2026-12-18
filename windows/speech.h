@@ -1,4 +1,5 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
+#include "voice/capture_watch.h"
 namespace Speech {
 string request(bool decode,string body,int generation){
  Handle session{WinHttpOpen(L"SkyGlide/0.12",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
@@ -85,8 +86,15 @@ string inputs(){
 }
 // Request the driver's communications processing graph. Available effects
 // depend on the endpoint. Never switch devices halfway through an utterance.
-template<class Consume>
-bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,const string& choice){
+const char* captureFailure(const VoiceCapture::Watch& health){
+ return health.ready()?
+  "The microphone stopped sending audio. Reconnect it or check Windows Sound > Input, then start again.":
+  "The microphone opened, but Windows sent no audio. Test that input in Windows Sound > Input, then start again.";
+}
+constexpr char micAccess[]="Windows denied microphone access. In Windows microphone privacy settings, allow microphone access for desktop apps, then retry.";
+template<class Consume,class Invalidate>
+VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,Invalidate invalidate,const string& choice){
+ using VoiceCapture::Start;
  Com<IMMDeviceEnumerator> devices;
  Com<IMMDevice> device;
  Com<IAudioClient2> client;
@@ -95,46 +103,72 @@ bool communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,const 
  props.cbSize=sizeof props;props.eCategory=AudioCategory_Communications;
  const DWORD flags=AUDCLNT_STREAMFLAGS_EVENTCALLBACK|AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|
                    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
- if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
+ HRESULT hr;
+ auto failed=[&](){return hr==E_ACCESSDENIED?Start::denied:Start::unavailable;};
+ if(FAILED(hr=CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
          IID_IMMDeviceEnumerator,(void**)&devices.p))||
-    FAILED(choice.empty()?devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p):
-      devices->GetDevice(wide(choice).c_str(),&device.p)))return false;
+    FAILED(hr=choice.empty()?devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p):
+      devices->GetDevice(wide(choice).c_str(),&device.p)))return failed();
  Com<IMMEndpoint> endpoint;
  EDataFlow flow=eRender;
- if(FAILED(device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
-    FAILED(endpoint->GetDataFlow(&flow))||flow!=eCapture||
-    FAILED(device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
-    FAILED(client->SetClientProperties(&props))||
-    FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
-    FAILED(client->SetEventHandle(signal))||
-    FAILED(client->GetService(IID_IAudioCaptureClient,(void**)&capture.p)))return false;
- if(id!=micEpoch)return true;
- if(FAILED(client->Start()))return false;
- post("micReady","communications",id);
+ if(FAILED(hr=device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
+    FAILED(hr=endpoint->GetDataFlow(&flow))||flow!=eCapture)return failed();
+ if(id!=micEpoch)return Start::handled;
+ auto begin=[&](bool processing)->HRESULT{
+  if(capture.p){capture->Release();capture.p=nullptr;}
+  if(client.p){client->Release();client.p=nullptr;}
+  if(FAILED(hr=device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
+     (processing&&FAILED(hr=client->SetClientProperties(&props)))||
+     FAILED(hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
+     FAILED(hr=client->SetEventHandle(signal))||
+     FAILED(hr=client->GetService(IID_IAudioCaptureClient,(void**)&capture.p)))return hr;
+  return id==micEpoch?client->Start():HRESULT_FROM_WIN32(ERROR_CANCELLED);
+ };
+ bool processing=true;
+ hr=begin(processing);
+ // Communications effects aren't supported by every USB/headset driver.
+ // Retry the same endpoint's ordinary shared stream once. A denied or
+ // cancelled session never tries another mode, and nothing switches inputs.
+ if(FAILED(hr)&&hr!=E_ACCESSDENIED&&id==micEpoch){
+  processing=false;
+  hr=begin(processing);
+ }
+ if(id!=micEpoch){if(SUCCEEDED(hr))client->Stop();return Start::handled;}
+ if(FAILED(hr))return failed();
+ VoiceCapture::Watch health(GetTickCount64());
  short frame[160]{};unsigned used=0;
  bool ok=true;
- while(id==micEpoch&&ok){
+ while(id==micEpoch&&ok&&!health.expired(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready==WAIT_TIMEOUT)continue;
   if(ready!=WAIT_OBJECT_0){ok=false;break;}
-  while(id==micEpoch){
+  while(id==micEpoch&&!health.expired(GetTickCount64())){
    BYTE* bytes=nullptr;UINT32 frames=0;DWORD status=0;
-   HRESULT hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
+   hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
    if(hr==AUDCLNT_S_BUFFER_EMPTY)break;
    if(FAILED(hr)){ok=false;break;}
    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)used=0;
    const bool silent=status&AUDCLNT_BUFFERFLAGS_SILENT;
+   if(frames&&!silent&&!bytes){
+    capture->ReleaseBuffer(frames);ok=false;break;
+   }
+   if(health.packet(GetTickCount64(),frames))post("micReady",processing?"communications":"shared",id);
    for(UINT32 i=0;i<frames;i++){
     frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
     if(used==160){consume(frame,sizeof frame);used=0;}
    }
-   if(FAILED(capture->ReleaseBuffer(frames))){ok=false;break;}
+   if(FAILED(hr=capture->ReleaseBuffer(frames))){ok=false;break;}
   }
  }
+ invalidate();
  client->Stop();
  SecureZeroMemory(frame,sizeof frame);
- if(!ok)post("micError","The microphone disconnected. Check the input and start again.",id);
- return true;
+ if(id==micEpoch){
+  const char* error=hr==E_ACCESSDENIED?micAccess:
+    !ok?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
+  post("micError",error,id);
+ }
+ return Start::handled;
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
@@ -157,6 +191,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
  VoiceGate gate;VoiceAnchor anchor{};
+ auto invalidate=[&](){if(engine)++engine->revision;};
  string pre,clip;int silence=0,voiced=0;unsigned index=0;bool previewed=false;
  auto consume=[&](const short* samples,DWORD length){
   if(diagnostic&&GetTickCount64()-start>=30000){
@@ -207,19 +242,28 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   }
  };
  if(signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
-  bool handled=communications(id,fmt,signal,consume,choice);
+  auto result=communications(id,fmt,signal,consume,invalidate,choice);
   CoUninitialize();
-  if(handled){CloseHandle(signal);return;}
+  if(result!=VoiceCapture::Start::unavailable){
+   CloseHandle(signal);
+   if(result==VoiceCapture::Start::denied)post("micError",micAccess,id);
+   return;
+  }
  }
+ if(id!=micEpoch){if(signal)CloseHandle(signal);return;}
  // An explicitly chosen mic is a privacy boundary. Do not try another one.
  if(!choice.empty()){
   if(signal)CloseHandle(signal);
   post("micError","Selected mic unavailable. Reconnect it or choose an input in Tools.",id);
   return;
  }
- if(!signal||waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT)){
+ MMRESULT open=signal?waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT):MMSYSERR_ERROR;
+ if(open){
   if(signal)CloseHandle(signal);
-  post("micError","Allow microphone access and select a 16 kHz compatible input.",id);return;
+  const char* error=open==MMSYSERR_ALLOCATED?"The Windows input is busy. Close other recording apps, then retry.":
+    open==WAVERR_BADFORMAT?"The default mic could not provide 16 kHz audio. Select an input in Tools and retry.":
+    "Could not open the Windows input. Test it in Windows Sound > Input and check microphone privacy settings.";
+  post("micError",error,id);return;
  }
  constexpr int count=32;
  short raw[count][160]{};WAVEHDR buffers[count]{};
@@ -230,21 +274,36 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   prepared++;
   if(waveInAddBuffer(input,&b,sizeof b)){prepared--;waveInUnprepareHeader(input,&b,sizeof b);break;}
  }
- bool running=prepared==count&&!waveInStart(input);
- if(running)post("micReady","",id);
+ bool running=id==micEpoch&&prepared==count&&!waveInStart(input);
+ VoiceCapture::Watch health(GetTickCount64());
  int slot=0;
- while(running&&id==micEpoch){
-  WaitForSingleObject(signal,40);
-  auto& b=buffers[slot];
-  if(!(b.dwFlags&WHDR_DONE))continue;
-  consume(raw[slot],b.dwBytesRecorded);
-  if(waveInAddBuffer(input,&b,sizeof b))running=false;
-  slot=(slot+1)%count;
+ short frame[160]{};unsigned used=0;
+ while(running&&id==micEpoch&&!health.expired(GetTickCount64())){
+  DWORD ready=WaitForSingleObject(signal,40);
+  if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){running=false;break;}
+  // Wakeups may coalesce. Drain ready buffers instead of adding 40 ms of
+  // latency per queued 10 ms frame while the worker is catching up.
+  for(int drained=0;drained<count&&running&&id==micEpoch&&!health.expired(GetTickCount64());drained++){
+   auto& b=buffers[slot];
+   if(!(b.dwFlags&WHDR_DONE))break;
+   DWORD samples=min(b.dwBytesRecorded,DWORD(sizeof raw[slot]))/sizeof(short);
+   if(health.packet(GetTickCount64(),samples))post("micReady","compatibility",id);
+   for(DWORD j=0;j<samples;j++){
+    frame[used++]=raw[slot][j];
+    if(used==160){consume(frame,sizeof frame);used=0;}
+   }
+   b.dwBytesRecorded=0;
+   if(waveInAddBuffer(input,&b,sizeof b))running=false;
+   slot=(slot+1)%count;
+  }
  }
+ invalidate();
  waveInReset(input);
  for(int i=0;i<prepared;i++)waveInUnprepareHeader(input,&buffers[i],sizeof(WAVEHDR));
  waveInClose(input);CloseHandle(signal);
  SecureZeroMemory(raw,sizeof raw);
- if(!running)post("micError","Could not start the selected microphone.",id);
+ SecureZeroMemory(frame,sizeof frame);
+ if(id==micEpoch)post("micError",running?captureFailure(health):
+  "Could not start or continue recording from the default microphone. Test it in Windows Sound > Input, then retry.",id);
 }
 }

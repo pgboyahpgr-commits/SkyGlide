@@ -30,8 +30,11 @@ jobs:
       - run: node --test tests/*.test.js
       - name: Check price label parsing and comparison
         run: g++ -std=c++17 -Wall -Wextra -pedantic tests/price_labels.cpp -o /tmp/price-labels && /tmp/price-labels
+      - name: Check microphone packet readiness and stall timeouts
+        run: g++ -std=c++17 -Wall -Wextra -pedantic tests/capture_watch.cpp -o /tmp/capture-watch && /tmp/capture-watch
       - run: python -m unittest discover -s tests -p test_change.py
       - run: python tests/panel.py
+      - run: python tests/panel_sizing.py
       - run: python -m unittest discover -s tests -p test_speech_comparison.py
       - run: python tests/speech_profiles.py
       - run: python tests/local_drafts_panel.py
@@ -212,9 +215,15 @@ jobs:
           try { ./windows/verify.ps1 -Path $setup -Thumbprint ('0' * 40) }
           catch { $rejected = $_.Exception.Message -like 'The file is unsigned*' }
           if (!$rejected) { throw 'The verifier must reject unsigned installers' }
+          python -m unittest discover -s tests -p test_installer_launch.py
+          if ($LASTEXITCODE) { throw 'Installer launch choice check failed' }
           $dest = Join-Path $env:RUNNER_TEMP 'SkyGlideTest'
           $process = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$dest" -Wait -PassThru
           if ($process.ExitCode) { throw 'Installer smoke test failed' }
+          $installedApp = Join-Path $dest 'SkyGlide.exe'
+          if (Get-Process -Name SkyGlide -ErrorAction SilentlyContinue | Where-Object Path -eq $installedApp) {
+            throw 'Silent setup should not open SkyGlide'
+          }
           $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'SkyGlide.lnk'
           if (Test-Path $shortcut) { throw 'Sign-in launch should default to off' }
           foreach ($choice in 'signin','!signin') {

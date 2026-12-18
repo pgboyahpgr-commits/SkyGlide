@@ -223,16 +223,25 @@ body{background:#0e1117}
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
 <div id="full">
-<header><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" class="logo">
+<header><div id="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="logo" aria-hidden="true">
   <defs>
-    <linearGradient id="sky-tile" x1="0" y1="0" x2=".86" y2="1">
-      <stop stop-color="#263f50"/><stop offset="1" stop-color="#101d32"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#352a35"/>
+      <stop offset="1" stop-color="#161b28"/>
+    </linearGradient>
+    <linearGradient id="ember" gradientUnits="userSpaceOnUse" x1="18" y1="13" x2="31" y2="32">
+      <stop stop-color="#ffc17c"/>
+      <stop offset="1" stop-color="#f16941"/>
     </linearGradient>
   </defs>
-  <rect x="1.5" y="1.5" width="61" height="61" rx="17" fill="url(#sky-tile)" stroke="#547080"/>
-  <path fill="#e6fff4" d="M9 35 53 12 38 30 24 37Z"/>
-  <path fill="#76dfcc" d="M24 37 38 30 53 12 39 44Z"/>
-  <path fill="#ffa66c" d="M24 37 32 41 20 52Z"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="17" fill="url(#tile)" stroke="#73515b" stroke-width="1.5"/>
+  <!-- Same cloud contours, gaze and warm palette as drawEmber in companion.h. -->
+  <g transform="translate(-10 -4) scale(1.62)">
+    <path d="M14 22C12 18 15 13 20 13C22 8 29 8 32 13C38 12 41 18 37 23C39 29 34 34 29 32C25 37 18 35 17 29C12 29 11 25 14 22Z"
+          fill="url(#ember)" stroke="#e68956" stroke-width=".7"/>
+    <ellipse cx="22.4" cy="22.2" rx="1.7" ry="3.4" fill="#2c1c24"/>
+    <ellipse cx="29.8" cy="21.8" rx="1.7" ry="3.4" fill="#2c1c24"/>
+  </g>
 </svg>SkyGlide</div>
 <button class="icon" id="commandsBtn" aria-label="Voice commands" title="Voice commands">?</button><button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit SkyGlide"></button></header>
 <div class="row" id="watchStrip" hidden><span class="fill" id="changes" aria-live="polite"></span><button id="watchStop">Stop watching</button></div>

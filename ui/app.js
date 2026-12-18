@@ -615,7 +615,12 @@ function layout(){
  if(layoutFrame)return
  layoutFrame=requestAnimationFrame(()=>{
  layoutFrame=0
- if(!compact||!dockEnabled)call('size',Math.ceil($('shell').getBoundingClientRect().height))
+ if(compact&&dockEnabled)return
+ const shell=$('shell')
+ // The native dock gives the WebView a 44px viewport. Measure the
+ // scrollable content, not just the box already clipped to that viewport.
+ const height=shell.scrollHeight+shell.offsetHeight-shell.clientHeight
+ call('size',Math.min(676,Math.max(height,Math.ceil(shell.getBoundingClientRect().height))))
  })
 }
 new ResizeObserver(layout).observe($('shell'))
