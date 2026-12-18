@@ -444,6 +444,8 @@ The script checks the APK version, application ID, debug flag, Internet permissi
 
 With a shopping comparison open in Chrome, Edge or Firefox, say **“Hey SkyGlide, mark down the lowest price.”** Or type **“Mark the lowest price.”** To open the default browser first, say **“Hey SkyGlide, open the browser.”** Opening it doesn't pick a shopping site.
 
+Try it locally: open [the sample comparison page](docs/price-guide-demo.html) from your source checkout in your browser. The Pebble clip lamp should be marked at INR 1,290.
+
 SkyGlide compares **visible, explicitly labeled current prices**, not every number on the page. For example, it can underline `Price: INR 499` beside `Price: INR 899`. The guide writes the amount on a temporary overlay; it does not edit the page, move your mouse, click, or buy anything. Screenshots and page text are not sent to a model. No extra service, API key or model download is needed.
 
 Labels must be accessible static text in one foreground browser document; amounts must be unambiguous, in the same currency (INR, USD, EUR or GBP), and use a supported number format. Bare dollar signs, decimal commas, malformed labels, mixed currencies and tied minima cause a refusal. Standalone amounts, shipping fees, coupons, old prices, other tabs and off-screen results are **not compared**. This is not a lowest-price search, a quote, or a total including tax or delivery. Stop, physical input, or a moved/changed target clears the mark; it also expires after about five seconds.
