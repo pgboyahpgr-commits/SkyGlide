@@ -97,6 +97,9 @@ class Main : ComponentActivity() {
                 Button({ startActivity(Intent(this@Main, TalkActivity::class.java)) }, Modifier.fillMaxWidth()) {
                     Text("Talk on this phone")
                 }
+                FilledTonalButton({ startActivity(Intent(this@Main, FocusActivity::class.java)) }, Modifier.fillMaxWidth()) {
+                    Text("Plan a focus session")
+                }
                 AvatarPicker(selected) { choice ->
                     getSharedPreferences("appearance", MODE_PRIVATE).edit { putString("avatar", choice.name) }
                     selected = choice

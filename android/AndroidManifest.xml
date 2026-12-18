@@ -15,6 +15,7 @@
   <activity android:name=".Main" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
+  <activity android:name=".FocusActivity" android:exported="false" android:excludeFromRecents="true"/>
   <activity android:name=".TalkActivity" android:exported="false" android:excludeFromRecents="true"/>
   <activity android:name=".CompanionActivity" android:exported="false" android:excludeFromRecents="true"/>
   <activity android:name=".Request" android:exported="false" android:excludeFromRecents="true" android:theme="@style/Glide" android:taskAffinity="dev.glidecue.request"/>

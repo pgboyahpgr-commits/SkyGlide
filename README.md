@@ -4,7 +4,11 @@
 
 SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
 
-[Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md)
+[Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
+
+## Reviewed voice workflows (source preview)
+
+The Windows reviewed plan and [Android Focus sessions](android/FOCUS.md) are implemented in this branch. The release candidate downloads below predate these changes. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
 
 ## Download 0.12.0 release candidate 3
 
