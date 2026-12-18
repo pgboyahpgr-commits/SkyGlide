@@ -7,6 +7,7 @@
 #include <winsock2.h>
 #include <wtsapi32.h>
 #include <windows.h>
+#include <appmodel.h>
 #include <mutex>
 #include <sstream>
 #include <map>
@@ -141,7 +142,7 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
  for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
-     L"hey SkyGlide",L"hey Glide",L"go to sleep",L"back to standby",L"mic off",
+     L"hey SkyGlide",L"hey Glide",L"clear screen writing",L"go to sleep",L"back to standby",L"mic off",
      L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
      L"explain as I scroll",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
      L"again",L"a little further",L"the other way",L"circle it",L"show me more",
@@ -481,10 +482,11 @@ void resizeBar(int height){
 }
 #include "invoke.h"
 #include "background.h"
+#include "notepad.h"
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 string speakingTurn;
 void halt(){
- speakingTurn.clear();Background::pending={};
+ speakingTurn.clear();Background::pending={};Notepad::clear();
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
 }
@@ -708,9 +710,22 @@ void bridge(const char* id,const char* raw,void*){
   done(quote(state));return;
  }
  if(op=="windows"){done(windowList());return;}
+ if(op=="notepadReview"||op=="notepadWrite"){
+  if(!listening||dockTalk||watch.hwnd){
+   Notepad::clear();armed=false;bad("Keep the microphone on and end conversation or screen help first.");return;
+  }
+  if(op=="notepadReview"){
+   armed=false;
+   const int draft=Notepad::review(arg);
+   if(!draft){bad("Use a supported Notepad document with no selection. Find boxes and unsupported editor versions can't receive text.");return;}
+   done("{\"id\":"+to_string(draft)+"}");return;
+  }
+  if(!Notepad::write(arg)){bad("Could not confirm insertion. Check Notepad before trying again.");return;}
+  done("true");return;
+ }
  if(op=="look"){
  if(watch.follow){bad("Stop reading before requesting a desktop action.");return;}
- unmark();ticket++;liveTicket=0;
+ Notepad::clear();unmark();ticket++;liveTicket=0;
  if(arg=="live"||arg=="changes"){
   if(arg=="changes"){
    if(!watch.remaining||a[3]!=watch.strip||GetForegroundWindow()!=watch.hwnd||GetTickCount64()<watch.nextScan||(listening&&!watch.voice)){
@@ -934,7 +949,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  HWND current=GetForegroundWindow();
  if(speechPreview&&(current!=target||!compactNative||!listening||(namedPreview&&!hints.fresh())))unmark();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
- if(valid(current)&&current!=target){badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
+ if(valid(current)&&current!=target){Notepad::clear();badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}
  POINT p{};GetCursorPos(&p);Ink::hover(p,current);if(abs(lastPoint.x-p.x)>6||abs(lastPoint.y-p.y)>6){event("move");lastPoint=p;}
  if(voice){SPVOICESTATUS st{};if(SUCCEEDED(voice->GetStatus(&st,nullptr))){
  bool speaking=st.dwRunningState==SPRS_IS_SPEAKING;if(spoken&&!speaking)event("quiet");spoken=speaking;}}

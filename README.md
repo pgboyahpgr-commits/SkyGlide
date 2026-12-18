@@ -119,6 +119,11 @@ With observation off, try **Move Atlas to the left in background**. Replace Atla
 
 ### Write on the desktop
 
+Say **Write on screen: Check these dates** to place a temporary note over the active window. The note does not type into the app, move the pointer, capture an image or contact a model. Say **Clear screen writing** to erase it. You can also say **Snap left** or **Snap right** in [voice standby](#control-windows-without-a-keyboard-shortcut), and use the pill's **STOP** button or say **Stop listening** to mute.
+
+For actual text entry, focus the body of a supported **Windows Notepad** document with no text selected. Say **Dictate in Notepad: Check these dates.** SkyGlide displays the exact line and a fresh one-time approval phrase. Read the phrase aloud, or say **Stop** to discard the draft. This is separate from generic manual dictation. The Windows bridge sends only to the reviewed editor control and checks its caret and text length, not the contents. If the document, caret or editor changes, or Notepad does not expose a compatible native editor, check the window and start over; the app never falls back to sending global keystrokes. Nothing is saved, submitted or uploaded. These additions are on the current source branch, not in the old RC3 download above.
+
+
 Open a non-sensitive window and leave some space beside it. Try these commands from the floating companion.
 
 | Say or type | What happens |

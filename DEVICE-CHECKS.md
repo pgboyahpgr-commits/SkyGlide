@@ -18,6 +18,12 @@ With the mic muted, type **Walk me through opening Notepad then snapping it righ
 
 Repeat with the mic on and a non-sensitive test document: **Walk me through zoom in then scroll down**. Say **Change this step to zoom out**. Read the *old* phrase (nothing should happen), then the new one. Cancel during the next review. Confirm no other action and repeat after locking and unlocking. Repeat on each recognition backend, with a real mic and speakers. A browser fixture or scripted Windows test does not validate acoustic accuracy or echo.
 
+### Hands-free writing and Notepad
+
+1. Enable voice standby once in Tools. With a disposable Notepad document or sample browser open, say **Hey SkyGlide, write on screen: Check the dates**. Check the centered overlay without any document or pointer movement. Say **Clear screen writing**, then **Snap right**. Press **STOP** in the compact pill while listening and check that speech does nothing until you explicitly enable the mic again.
+2. In a disposable Notepad document, say **Dictate in Notepad: Check the dates.** Verify the exact text, say the displayed phrase, and check insertion and Notepad's Undo. Do not assume every Windows 11 Notepad build exposes a compatible editor; an unsupported build must refuse rather than type into another app.
+3. Repeat with a selection, a moved caret, another tab in the same Notepad process, the Find or rename field, a different foreground window, a stale confirmation, a lock event, and Stop during confirmation. No new input should be delivered. If the OS cannot confirm a delivery, inspect the editor before retrying; do not replay automatically. Record the Notepad version and whether it used a focused native Edit or RichEdit control. Run these checks on actual Windows and with a physical microphone before claiming voice or editor compatibility.
+
 ## Android
 
 On Android 8+ with a system speech provider, select **Phone speech service**, cancel and verify that no mic starts. Repeat, allow the session and verify the 30-second limit. On Android 12+ with on-device recognition, test **Listen on device** offline and verify the 60-second limit. A missing language or local recognizer must never select another service. Repeat on a Bluetooth headset and the built-in mic. The emulator suite checks startup, permissions and the consent UI. It cannot establish acoustic quality or Bluetooth reliability.

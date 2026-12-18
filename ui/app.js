@@ -52,6 +52,18 @@ function confirmation(){
  const colors=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  return 'glide '+Array.from(crypto.getRandomValues(new Uint8Array(3)),i=>colors[i%colors.length]).join(' ')
 }
+const oldDictationCodes=new Set()
+function dictationCode(){
+ for(let attempts=0;attempts<12;attempts++){
+  const code=confirmation()
+  if(!oldDictationCodes.has(code)){
+   // Keep recently expired confirmations one-use across consecutive drafts.
+   if(oldDictationCodes.size>=24)oldDictationCodes.delete(oldDictationCodes.values().next().value)
+   oldDictationCodes.add(code);return code
+  }
+ }
+ throw Error('Could not create a fresh voice confirmation. Start a new request.')
+}
 const sessions=new Map([
  ['start hands free','hands'],['start hands-free','hands'],['start local conversation','talk'],
  ['follow visible text','read'],['watch this window','watch'],['explain as i scroll','live'],
@@ -655,6 +667,9 @@ function draw(){
  $('phoneReview').hidden=!canReviewOnPhone(pending)
  $('phoneReview').disabled=!!pending?.phone
  $('allow').disabled=!!pending?.phone
+ $('allow').hidden=!!pending?.dictation
+ $('dictation').hidden=!pending?.dictation
+ $('dictation').textContent=pending?.literal||''
  $('share').hidden=!sharing
  $('shell').classList.toggle('sharing',!!sharing)
  $('connection').textContent=providerName()
@@ -1304,8 +1319,9 @@ $('phoneReview').onclick=async()=>{
  }catch{}
  if(p===pending){stop(true);show('Cancelled','No valid phone approval.','Ask again when ready.')}
 }
-async function approve(fromPhone=false){
+async function approve(fromPhone=false,spokenProof=''){
  const p=pending;if(!p||p.g!==gen||readOnly()||(p.phone&&fromPhone!==true))return
+ if(p.dictation&&(!listening||p.code!==spokenProof))return
  pending=null;clearTimeout(timer);drive=true;show('Acting',p.desc,'Move the pointer to cancel.')
  try{if(fromPhone!==true)await call('arm')}catch(e){if(p.g===gen)reject(e);return}
  // Allow local navigation to respond quickly. Reviewed actions keep their cancellation window.
@@ -1319,6 +1335,12 @@ async function approve(fromPhone=false){
  drive=false
  waitingForLaunch=queue.length>0
  try{
+ if(p.dictation){
+  await call('notepadWrite',p.args[0])
+  if(gen!==p.g)return
+  if(listening&&(hands||dockEnabled)){compact=true;view('main')}
+  return finish('Text inserted','Text inserted in Notepad.','Use Notepad Undo if needed. Nothing was saved or submitted.')
+ }
  if(p.a.kind==='background'){
   let result=await call('moveWindow',p.args[0])
   for(let delay=16;result==='waiting'&&p.g===gen;delay=Math.min(100,delay*2)){
@@ -1373,9 +1395,31 @@ async function approve(fromPhone=false){
  await wait(900);await next(p.task,[...p.steps,p.desc],p.g)
  }catch(e){if(gen===p.g)reject(e)}
 }
+async function reviewDictation(text,spoken){
+ const blocked=readOnly()||watching
+ stop(true)
+ if(blocked||!listening||!hands||!spoken)
+  return show('Notepad dictation','Use hands-free listening, then say your line aloud.','This path never takes a screenshot or sends text to a model.')
+ const g=gen
+ busy=true;compact=false
+ $('heard').textContent='';$('text').value='';view('main')
+ show('Checking editor','Looking for the focused Notepad document…')
+ try{
+  const draft=await call('notepadReview',text)
+  if(g!==gen)return
+  if(!Number.isInteger(draft?.id)||draft.id<1)throw Error('Focus an editable Notepad document first.')
+  const code=dictationCode()
+  pending={g,a:{kind:'notepad'},args:[draft.id],desc:'Insert text in Notepad',dictation:true,code,literal:text}
+  show('Review dictation','Insert this line in Notepad?','Say “'+code+'” to insert once, or “Stop” to discard.')
+  timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Notepad draft discarded.')}},30000)
+ }catch(e){if(g===gen){stop(true);reject(e)}}
+}
 async function submit(text,spoken=false,automaticScan=false){
  if(talk)return
  text=text.trim();if(!text)return
+ let literal
+ try{literal=Engine.notepadDraft(text)}catch(e){stop(true);return reject(e)}
+ if(literal!==null)return reviewDictation(literal,spoken)
  const replacement=text.match(/^change this step to (.+)$/i)
  if(reviewPlan&&pending&&replacement)return replaceStep(replacement[1])
  let requestedPlan
@@ -1473,7 +1517,7 @@ window.signal=(name,data)=>{
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';$('heard').textContent='';draw()},1800)
  }break
- case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
+ case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||$('state').textContent==='Checking editor'||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break
@@ -1540,7 +1584,8 @@ window.signal=(name,data)=>{
  const approval=Engine.norm(data)
  if(offer)return answerOffer(approval)
  if(!pending&&/^glide (?:blue|red|green|orange|gold|silver|purple|white|yellow|brown|pink|black) /.test(approval))return
- if(pending?.code&&approval===pending.code){approve();return}
+ if(pending?.code&&approval===pending.code){approve(false,approval);return}
+ if(pending?.dictation)return
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
  if(reviewPlan&&busy){
   const change=turn.body.match(/^change this step to (.+)$/i)
@@ -1590,6 +1635,7 @@ function renderCommands(){
  'Background windows':['Scroll Atlas down in background','Move Atlas to the left in background','Undo background move'],
  'Reviewed plans':['Walk me through open Notepad then snap right','Walk me through zoom in then scroll down'],
  'Side notes':['Note Check the budget; Confirm the dates','Summarize this window','Clear notes','Activate button Save'],
+ 'Screen writing':['Write on screen: Check units','Clear screen writing','Dictate in Notepad: Review the introduction'],
  'Screen ink':['Write Check units here','Write Start here at number 23','Circle number 22 and underline number 35','Annotate this diagram','Clear annotations'],
  'Explain on screen':['Circle number 23','Highlight Save','Draw an arrow to Help'],
  'Find & select':['Show buttons','Point to button two','Click that','Show grid','Point to number 33'],

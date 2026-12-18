@@ -1,6 +1,6 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
-constexpr int dockWidth=154,dockHeight=52;
+constexpr int dockWidth=176,dockHeight=52;
 bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false,dockTalk=false,dockRead=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 // Time-based spring adapted from Joyride VoiceBars (see NOTICE.txt).
@@ -111,8 +111,8 @@ void paintDock(HWND h){
  Graphics g(mem);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
  g.ScaleTransform(w/float(dockWidth),height/float(dockHeight));
  Color mint=listening?Color(120,249,210):Color(177,199,255);
- LinearGradientBrush bg(Point(0,0),Point(154,52),Color(32,43,62),Color(11,15,25));
- g.FillRectangle(&bg,0,0,154,52);
+ LinearGradientBrush bg(Point(0,0),Point(dockWidth,52),Color(32,43,62),Color(11,15,25));
+ g.FillRectangle(&bg,0,0,dockWidth,dockHeight);
  SolidBrush accent(mint),dark(Color(14,27,40)),white(Color(236,244,255));
  float pulse=reduced?0:clamp(meter.level,0.f,1.f);
  Pen glow(Color(80+int(pulse*130),127,248,215),1.4f);
@@ -141,8 +141,17 @@ void paintDock(HWND h){
  StringFormat center;center.SetAlignment(StringAlignmentCenter);
  g.DrawString(label,-1,&small,PointF(82,29),&center,&tag);
  }
- if(dockBusy)g.FillRectangle(&white,127,21,10,10);
- else{Pen arrow(Color(215,229,248),2.f);g.DrawLine(&arrow,126,28,132,22);g.DrawLine(&arrow,132,22,138,28);}
+ if(listening||dockBusy||dockWatch){
+  SolidBrush stopBg(Color(71,41,49)),stopInk(Color(255,227,227));
+  g.FillEllipse(&stopBg,120,6,54,40);
+  g.FillRectangle(&stopInk,143,14,8,8);
+  FontFamily segoe(L"Segoe UI");Font stopText(&segoe,9,FontStyleBold,UnitPixel);
+  StringFormat centered;centered.SetAlignment(StringAlignmentCenter);
+  g.DrawString(L"STOP",-1,&stopText,PointF(147,25),&centered,&stopInk);
+ }else{
+  Pen arrow(Color(215,229,248),2.f);
+  g.DrawLine(&arrow,141,28,147,22);g.DrawLine(&arrow,147,22,153,28);
+ }
  }
  if(!listening){
   int size=max(1,36*height/dockHeight);
@@ -160,7 +169,10 @@ LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_LBUTTONDOWN:{
  RECT r;GetClientRect(h,&r);int x=LOWORD(lp)*dockWidth/max(1L,r.right);
  if(x<50)event("dockMic");
- else if(x>=116&&dockBusy){halt();event("stop");}
+ else if(x>=116&&(listening||dockBusy||dockWatch)){
+  // Revoke on the native side before waiting for the WebView to repaint.
+  ++micEpoch;listening=false;meter={};halt();InvalidateRect(dock,nullptr,FALSE);event("stop");
+ }
  else if(x>=116){SetForegroundWindow(bar);event("focus");}
  else if(dockWatch&&HIWORD(lp)*dockHeight/max(1L,r.bottom)>25)event("endSession");
  else{ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}

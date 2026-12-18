@@ -16,6 +16,15 @@ with sync_playwright() as pw:
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
  if(op==='pointed')return 'Save'
+ if(op==='notepadReview'){
+  if(window.noNotepad)throw Error('Focus the editable Notepad document with no text selected.')
+  if(window.waitNotepad)await new Promise(resolve=>window.resumeNotepad=resolve)
+  return {id:61}
+ }
+ if(op==='notepadWrite'){
+  if(window.changedEditor)throw Error('Could not confirm insertion. Check Notepad before trying again.')
+  return true
+ }
  if(op==='planMove')return {id:44,title:'Atlas'}
  if(op==='moveWindow')return 'waiting'
  if(op==='verifyMove')return 'verified'
@@ -771,6 +780,59 @@ with sync_playwright() as pw:
  fire('locked');fire('heard',code() if p.is_visible('#review') else second)
  assert len(acted())==3 and p.is_hidden('#planCard')
  assert not errors,errors
+ # Standby, annotation and local dictation all exercised through the same
+ # mic events as Windows; only the OS bridge is simulated.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?writing#standby')
+ eventually("calls.some(c=>c[0]==='mic'&&c[1]==='on')")
+ fire('micReady');fire('heard','Write on screen: not addressed')
+ assert not count('ink')
+ fire('heard','Hey SkyGlide, write on screen: Check the totals.')
+ eventually("calls.some(c=>c[0]==='ink')")
+ assert p.evaluate("calls.find(c=>c[0]==='ink').at(-1)")=='500,425,write,Check the totals.'
+ assert not count('act') and not count('ask')
+ fire('heard','Clear screen writing');assert p.text_content('#state')=='Cleared'
+ # Screen writing must not depend on cursor position, a keyboard shortcut,
+ # window screenshot, cloud key or model response.
+ fire('heard','Hey Glide, snap left')
+ eventually("calls.some(c=>c[0]==='act'&&c[3]==='snap left')")
+ fire('heard','Dictate in Notepad: Draft text; never Press Enter.')
+ eventually("!!document.querySelector('#dictation:not([hidden])')")
+ first=code()
+ assert p.text_content('#dictation')=='Draft text; never Press Enter.'
+ assert p.is_hidden('#allow') and not count('notepadWrite')
+ fire('heard','Glide approve');fire('heard','Open Terminal')
+ assert not count('notepadWrite') and p.is_visible('#dictation')
+ fire('heard','Stop');fire('heard',first)
+ assert p.is_hidden('#dictation') and not count('notepadWrite')
+ fire('heard','Dictate in Notepad: This stays local.')
+ eventually("!!document.querySelector('#dictation:not([hidden])')")
+ second=code();assert second!=first
+ fire('heard',first);assert not count('notepadWrite')
+ p.evaluate("window.changedEditor=true")
+ fire('heard',second)
+ eventually("document.querySelector('#state').textContent==='Paused'")
+ assert count('notepadWrite')==1 and p.is_hidden('#dictation')
+ assert p.evaluate("calls.filter(c=>c[0]==='notepadWrite').at(-1)")==['notepadWrite','61']
+ p.evaluate("window.changedEditor=false")
+ fire('heard','Dictate in Notepad: Finish the checklist.')
+ eventually("!!document.querySelector('#dictation:not([hidden])')")
+ third=code();fire('heard',third);fire('partial','Stop');fire('heard','Stop')
+ p.wait_for_timeout(420)
+ assert count('notepadWrite')==1 and p.is_hidden('#dictation')
+ p.evaluate('window.waitNotepad=true')
+ fire('heard','Dictate in Notepad: Switch away during review.')
+ eventually("typeof window.resumeNotepad==='function'")
+ fire('target','Other site')
+ p.evaluate('window.waitNotepad=false;window.resumeNotepad()')
+ assert p.is_hidden('#dictation')
+ fire('heard','Dictate in Notepad: Only a plain local line.')
+ eventually("!!document.querySelector('#dictation:not([hidden])')")
+ fire('heard',code());eventually("document.querySelector('#state').textContent==='Text inserted'")
+ assert count('notepadWrite')==2 and count('act')==1
+ assert not count('ask') and not count('chat') and not count('sendReply')
+ fire('heard','Stop listening');assert p.get_attribute('#mic','aria-pressed')=='false'
+ assert not errors,errors
+ print('PASS: voice standby, centered local ink, window snap, and one-use Notepad dictation')
  print('PASS: two-step reviewed plan, redirects, fresh spoken approval, foreground change, stop, and lock')
  print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()

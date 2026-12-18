@@ -392,9 +392,24 @@ function checkInk(marks){
  return {x:m.x,y:m.y,shape:m.shape,text:m.text.trim()}
  })
 }
+// The literal is separate from the navigation grammar. Reject invalid
+// reserved requests instead of forwarding them to a model.
+function notepadDraft(text){
+ const match=text.trim().match(/^dictate (?:in|into) notepad(?:[,:]| +|$)([\s\S]*)$/i)
+ if(!match)return null
+ const value=match[1].trim().replace(/^[:,] +/,'').trim()
+ if(!value||value.length>240||!value.isWellFormed()||/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(value))
+  throw Error('Say “Dictate in Notepad:” and one line up to 240 characters.')
+ return value
+}
 function inkRequest(text){
  text=text.trim().replace(/^(?:please|can you|could you) +/i,'')
- if(/^(?:clear|erase|hide) (?:the |all )?(?:ink|drawings|annotations|screen notes)$/i.test(norm(text)))return []
+ if(/^(?:clear|erase|hide) (?:the |all )?(?:ink|drawings|annotations|screen notes|screen writing)$/i.test(norm(text)))return []
+ const screen=text.match(/^write on (?:the )?(?:screen|desktop)(?:[,:]| +|$)([\s\S]*)$/i)
+ if(screen){
+ const line=screen[1].trim().replace(/^[:,] +/,'').trim()
+ return checkInk([{shape:'write',text:line,x:500,y:425}])
+ }
  if(!/^(write |underline |circle |highlight |draw an arrow to )/i.test(text))return null
  const parts=text.split(/\s*;\s*|,?\s+(?:and then |then |and )(?=(?:circle|highlight|underline|draw an arrow to|write) )/i)
  if(parts.length===1&&!/^(write|underline) /i.test(text))return null
@@ -482,6 +497,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {planSteps,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

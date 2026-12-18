@@ -39,6 +39,11 @@ class Reply(BaseHTTPRequestHandler):
 fixture=HTTPServer(('127.0.0.1',0),Reply)
 source=native.read_text(encoding='utf-8').replace('local?11434:443',f'local?{fixture.server_port}:443')
 native.write_text(source.replace('if(locked&&op!="stop"',r'''
+ if(op=="writingProof"){
+  POINT p{};LASTINPUTINFO input{sizeof input};
+  if(!GetCursorPos(&p)||!GetLastInputInfo(&input)){bad("No input sample");return;}
+  done("["+to_string(p.x)+","+to_string(p.y)+","+to_string(input.dwTime)+"]");return;
+ }
  if(op=="hoverFixture"){
   RECT box{};
   if(!region(target,box)){bad("No fixture window");return;}
@@ -267,6 +272,17 @@ async function walkthrough(){
  if(activated[0]!==before[0]||activated[1]!==before[1]||
     !(await call('look','buttons')).labels.some(([label])=>label==='Details open'))throw Error('Invoke result not verified')
  await call('trace','INVOKE VERIFIED')
+ let wrongEditor=false
+ try{await call('notepadReview','Test fixture must not accept dictation')}catch{wrongEditor=true}
+ if(!wrongEditor)throw Error('Dictation review accepted a non-Notepad process')
+ quietMotion=true;draw()
+ const inputBefore=await call('writingProof')
+ await submit('Write on screen: Verified without keyboard input.',true)
+ if($('state').textContent!=='On screen'||(await call('inkProof'))[2]!==1)throw Error('Screen writing did not appear')
+ if(JSON.stringify(await call('writingProof'))!==JSON.stringify(inputBefore))throw Error('Screen writing touched the pointer or input')
+ await submit('Clear screen writing',true)
+ if((await call('inkProof'))[2])throw Error('Writing survived the clear request')
+ await call('trace','LOCAL WRITING AND APP GUARD VERIFIED')
  quietMotion=initialMotion;draw()
  for(let [phrase,ms,hold] of [
  ['Snap right',1050,2000],
@@ -604,7 +620,7 @@ finally:
     fixture.server_close()
 log=timeline.read_text(encoding='utf-8')
 print(log.encode('ascii','backslashreplace').decode('ascii'))
-assert 'REVIEWED PLAN VERIFIED' in log
+assert 'REVIEWED PLAN VERIFIED' in log and 'LOCAL WRITING AND APP GUARD VERIFIED' in log
 assert 'BACKGROUND SCROLL VERIFIED' in log and (work/'scrolled.txt').read_text()=='moved'
 assert 'Stream verified' in log and 'Window grant revoked' in log
 assert 'Top mask verified' in log and 'Personal store ready' in log

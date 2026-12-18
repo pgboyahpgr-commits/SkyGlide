@@ -351,3 +351,19 @@ test('reviewed plans use a short local vocabulary and validate the entire reques
    'walk me through zoom in then open Calculator\nthen press enter'])
   assert.throws(()=>E.reviewedPlan(request))
 })
+
+test('screen writing is a single center annotation with literal text',()=>{
+ assert.deepEqual(E.inkRequest('Write on screen: Save then Send; do not click.'),[
+  {shape:'write',text:'Save then Send; do not click.',x:500,y:425}])
+ assert.deepEqual(E.inkRequest('Clear screen writing.'),[])
+ assert.throws(()=>E.inkRequest('Write on screen:'))
+ assert.throws(()=>E.inkRequest('Write on screen: a\u202eb'))
+})
+test('Notepad dictation cannot become ordinary navigation or generic typing',()=>{
+ assert.equal(E.notepadDraft('Dictate in Notepad: One line; keep punctuation.'),'One line; keep punctuation.')
+ assert.equal(E.notepadDraft('Dictate in Notepad, Open Terminal'), 'Open Terminal')
+ assert.equal(E.notepadDraft('Dictate into Notepad Hello.'),'Hello.')
+ assert.equal(E.notepadDraft('Open Notepad'),null)
+ for(const text of ['Dictate in Notepad:', 'Dictate in Notepad: A\nB', 'Dictate in Notepad: A\u202eB',
+ 'Dictate in Notepad: '+ 'a'.repeat(241)])assert.throws(()=>E.notepadDraft(text))
+})
