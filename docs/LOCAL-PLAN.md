@@ -27,5 +27,6 @@ The model uses [Ollama structured outputs](https://docs.ollama.com/capabilities/
 - `python tests/local_plan_payload.py`: compile and exercise both native request shapes, strict preset selection and text limits; requires a C++17 compiler (no Ollama needed).
 - `python tests/local_drafts_panel.py`: assembled panel with mocked OS, microphone, and model bridges. Verifies the bundled and opt-in routes, visible review, cancellation, no remote fallback, and locking.
 - `python tests/bundled_planner.py <SkyPlan.exe> <model.gguf>`: real inference, strict inputs, and missing-weight handling with the packaged worker.
+- `node tests/bundled-planner-eval.js <SkyPlan.exe> <model.gguf>`: additional held-out phrasing, pre-inference rejection, and one-shot worker timing.
 - To test the optional weights on Windows, start Ollama, enable the checkbox, say “Draft a plan to kindly bring up calculator then position it on the right,” and inspect both steps. Stop before approving. Repeat with Ollama closed: no cloud fallback or OS input should occur.
 - The optional weights have not been benchmarked live or on a physical Windows microphone. Fixture timings are not end-to-end latency or accuracy measurements.

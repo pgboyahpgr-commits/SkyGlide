@@ -67,8 +67,11 @@ int classify(const char * path, int clauses) {
     const std::string prompt =
         "<|im_start|>system\n"
         "Map every navigation clause in order to an exact ID, or use empty steps if unsupported. "
-        "IDs: notepad calculator pictures downloads documents left right center maximize restore scrollup scrolldown zoomin zoomout resetzoom. "
-        "Open calc then snap right => {\"steps\":[\"calculator\",\"right\"]}.<|im_end|>\n"
+        "Apps and folders: notepad calculator pictures downloads documents. "
+        "Window actions: left right center maximize restore. "
+        "Page actions: scroll up=scrollup, scroll down=scrolldown, zoom in=zoomin, zoom out=zoomout, normal zoom=resetzoom. "
+        "Open calc then snap right => {\"steps\":[\"calculator\",\"right\"]}. "
+        "Scroll down => {\"steps\":[\"scrolldown\"]}.<|im_end|>\n"
         "<|im_start|>user\n" + request + "<|im_end|>\n<|im_start|>assistant\n";
     llama_token tokens[512];
     const int count = llama_tokenize(vocab, prompt.c_str(), static_cast<int>(prompt.size()),
