@@ -914,12 +914,12 @@ function stop(silent=false){
  if(!silent)show('Stopped','You have control.',listening?'Still listening. Say “stop listening” to mute.':'')
  return revoked
 }
-function finish(state,note,hint=''){
+function finish(state,note,hint='',silentReply=false){
  reviewPlan=null
  clearTimeout(timer);pending=null;busy=false;drive=false
  if(compact&&dockEnabled&&(['Reply','Open windows','Routine','Under the pointer'].includes(state)||(state==='On screen'&&note.length>28&&!config.speak)||(state==='Guide'&&note.length>60&&!config.speak))){compact=false;view('main')}
  if(history.length)history.at(-1).reply=note
- const silent=scanning;scanning=false
+ const silent=scanning||silentReply;scanning=false
  show(state,note,hint);if(!silent)say(note)
 }
 function reject(e){revisingPlan=false;drive=waitingForLaunch=false;queue=[];compact=false;view('main');finish('Paused',String(e.message||e).slice(0,240),'Try another instruction or change Preferences.')}
@@ -1044,7 +1044,7 @@ async function showNotes(values,frame,g){
  if(g!==gen)return
  finish('Side notes',cards.length===1?'One note on screen':cards.length+' notes on screen','Say “Clear notes” to dismiss. Nothing was typed.')
 }
-async function drawInk(marks,frame,g,note='',anchors=[]){
+async function drawInk(marks,frame,g,note='',anchors=[],local=false){
  if(g!==gen)return
  Engine.check({kind:'answer',note})
  const items=Engine.checkInk(marks)
@@ -1052,7 +1052,7 @@ async function drawInk(marks,frame,g,note='',anchors=[]){
  await call('ink',frame.id,speed,...items.map((m,i)=>[m.x,m.y,(anchors[i]?.label?'@':'')+m.shape,m.text].join(',')))
  if(g!==gen)return
  const summary=items.length===1?'One annotation':items.length+' annotations'
- finish('On screen',note||summary,'Say “Clear annotations” to erase. Nothing was typed.')
+ finish('On screen',note||summary,'Say “Clear annotations” to erase. Nothing was typed.',local)
 }
 async function next(task,steps,g){
  if(gen!==g)return
@@ -1085,10 +1085,10 @@ async function next(task,steps,g){
  const ink=steps.length?null:Engine.inkRequest(task)
  if(ink){
  buttonMap=lastPoint=null
- if(!ink.length)return finish('Cleared','Annotations removed.')
+ if(!ink.length)return finish('Cleared','Annotations removed.','',true)
  const frame=await call('look',ink.some(i=>i.label)?'labels':'basic')
  if(g!==gen)return
- return drawInk(Engine.placeInk(ink,frame),frame,g,'',ink)
+ return drawInk(Engine.placeInk(ink,frame),frame,g,'',ink,true)
  }
  let d=steps.length?null:Engine.direct(task)
  const messages=steps.length?null:Engine.conversation(task,lastChat,Date.now())
@@ -1339,7 +1339,7 @@ async function approve(fromPhone=false,spokenProof=''){
   await call('notepadWrite',p.args[0])
   if(gen!==p.g)return
   if(listening&&(hands||dockEnabled)){compact=true;view('main')}
-  return finish('Text inserted','Text inserted in Notepad.','Use Notepad Undo if needed. Nothing was saved or submitted.')
+  return finish('Text inserted','Text inserted in Notepad.','Use Notepad Undo if needed. Nothing was saved or submitted.',true)
  }
  if(p.a.kind==='background'){
   let result=await call('moveWindow',p.args[0])
