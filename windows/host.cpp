@@ -581,11 +581,12 @@ void bridge(const char* id,const char* raw,void*){
   bad("End the local conversation first.");return;
  }
  if(op=="localPlan"){
-  if(dockTalk||!LocalPlan::valid(arg)){bad("Invalid local navigation request.");return;}
-  thread([seq=string(id),request=arg,gen=int(epoch)](){
-    auto result=http(true,"",LocalPlan::body(request),gen);
+  const string preset=a[3],body=LocalPlan::body(arg,preset);
+  if(dockTalk||body.empty()){bad("Invalid local navigation request or preset.");return;}
+  thread([seq=string(id),preset,body,gen=int(epoch)](){
+    auto result=http(true,"",body,gen);
     bool ok=gen==epoch&&result.size()<=16384&&result.find_first_not_of(" \t\r\n")!=string::npos&&result[result.find_first_not_of(" \t\r\n")]=='{';
-    reply(web,seq.c_str(),ok?0:1,quote(ok?result:"Local planner unavailable. Start Ollama with qwen2.5:1.5b already installed, or use the built-in commands.").c_str());
+    reply(web,seq.c_str(),ok?0:1,quote(ok?result:"Local planner unavailable. Check that Ollama is running with "+string(LocalPlan::tag(preset))+" installed, or use the built-in commands.").c_str());
   }).detach();return;
  }
  if(op=="ask"||op=="chat"){

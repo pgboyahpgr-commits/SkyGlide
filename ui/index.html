@@ -305,7 +305,11 @@ body{background:#0e1117}
 <details class="extras"><summary>Draft navigation by voice</summary>
 <p class="small">Say “Draft a plan to open my calculator then place it in the middle.” The built-in planner needs no key or download. Each proposed step is reviewed before it runs.</p>
 <label><input id="useLocalDraftModel" type="checkbox"> Try my local Ollama model for unfamiliar wording this session</label>
-<p class="small">Optional: install Qwen2.5 1.5B in Ollama first (about 986 MB). Only the words after “draft a plan” go to your trusted local server on port 11434. No screen, history, or API key. No automatic downloads.</p></details>
+<label for="localDraftPreset">Installed planner</label>
+<select id="localDraftPreset" disabled aria-describedby="localDraftHelp">
+<option value="compact">Compact · Qwen2.5 1.5B · 986 MB</option>
+<option value="expanded">Expanded · Qwen3.5 4B · 3.3 GB</option></select>
+<p class="small" id="localDraftHelp">Install your chosen model in Ollama first. <code id="localDraftPull">ollama pull qwen2.5:1.5b</code>. Download sizes are not RAM requirements. Only the words after “draft a plan” go to your trusted local server. No screen, history, API key, or automatic downloads.</p></details>
 <details class="extras"><summary>Talk with a local model</summary>
 <p id="talkHelp" class="small">Listen and speak together for five minutes. Local recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
 <div id="talkError" role="status"></div><button class="primary" id="talkStart">Start conversation</button></details>

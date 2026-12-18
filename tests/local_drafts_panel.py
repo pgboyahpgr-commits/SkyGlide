@@ -11,7 +11,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args]);
  if(op==='config')return {provider:'basic',model:'',flags:'000000'};
- if(op==='localPlan'){if(window.hold)await new Promise(r=>window.release=r);
+ if(op==='localPlan'){if(window.modelDown)throw Error('Local planner unavailable');if(window.hold)await new Promise(r=>window.release=r);
  return JSON.stringify({done:true,message:{content:JSON.stringify({steps:window.modelIds||['calculator','right']})}});}
  if(op==='init')return 'Untitled - Notepad'; if(op==='personal')return '{}';
  if(op==='look')return {title:'Untitled',windowId:'1',id:1,labels:[]}; return true;
@@ -28,7 +28,8 @@ with sync_playwright() as pw:
   js("(t)=>{let x=document.querySelector('#text'); x.value=t; document.querySelector('#send').click()}",t)
  def event(n,d=''):js("([n,d])=>signal(n,d)",[n,d])
  def stop():event('stop');p.wait_for_timeout(20)
- def box(on):js("v=>document.querySelector('#useLocalDraftModel').checked=v",on)
+ def box(on):js("v=>{let box=document.querySelector('#useLocalDraftModel');box.checked=v;box.dispatchEvent(new Event('change'))}",on)
+ def preset(key):js("v=>{let sel=document.querySelector('#localDraftPreset');sel.value=v;sel.dispatchEvent(new Event('change'))}",key)
  def plan():return js("document.querySelector('#planList').textContent")
  wait("calls.some(c=>c[0]==='config')")
  event('focus')
@@ -40,7 +41,15 @@ with sync_playwright() as pw:
  submit(ask);wait("document.querySelector('#state').textContent==='No plan'");assert not count('localPlan')
  box(True);submit(ask);wait("!document.querySelector('#planCard').hidden")
  assert count('localPlan')==1 and 'Snap right' in plan() and not count('act')
- assert js("calls.filter(c=>c[0]==='localPlan')[0].length===2")
+ assert js("calls.filter(c=>c[0]==='localPlan').at(-1).slice(2).join() === 'compact'")
+ stop();preset('expanded');submit(ask);wait("!document.querySelector('#planCard').hidden")
+ assert js("calls.filter(c=>c[0]==='localPlan').at(-1).slice(2).join() === 'expanded'") and 'Snap right' in plan() and not count('act')
+ stop();js("window.modelDown=true");submit(ask);wait("document.querySelector('#state').textContent==='No plan'")
+ assert js("document.querySelector('#planCard').hidden") and not count('ask') and not count('act')
+ js("window.modelDown=false;window.hold=true");submit(ask);wait("typeof window.release==='function'")
+ preset('compact');preset('expanded');js("release()");wait("document.querySelector('#state').textContent==='No plan'")
+ assert js("document.querySelector('#planCard').hidden") and not count('act')
+ js("delete window.release;window.hold=false")
  stop();js("window.modelIds=['notepad','right']")
  submit(ask);wait("document.querySelector('#state').textContent==='No plan'");assert not count('act')
  js("window.hold=true");submit(ask);wait("typeof window.release==='function'")
@@ -53,6 +62,7 @@ with sync_playwright() as pw:
  wait("!document.querySelector('#planCard').hidden");assert 'Open Notepad' in plan() and 'Center' in plan() and not count('act')
  stop();box(True)
  event('locked');assert not js("document.querySelector('#useLocalDraftModel').checked")
+ assert js("document.querySelector('#localDraftPreset').disabled && document.querySelector('#localDraftPreset').value==='compact'")
  assert not count('ask') and not count('chat') and not count('voice') and not count('arm')
  b.close()
-print('Panel passed: offline plan, explicit opt-in, valid/invalid local result, Stop, changed target, lock, no autonomous or remote actions.')
+print('Panel passed: offline plan, two explicit local presets, change invalidation, missing model, valid/invalid result, Stop, changed target, lock, no autonomous or remote actions.')

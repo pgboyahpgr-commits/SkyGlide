@@ -1435,6 +1435,16 @@ async function reviewDictation(text,spoken){
   timer=setTimeout(()=>{if(g===gen&&pending){stop(true);show('Expired','Notepad draft discarded.')}},30000)
  }catch(e){if(g===gen){stop(true);reject(e)}}
 }
+// Any change invalidates an in-flight model response, including switching away and back.
+let localDraftSettingsVersion=0
+function updateLocalDraftSettings(){
+ ++localDraftSettingsVersion
+ const picker=$('localDraftPreset')
+ picker.disabled=!$('useLocalDraftModel').checked
+ $('localDraftPull').textContent=picker.value==='expanded'?'ollama pull qwen3.5:4b-q4_K_M':'ollama pull qwen2.5:1.5b'
+}
+$('useLocalDraftModel').onchange=updateLocalDraftSettings
+$('localDraftPreset').onchange=updateLocalDraftSettings
 // Local model output is data, not a command string. It never re-enters submit.
 async function draftNavigation(q,spoken){
  const revoked=stop(true),g=gen,v=targetVersion
@@ -1448,9 +1458,12 @@ async function draftNavigation(q,spoken){
    if(!LocalDrafts.eligible(q))throw Error('I could not match that to supported navigation. No text was sent.')
    if(!$('useLocalDraftModel').checked)throw Error('That wording is outside the built-in planner. Try “Draft a plan to open Calculator then snap left”, or enable your local model in Tools.')
    show('Drafting locally','Waiting for your local text model…','No screen access. Stop cancels this request.')
-   const wire=await call('localPlan',q.input)
+   const preset=$('localDraftPreset').value,settingsVersion=localDraftSettingsVersion
+   if(!['compact','expanded'].includes(preset))throw Error('Choose an installed planner.')
+   const wire=await call('localPlan',q.input,preset)
    if(g!==gen)return
-   if(!$('useLocalDraftModel').checked)throw Error('Local planner disabled. Nothing ran.')
+   if(!$('useLocalDraftModel').checked||settingsVersion!==localDraftSettingsVersion||$('localDraftPreset').value!==preset)
+    throw Error('Local planner settings changed. Ask again.')
    ids=LocalDrafts.modelReply(wire,q)
   }
   if(g!==gen)return
@@ -1528,7 +1541,7 @@ window.signal=(name,data)=>{
  case 'watchEnd':if(live){stop();show('Screen help ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
  case 'locked':
- $('useLocalDraftModel').checked=false
+ $('useLocalDraftModel').checked=false;$('localDraftPreset').value='compact';updateLocalDraftSettings()
  discardWorkspace()
  $('fixMic').hidden=true;$('inputDevice').replaceChildren()
  $('tour').hidden=true
