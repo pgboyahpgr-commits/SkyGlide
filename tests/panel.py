@@ -734,7 +734,7 @@ with sync_playwright() as pw:
  fire('heard','Stop listening.')
  fire('heard','Hey Glide, scroll down')
  assert count('act')==3 and p.get_attribute('#mic','aria-pressed')=='false'
- fire('focus');p.click('#sessionBtn');p.locator('#speechChoices summary').click()
+ fire('focus');p.click('#sessionBtn');p.locator('#speechChoices > summary').click()
  assert p.input_value('#micStart')=='standby'
  p.select_option('#speechInput','whisper')
  assert p.is_disabled('#micStart') and p.input_value('#micStart')=='off'
