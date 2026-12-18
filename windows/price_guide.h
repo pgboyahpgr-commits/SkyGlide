@@ -32,17 +32,20 @@ bool fits(const RECT& r,const RECT& outer){return !IsRectEmpty(&r)&&r.left>=oute
 POINT center(const RECT& b){return {b.left+(b.right-b.left)/2,b.top+(b.bottom-b.top)/2};}
 enum class Decoration{plain,struck,unknown};
 Decoration decoration(IUIAutomationElement* element){
+ // Public Windows UIA constants omitted by the MinGW headers in Zig 0.13:
+ // UIA_StrikethroughStyleAttributeId and TextDecorationLineStyle_None.
+ constexpr TEXTATTRIBUTEID strikeStyle=40026;
+ constexpr LONG noLineStyle=0;
  Com<IUIAutomationTextPattern> text;Com<IUIAutomationTextRange> range;
  // Query only this price leaf, not the document's text. Missing or mixed
  // formatting never proves that a price is current.
  if(FAILED(element->GetCurrentPatternAs(UIA_TextPatternId,IID_IUIAutomationTextPattern,(void**)&text.p))||
     !text.p||FAILED(text->get_DocumentRange(&range.p))||!range.p)return Decoration::unknown;
  VARIANT style{};
- auto status=range->GetAttributeValue(UIA_StrikethroughStyleAttributeId,&style);
+ auto status=range->GetAttributeValue(strikeStyle,&style);
  Decoration result=Decoration::unknown;
  if(SUCCEEDED(status)&&style.vt==VT_I4){
-  if(style.lVal==TextDecorationLineStyle_None)result=Decoration::plain;
-  else if(style.lVal>TextDecorationLineStyle_None)result=Decoration::struck;
+  result=style.lVal==noLineStyle?Decoration::plain:Decoration::struck;
  }
  VariantClear(&style);return result;
 }
