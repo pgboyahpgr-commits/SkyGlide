@@ -10,6 +10,7 @@ The app starts muted by default. In Tools you can opt into read-only listening o
 | --- | --- | --- |
 | Built-in commands | Built-in Whisper or Windows speech and desktop APIs | Turn the microphone on or off. Opening apps or web searches can make their own connections. |
 | OpenAI vision | The approved image, request and previous actions for that task go to api.openai.com | Outside Live Guide, share once or discard within 30 seconds. |
+| Navigation drafts | The bundled intent model runs in the app. An optional text-only Qwen fallback sends just an explicitly prefixed request to Ollama on 127.0.0.1:11434. No images, history or keys. | Opt in separately for the session. A local server can log or forward text. Each supported step needs approval; Stop discards pending work. |
 | Ollama vision | The same inputs go directly to the local Ollama service on port 11434 | Use a local model and check how your server handles data. Individual review applies outside Live Guide. |
 | whisper.cpp and Piper | Microphone clips of up to 15 seconds go to 127.0.0.1 port 8080. Spoken text goes to port 5000 if Piper is selected. | These services are optional. Use trusted processes on your PC. Check their logging and network settings. |
 | LM Studio | Reviewed requests go to 127.0.0.1 port 1234 | Use a trusted local model server. |
