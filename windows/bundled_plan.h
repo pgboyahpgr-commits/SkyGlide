@@ -32,12 +32,12 @@ bool installed(){
    !(m.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&!m.nFileSizeHigh&&m.nFileSizeLow==modelSize;
 }
 mutex flight;
-string classify(const string& request,int gen){
+string classify(const string& request,int clauses,int gen){
  unique_lock<mutex> one(flight,try_to_lock);
- if(!one.owns_lock()||gen!=epoch||!LocalPlan::valid(request)||!installed())return {};
+ if(!one.owns_lock()||gen!=epoch||clauses<1||clauses>4||!LocalPlan::valid(request)||!installed())return {};
  auto exe=LocalVoice::path(L"SkyPlan.exe"),model=LocalVoice::path(modelFile);
  // Send the user's utterance through stdin, never as an argument or on disk.
- wstring args=L"\""+exe+L"\" \""+model+L"\"";
+ wstring args=L"\""+exe+L"\" \""+model+L"\" "+to_wstring(clauses);
  SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE};
  Handle childIn,parentIn,parentOut,childOut,job,process,primary;
  if(!CreatePipe(&childIn.h,&parentIn.h,&security,0)||
@@ -72,7 +72,7 @@ string classify(const string& request,int gen){
  if(!WriteFile(parentIn.h,line.data(),DWORD(line.size()),&count,nullptr)||count!=line.size())return {};
  parentIn.reset();
  string output;
- const auto until=GetTickCount64()+6500;
+ const auto until=GetTickCount64()+18000;
  while(gen==epoch&&GetTickCount64()<until){
   DWORD available=0;
   if(PeekNamedPipe(parentOut.h,nullptr,0,nullptr,&available,nullptr)&&available){

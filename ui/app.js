@@ -1470,7 +1470,7 @@ async function draftNavigation(q,spoken,bundledOnly=false){
    show('Drafting locally',external?'Waiting for your selected Ollama model…':'Reading the request with the bundled model…','No screen access. Stop cancels this request.')
    const preset=$('localDraftPreset').value,settingsVersion=localDraftSettingsVersion
    if(external&&!['compact','expanded'].includes(preset))throw Error('Choose an installed planner.')
-   const wire=external?await call('localPlan',q.input,preset):await call('bundledPlan',q.input)
+   const wire=external?await call('localPlan',q.input,preset):await call('bundledPlan',q.input,q.parts.length)
    if(g!==gen)return
    if(external&&(!$('useLocalDraftModel').checked||settingsVersion!==localDraftSettingsVersion||$('localDraftPreset').value!==preset))
     throw Error('Local planner settings changed. Ask again.')

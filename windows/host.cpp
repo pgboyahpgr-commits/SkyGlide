@@ -585,9 +585,11 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="bundledPlanner"){done(BundledPlan::installed()?"\"qwen2.5\"":"false");return;}
  if(op=="bundledPlan"){
-  if(dockTalk||!LocalPlan::valid(arg)){bad("Invalid offline navigation request.");return;}
-  thread([seq=string(id),request=arg,gen=int(epoch)](){
-   auto result=BundledPlan::classify(request,gen);
+  if(dockTalk||!LocalPlan::valid(arg)||a[3].size()!=1||a[3][0]<'1'||a[3][0]>'4'){
+   bad("Invalid offline navigation request.");return;
+  }
+  thread([seq=string(id),request=arg,clauses=a[3][0]-'0',gen=int(epoch)](){
+   auto result=BundledPlan::classify(request,clauses,gen);
    const bool ok=gen==epoch&&!result.empty();
    reply(web,seq.c_str(),ok?0:1,quote(ok?result:"The bundled planner could not draft that request. Try a shorter command.").c_str());
   }).detach();return;

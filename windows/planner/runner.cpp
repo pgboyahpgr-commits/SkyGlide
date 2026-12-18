@@ -5,7 +5,6 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -13,16 +12,24 @@
 #endif
 
 namespace {
-constexpr char grammar[] = R"GRAM(root ::= "{\"steps\":[" (intent ("," intent){0,3})? "]}"
-intent ::= "\"" ("notepad" | "calculator" | "pictures" | "downloads" | "documents" | "left" | "right" | "center" | "maximize" | "restore" | "scrollup" | "scrolldown" | "zoomin" | "zoomout" | "resetzoom") "\""
+constexpr char intents[] = R"GRAM(intent ::= "\"" ("notepad" | "calculator" | "pictures" | "downloads" | "documents" | "left" | "right" | "center" | "maximize" | "restore" | "scrollup" | "scrolldown" | "zoomin" | "zoomout" | "resetzoom") "\""
 )GRAM";
+std::string grammar(int count) {
+    // Reject is always legal. A non-empty response has exactly one ID per
+    // original clause, with meaning still checked by the review pane.
+    std::string rule = R"GRAM(root ::= "{\"steps\":[" (intent)GRAM";
+    for (int i = 1; i < count; ++i) rule += R"GRAM( "," intent)GRAM";
+    return rule + R"GRAM()? "]}"
+)GRAM" + intents;
+}
 
 bool requestCharacter(unsigned char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
            c == ' ' || c == ',' || c == '.' || c == '\'' || c == '?' || c == '!' || c == '-';
 }
 
-int classify(const char * path) {
+int classify(const char * path, int clauses) {
+    if (clauses < 1 || clauses > 4) return 2;
     char input[282]{};
     if (!std::cin.getline(input, sizeof(input))) return 2;
     const std::string request(input);
@@ -42,8 +49,8 @@ int classify(const char * path) {
     contextParams.n_ctx = 1024;
     contextParams.n_batch = 512;
     contextParams.n_ubatch = 256;
-    contextParams.n_threads = contextParams.n_threads_batch =
-        static_cast<int>(std::clamp(std::thread::hardware_concurrency(), 1u, 4u));
+    // A short fallback should not saturate CPU alongside the voice decoder.
+    contextParams.n_threads = contextParams.n_threads_batch = 1;
     std::unique_ptr<llama_context, decltype(&llama_free)> context(
         llama_init_from_model(model.get(), contextParams), llama_free);
     if (!context) return 3;
@@ -51,20 +58,17 @@ int classify(const char * path) {
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) return 3;
-    auto * constraint = llama_sampler_init_grammar(vocab, grammar, "root");
+    const auto rules = grammar(clauses);
+    auto * constraint = llama_sampler_init_grammar(vocab, rules.c_str(), "root");
     if (!constraint) return 3;
     llama_sampler_chain_add(sampler.get(), constraint);
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     const std::string prompt =
         "<|im_start|>system\n"
-        "Classify affirmative desktop navigation only. Return one JSON object with steps, "
-        "an ordered array of exact IDs. Empty steps for anything unsupported or ambiguous. "
-        "IDs: notepad (text editor), calculator (calc), pictures, downloads, documents, "
-        "left (snap current window left), right (snap current window right), center (window), "
-        "maximize (window), restore (window), scrollup, scrolldown, zoomin, zoomout, resetzoom. "
-        "Example: open calculator then position it on the right => {\"steps\":[\"calculator\",\"right\"]}. "
-        "Keep the order. Do not explain or repeat the input.<|im_end|>\n"
+        "Map every navigation clause in order to an exact ID, or use empty steps if unsupported. "
+        "IDs: notepad calculator pictures downloads documents left right center maximize restore scrollup scrolldown zoomin zoomout resetzoom. "
+        "Open calc then snap right => {\"steps\":[\"calculator\",\"right\"]}.<|im_end|>\n"
         "<|im_start|>user\n" + request + "<|im_end|>\n<|im_start|>assistant\n";
     llama_token tokens[512];
     const int count = llama_tokenize(vocab, prompt.c_str(), static_cast<int>(prompt.size()),
@@ -90,13 +94,15 @@ int classify(const char * path) {
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t ** argv) {
-    if (argc != 2) return 2;
+    if (argc != 3 || argv[2][0] == 0 || argv[2][1] != 0) return 2;
     const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, argv[1], -1, nullptr, 0, nullptr, nullptr);
     if (size <= 1) return 2;
     std::string path(size, '\0');
     if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, argv[1], -1, path.data(), size, nullptr, nullptr)) return 2;
-    return classify(path.c_str());
+    return classify(path.c_str(), argv[2][0] - L'0');
 }
 #else
-int main(int argc, char ** argv) { return argc == 2 ? classify(argv[1]) : 2; }
+int main(int argc, char ** argv) {
+    return argc == 3 && argv[2][0] && !argv[2][1] ? classify(argv[1], argv[2][0] - '0') : 2;
+}
 #endif
