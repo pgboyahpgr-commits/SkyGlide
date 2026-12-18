@@ -44,6 +44,31 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
   if(!GetCursorPos(&p)||!GetLastInputInfo(&input)){bad("No input sample");return;}
   done("["+to_string(p.x)+","+to_string(p.y)+","+to_string(input.dwTime)+"]");return;
  }
+ if(op=="dockProof"){
+  static POINT parked{};static HWND owner{};
+  RECT r;
+  if(!IsWindowVisible(dock)||!GetClientRect(dock,&r)||!listening||!dockCanStop()){
+    bad("Expected a visible listening compact controller");return;
+  }
+  if(arg=="saved"){
+   done(GetFileAttributesW(L"dock-hover.png")!=INVALID_FILE_ATTRIBUTES?"true":"false");return;
+  }
+  if(arg=="enter"){
+   owner=GetForegroundWindow();GetCursorPos(&parked);
+   POINT pt{LONG(r.right*26/dockWidth),r.bottom/2},screen=pt;
+   ClientToScreen(dock,&screen);SetCursorPos(screen.x,screen.y);
+   int before=micEpoch.load();
+   SendMessageW(dock,WM_MOUSEMOVE,0,MAKELPARAM(pt.x,pt.y));
+   RECT after;GetClientRect(dock,&after);
+   bool ok=EqualRect(&after,&r)&&GetForegroundWindow()==owner&&owner!=dock&&
+    dockHot==DockPart::Mic&&wstring(dockHint())==L"Mute mic"&&before==micEpoch.load()&&
+    dockPartAt(dock,MAKELPARAM(r.right-6,r.bottom/2))==DockPart::Action&&
+    SendMessageW(dock,WM_MOUSEACTIVATE,0,0)==MA_NOACTIVATE;
+   done(ok?"true":"false");return;
+  }
+  SetCursorPos(parked.x,parked.y);SendMessageW(dock,WM_MOUSELEAVE,0,0);
+  done(dockHot==DockPart::None&&listening&&GetForegroundWindow()==owner?"true":"false");return;
+ }
  if(op=="hoverFixture"){
   RECT box{};
   if(!region(target,box)){bad("No fixture window");return;}
@@ -195,6 +220,16 @@ async function walkthrough(){
  quietMotion=false
  $('mic').click()
  await wait(1250)
+ const wasCompact=compact
+ compact=true;view('main');draw()
+ await wait(350)
+ if(!await call('dockProof','enter'))throw Error('Hover changed focus, microphone or Stop geometry')
+ await call('trace','DOCK HOVER VISIBLE')
+ for(let i=0;i<60&&!await call('dockProof','saved');i++)await wait(100)
+ if(!await call('dockProof','saved')||!await call('dockProof','leave'))
+  throw Error('Native hover screenshot or mouse leave failed')
+ await call('trace','DOCK HOVER VERIFIED')
+ if(!wasCompact){compact=false;view('main');draw();await wait(250)}
  await call('hoverFixture','left')
  await wait(650)
  const left=await call('inkProof')
@@ -558,6 +593,14 @@ snapped=False
 try:
     while clock()-start<120000:
         image=ImageGrab.grab(include_layered_windows=True).convert('RGB')
+        if not (evidence/'dock-hover.png').exists() and 'DOCK HOVER VISIBLE' in timeline.read_text(encoding='utf-8'):
+            hwnd=user.FindWindowW("GlideCueBar",None)
+            rect=(c.c_long*4)()
+            assert hwnd and user.IsWindowVisible(hwnd) and user.GetWindowRect(hwnd,c.byref(rect))
+            tile=ImageGrab.grab(bbox=tuple(rect),include_layered_windows=True).convert('RGB')
+            # This is an actual Windows composited frame, not a design reconstruction.
+            assert tile.width>tile.height*3 and len(tile.getcolors(tile.width*tile.height))>15
+            tile.save(evidence/'dock-hover.png')
         if ink_visible and not (evidence/'notes.png').exists():
             trace=timeline.read_text(encoding='utf-8')
             if 'NOTES VISIBLE' in trace and 'NOTES CLEAR' not in trace:image.save(evidence/'notes.png')
@@ -633,6 +676,7 @@ assert 'Buttons · ' in log, 'No controls detected in the accessible gallery'
 assert 'Guide | Here’s Luna.' in log, 'The map did not locate the image by number'
 assert snapped and 'SENT Snap left' in log, 'Explorer did not reach the left side'
 assert native_visible, "The native bar did not appear"
+assert 'DOCK HOVER VERIFIED' in log and (evidence/'dock-hover.png').exists()
 
 # Keep the same boundaries as the 0.4 walkthrough. Never time live user data.
 import statistics

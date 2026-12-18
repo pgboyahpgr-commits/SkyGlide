@@ -1,6 +1,19 @@
 // The compact controller is drawn by Win32, including its live microphone meter.
 HWND dock;
-constexpr int dockWidth=176,dockHeight=52;
+// Logical pixels. The visible glyphs are small, but the two outer actions
+// keep their full-height targets at every DPI. Hover never performs an action.
+constexpr int dockWidth=186,dockHeight=44,dockMicEnd=50,dockActionStart=124;
+enum class DockPart { None, Mic, Move, End, Action };
+DockPart dockHot=DockPart::None;
+constexpr DockPart dockPart(int x,int y,int w,int h,bool watch){
+ if(w<=0||h<=0||x<0||y<0||x>=w||y>=h)return DockPart::None;
+ if(x*dockWidth<dockMicEnd*w)return DockPart::Mic;
+ if(x*dockWidth>=dockActionStart*w)return DockPart::Action;
+ return watch&&y*2>=h?DockPart::End:DockPart::Move;
+}
+static_assert(dockPart(49,21,186,44,false)==DockPart::Mic&&dockPart(50,21,186,44,false)==DockPart::Move);
+static_assert(dockPart(247,44,372,88,true)==DockPart::End&&dockPart(248,44,372,88,true)==DockPart::Action);
+static_assert(dockPart(-1,0,186,44,true)==DockPart::None&&dockPart(186,0,186,44,true)==DockPart::None);
 bool compactNative=false,dockBusy=false,dockWatch=false,dockLive=false,dockTalk=false,dockRead=false;
 wstring dockStatus=L"SkyGlide",dockMessage=L"Click the mic to begin";
 // Time-based spring adapted from Joyride VoiceBars (see NOTICE.txt).
@@ -30,7 +43,7 @@ MeterSpring meter;
 ULONGLONG lastLevel=0;
 bool meterRunning=false;
 void startMeter(){
- if(!meterRunning&&!reduced&&compactNative&&(dockBusy||meter.goal>0||meter.level>0)){
+ if(!meterRunning&&!reduced&&compactNative&&(meter.goal>0||meter.level>0)){
    meterRunning=SetTimer(bar,5,16,nullptr)!=0;
  }
 }
@@ -47,7 +60,7 @@ void meterFrame(){
  const auto now=GetTickCount64();
  if(!listening||now-lastLevel>=145)meter.goal=0;
  bool moving=meter.advance(now);
- if(!compactNative||reduced||(!dockBusy&&!moving&&meter.goal==0)){
+ if(!compactNative||reduced||(!moving&&meter.goal==0)){
    meter={};KillTimer(bar,5);meterRunning=false;
  }
  if(compactNative)InvalidateRect(dock,nullptr,FALSE);
@@ -82,7 +95,7 @@ void dockMenu(){
  if(result==5)PostMessage(bar,WM_CLOSE,0,0);
 }
 // Application mark is the same multi-resolution resource as Explorer and Setup.
-// The compact dock uses this mark only while idle; live microphone cues stay intact.
+// The installed app and tray retain the original folded-wing identity.
 HICON wingIcon(int pixels){
  // Keep one handle per supported DPI size instead of loading one per meter tick.
  static const int sizes[]={16,20,24,32,40,48,64,128,256};
@@ -102,63 +115,106 @@ void registerTray(){
  lstrcpyW(tray.szTip,L"SkyGlide · Right-click for settings");
  Shell_NotifyIconW(NIM_ADD,&tray);
 }
+bool dockCanStop(){return listening||dockBusy||dockWatch;}
+const wchar_t* dockStateLabel(){
+ if(dockRead)return L"Reading";
+ if(dockTalk)return L"Talking";
+ if(dockLive)return L"Live view";
+ if(dockWatch)return L"Watching";
+ if(dockBusy)return L"Working";
+ if(!listening)return L"Mic off";
+ if(dockStatus==L"STARTING MICROPHONE")return L"Starting";
+ if(dockMessage==L"Say that again")return L"Say again";
+ if(dockMessage==L"Check microphone in Tools")return L"Check mic";
+ if(dockStatus==L"STANDBY")return L"Standby";
+ if(dockStatus==L"RECOGNIZING")return L"Heard you";
+ return L"Listening";
+}
+const wchar_t* dockHint(){
+ switch(dockHot){
+ case DockPart::Mic:return listening?L"Mute mic":L"Enable mic";
+ case DockPart::Move:return L"Drag to move";
+ case DockPart::End:return L"End session";
+ case DockPart::Action:return dockCanStop()?L"Stop + mute":L"Open panel";
+ default:return L"";
+ }
+}
 void paintDock(HWND h){
  using namespace Gdiplus;
  PAINTSTRUCT ps;HDC screen=BeginPaint(h,&ps);
  RECT r;GetClientRect(h,&r);int w=r.right,height=r.bottom;
+ if(w<=0||height<=0){EndPaint(h,&ps);return;}
  HDC mem=CreateCompatibleDC(screen);auto bmp=CreateCompatibleBitmap(screen,w,height);auto old=SelectObject(mem,bmp);
  {
  Graphics g(mem);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
  g.ScaleTransform(w/float(dockWidth),height/float(dockHeight));
- Color mint=listening?Color(120,249,210):Color(177,199,255);
- LinearGradientBrush bg(Point(0,0),Point(dockWidth,52),Color(32,43,62),Color(11,15,25));
- g.FillRectangle(&bg,0,0,dockWidth,dockHeight);
- SolidBrush accent(mint),dark(Color(14,27,40)),white(Color(236,244,255));
- float pulse=reduced?0:clamp(meter.level,0.f,1.f);
- Pen glow(Color(80+int(pulse*130),127,248,215),1.4f);
- if(listening){float pad=5-2*pulse;g.DrawEllipse(&glow,pad,pad,52-2*pad,52-2*pad);}
+ g.Clear(Color(23,26,32));
+ GraphicsPath outline;outline.AddArc(1,1,42,42,90.f,180.f);
+ outline.AddArc(dockWidth-43,1,42,42,270.f,180.f);outline.CloseFigure();
+ Pen edge(Color(65,73,83),1.f);g.DrawPath(&edge,&outline);
+
+ // Original six-lobed companion. No imported image or indefinite ambient
+ // animation: only measured input moves the listening halo, never the text.
+ const float level=(listening&&!reduced)?clamp(meter.level,0.f,1.f):0.f;
+ const float ox=26.f,oy=22.f;
+ GraphicsPath glyph;
+ glyph.AddBezier(14,22,12,18,15,13,20,13);
+ glyph.AddBezier(20,13,22,8,29,8,32,13);
+ glyph.AddBezier(32,13,38,12,41,18,37,23);
+ glyph.AddBezier(37,23,39,29,34,34,29,32);
+ glyph.AddBezier(29,32,25,37,18,35,17,29);
+ glyph.AddBezier(17,29,12,29,11,25,14,22);
+ glyph.CloseFigure();
+ const bool overMic=dockHot==DockPart::Mic;
+ if(overMic){SolidBrush ho(Color(50,58,71));g.FillEllipse(&ho,8,4,36,36);}
  if(listening){
- g.FillEllipse(&accent,8,8,36,36);
- Pen mic(Color(12,38,44),1.7f);
- g.FillEllipse(&dark,23,16,6,12);g.DrawArc(&mic,19,19,14,13,0,180);
- g.DrawLine(&mic,26,32,26,36);g.DrawLine(&mic,22,36,30,36);
+  SolidBrush halo(Color(35+int(level*55),128,188,249));
+  float radius=13.7f+level*3.f;
+  g.FillEllipse(&halo,ox-radius,oy-radius,2*radius,2*radius);
  }
- float phase=reduced?0:float(GetTickCount()%97400)/145.f;
- Pen wave(mint,2.8f);wave.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
- for(int i=0;i<13;i++){
- float energy=dockBusy?.65f:pulse;
- float extent=1+energy*(3+8*abs(sin(i*.83f+phase)));
- float center=(listening||dockWatch)?18.f:26.f;
- g.DrawLine(&wave,54.f+i*4.6f,center-extent,54.f+i*4.6f,center+extent);
- }
- if(dockWatch||listening){
- const wchar_t* label=dockRead?L"READ":dockTalk?L"TALK":dockLive?L"LIVE":dockWatch?L"WATCH":
-  dockBusy?L"WORKING":dockStatus==L"STARTING MICROPHONE"?L"STARTING":
-  dockMessage==L"Say that again"?L"REPEAT":dockMessage==L"Check microphone in Tools"?L"TEST MIC":
-  dockStatus==L"STANDBY"?L"STANDBY":dockStatus==L"RECOGNIZING"?L"HEARD":L"LISTENING";
- SolidBrush tag(dockLive?Color(255,202,125):mint);
- FontFamily segoe(L"Segoe UI");Font small(&segoe,9,FontStyleBold,UnitPixel);
- StringFormat center;center.SetAlignment(StringAlignmentCenter);
- g.DrawString(label,-1,&small,PointF(82,29),&center,&tag);
- }
- if(listening||dockBusy||dockWatch){
-  SolidBrush stopBg(Color(71,41,49)),stopInk(Color(255,227,227));
-  g.FillEllipse(&stopBg,120,6,54,40);
-  g.FillRectangle(&stopInk,143,14,8,8);
-  FontFamily segoe(L"Segoe UI");Font stopText(&segoe,9,FontStyleBold,UnitPixel);
-  StringFormat centered;centered.SetAlignment(StringAlignmentCenter);
-  g.DrawString(L"STOP",-1,&stopText,PointF(147,25),&centered,&stopInk);
+ LinearGradientBrush porcelain(Point(18,13),Point(31,32),
+    listening?Color(250,253,255):Color(183,195,210),
+    listening?Color(163,195,237):Color(113,130,153));
+ g.FillPath(&porcelain,&glyph);
+ SolidBrush eyes(Color(30,40,58));
+ float gaze=(!reduced&&overMic)?-.75f:0.f;
+ if(listening){
+  g.FillEllipse(&eyes,20.7f+gaze,18.8f,3.4f,6.8f);
+  g.FillEllipse(&eyes,28.1f+gaze,18.4f,3.4f,6.8f);
  }else{
-  Pen arrow(Color(215,229,248),2.f);
-  g.DrawLine(&arrow,141,28,147,22);g.DrawLine(&arrow,147,22,153,28);
+  Pen resting(Color(42,54,75),1.65f);resting.SetLineCap(LineCapRound,LineCapRound,DashCapFlat);
+  g.DrawLine(&resting,20.5f,22.f,23.6f,22.5f);
+  g.DrawLine(&resting,28.f,22.4f,31.f,21.8f);
  }
+ FontFamily family(L"Segoe UI");
+ Font body(&family,13.f,FontStyleRegular,UnitPixel),caption(&family,10.f,FontStyleRegular,UnitPixel),button(&family,12.f,FontStyleRegular,UnitPixel);
+ SolidBrush ink(Color(239,243,248)),muted(Color(181,193,200));
+ StringFormat line;line.SetFormatFlags(StringFormatFlagsNoWrap);line.SetLineAlignment(StringAlignmentCenter);
+ const bool hover=dockHot!=DockPart::None;
+ g.DrawString(dockStateLabel(),-1,&body,RectF(46.f,hover?3.f:0.f,77.f,hover?22.f:44.f),&line,&ink);
+ if(hover)g.DrawString(dockHint(),-1,&caption,RectF(46.f,23.f,77.f,15.f),&line,&muted);
+
+ Pen divide(Color(64,71,80),1.f);g.DrawLine(&divide,124,13,124,31);
+ if(dockHot==DockPart::Action){
+  GraphicsPath shape;shape.AddArc(128,6,32,32,90.f,180.f);shape.AddArc(149,6,32,32,270.f,180.f);shape.CloseFigure();
+  SolidBrush ho(Color(49,55,63));g.FillPath(&ho,&shape);
  }
- if(!listening){
-  int size=max(1,36*height/dockHeight);
-  if(auto icon=wingIcon(size))DrawIconEx(mem,8*w/dockWidth,8*height/dockHeight,icon,size,size,0,nullptr,DI_NORMAL);
+ if(dockCanStop()){
+  SolidBrush stopInk(Color(255,210,203));
+  g.FillRectangle(&stopInk,135,19,7,7);
+  g.DrawString(L"Stop",-1,&button,RectF(146.f,0.f,35.f,44.f),&line,&ink);
+ }else{
+  g.DrawString(L"Open",-1,&button,RectF(134.f,0.f,33.f,44.f),&line,&ink);
+  Pen up(Color(183,194,205),1.3f);
+  g.DrawLine(&up,168,24,171,21);g.DrawLine(&up,171,21,174,24);
+ }
  }
  BitBlt(screen,0,0,w,height,mem,0,0,SRCCOPY);
  SelectObject(mem,old);DeleteObject(bmp);DeleteDC(mem);EndPaint(h,&ps);
+}
+DockPart dockPartAt(HWND h,LPARAM lp){
+ RECT r;GetClientRect(h,&r);
+ return dockPart(short(LOWORD(lp)),short(HIWORD(lp)),r.right,r.bottom,dockWatch);
 }
 LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  switch(msg){
@@ -166,16 +222,28 @@ LRESULT CALLBACK dockProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  case WM_ERASEBKGND:return 1;
  case WM_PAINT:paintDock(h);return 0;
  case WM_RBUTTONUP:dockMenu();return 0;
+ case WM_MOUSEMOVE:{
+  DockPart next=dockPartAt(h,lp);
+  if(next!=dockHot){
+   if(dockHot==DockPart::None){TRACKMOUSEEVENT t{sizeof t,TME_LEAVE,h,0};TrackMouseEvent(&t);}
+   dockHot=next;InvalidateRect(h,nullptr,FALSE);
+  }
+  return 0;}
+ case WM_MOUSELEAVE:case WM_CANCELMODE:dockHot=DockPart::None;InvalidateRect(h,nullptr,FALSE);return 0;
+ case WM_SHOWWINDOW:if(!wp)dockHot=DockPart::None;break;
  case WM_LBUTTONDOWN:{
- RECT r;GetClientRect(h,&r);int x=LOWORD(lp)*dockWidth/max(1L,r.right);
- if(x<50)event("dockMic");
- else if(x>=116&&(listening||dockBusy||dockWatch)){
-  // Revoke on the native side before waiting for the WebView to repaint.
-  ++micEpoch;listening=false;meter={};halt();InvalidateRect(dock,nullptr,FALSE);event("stop");
+ switch(dockPartAt(h,lp)){
+ case DockPart::Mic:event("dockMic");break;
+ case DockPart::Action:
+  if(dockCanStop()){
+   // Revoke on the native side before waiting for the WebView to repaint.
+   ++micEpoch;listening=false;meter={};halt();InvalidateRect(dock,nullptr,FALSE);event("stop");
+  }else{SetForegroundWindow(bar);event("focus");}
+  break;
+ case DockPart::End:event("endSession");break;
+ case DockPart::Move:ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);break;
+ default:break;
  }
- else if(x>=116){SetForegroundWindow(bar);event("focus");}
- else if(dockWatch&&HIWORD(lp)*dockHeight/max(1L,r.bottom)>25)event("endSession");
- else{ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  return 0;}
  }
  return DefWindowProc(h,msg,wp,lp);
