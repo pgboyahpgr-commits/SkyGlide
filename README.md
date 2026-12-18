@@ -8,11 +8,11 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 ## Download the latest Windows preview
 
-[**Windows x64 · full offline installer (ZIP)**](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50341422856/artifacts/17246663267) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50341422856) · [Source commit `7afc612`](https://github.com/sivasaiboggu/SkyGlide/commit/7afc61214af8ca51c4782b0f6055e2170eaee22e)
+[**Windows x64 · direct offline installer (.exe)**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.4/SkyGlide-Setup-x64-unsigned.exe) · [SHA-256 checksum](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.4/SkyGlide-Setup-x64-unsigned.exe.sha256) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50352636388)
 
-This Windows 10/11 x64 preview includes the orange app icon, the separate price pointer, and bundled Whisper Base and Qwen2.5. On supported AVX2 PCs, no API key or separate model download is needed. Sign in to GitHub to download the Actions artifact, extract the ZIP, and open `SkyGlide-Setup-x64-unsigned.exe`. The installer is unsigned. The ZIP includes a SHA-256 checksum; see the [microphone test guide](docs/WINDOWS-VOICE-CHECK.md) for a first run. Physical microphone testing remains open.
+No ZIP or GitHub sign-in is needed. This Windows 10/11 x64 prerelease is **unsigned**. On supported AVX2 PCs, Whisper Base and Qwen2.5 are bundled; no API key or separate model download is needed. Quit the older copy from its tray menu before updating. Leave **Open SkyGlide** checked on Setup's Finish page to open the app. The microphone stays off by default.
 
-Actions artifacts expire. If this one is unavailable, check [current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) for a completed run with a `SkyGlide-Installer-unsigned` artifact. The older public release downloads are listed separately below.
+This preview fixes the panel getting stuck at toolbar height, restores access to the mic controls, and reports microphone capture problems instead of waiting indefinitely. The [quick mic check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing) explains how to verify physical input on your PC. Hosted Windows checks passed; physical mic behavior can vary and is still being checked.
 
 ## Reviewed voice workflows (source preview)
 
