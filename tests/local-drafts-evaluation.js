@@ -1,5 +1,4 @@
 // Evaluate the reproducible English text fixture, not speech accuracy.
-const assert=require('node:assert/strict')
 const fixtures=require('./fixtures/local-drafts-heldout.json')
 const engine=require('../ui/engine')
 const fallback=id=>JSON.stringify({done:true,message:{content:JSON.stringify({steps:id})}})
