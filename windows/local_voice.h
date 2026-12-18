@@ -1,5 +1,6 @@
 // Loaded only for an active microphone session. Never search PATH or the
 // current directory for the decoder. Portable builds can use Windows speech.
+#include "voice/small_model.h"
 namespace LocalVoice {
 wstring path(const wchar_t* name){
  wchar_t exe[32768]{};
@@ -16,6 +17,31 @@ bool installed(){
         GetFileAttributesW(path(L"SkyVoice.dll").c_str())!=INVALID_FILE_ATTRIBUTES&&
         GetFileAttributesW(path(L"ggml-base-q5_1.bin").c_str())!=INVALID_FILE_ATTRIBUTES;
 }
+// Optional weights live outside the app, in the current user's model folder.
+// Reading availability never creates a directory, downloads or opens a mic.
+wstring modelFolder(){
+ PWSTR data=nullptr;
+ if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&data)))return {};
+ wstring dir=wstring(data)+L"\\SkyGlide\\models";CoTaskMemFree(data);
+ return dir;
+}
+wstring smallPath(){
+ auto dir=modelFolder();
+ return dir.empty()?wstring{}:dir+L"\\"+SpeechModel::smallFile;
+}
+bool smallAvailable(){
+ WIN32_FILE_ATTRIBUTE_DATA f{};
+ auto file=smallPath();
+ return !file.empty()&&GetFileAttributesExW(file.c_str(),GetFileExInfoStandard,&f)&&
+   !(f.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&!f.nFileSizeHigh&&f.nFileSizeLow==SpeechModel::smallBytes;
+}
+bool showModelFolder(){
+ auto dir=modelFolder();
+ if(dir.empty())return false;
+ auto result=SHCreateDirectoryExW(nullptr,dir.c_str(),nullptr);
+ if(result!=ERROR_SUCCESS&&result!=ERROR_ALREADY_EXISTS&&result!=ERROR_FILE_EXISTS)return false;
+ return (INT_PTR)ShellExecuteW(bar,L"explore",dir.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
+}
 struct Decoder {
  using Decode=int(*)(void*,const short*,int,const char*,char*,int,bool(*)(void*),void*);
  using Open=void*(*)(const wchar_t*);
@@ -27,15 +53,15 @@ struct Decoder {
  mutex exclusive;
  atomic<int> revision{0};
  int generation;
- explicit Decoder(int id):generation(id){
-  if(!installed())return;
+ explicit Decoder(int id,bool small):generation(id){
+  if(!installed()||(small&&!smallAvailable()))return;
   library=LoadLibraryExW(path(L"SkyVoice.dll").c_str(),nullptr,
                       LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
   if(!library)return;
-  auto open=(Open)GetProcAddress(library,"sky_open");
+  auto open=(Open)GetProcAddress(library,small?"sky_open_small":"sky_open");
   decode=(Decode)GetProcAddress(library,"sky_decode");
   close=(Close)GetProcAddress(library,"sky_close");
-  if(open&&decode&&close)ctx=open(path(L"ggml-base-q5_1.bin").c_str());
+  if(open&&decode&&close)ctx=open((small?smallPath():path(L"ggml-base-q5_1.bin")).c_str());
  }
  ~Decoder(){if(ctx)close(ctx);if(library)FreeLibrary(library);}
  struct Turn{Decoder* owner;int version;};

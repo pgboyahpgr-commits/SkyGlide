@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import time
 import wave
+import tempfile
 
 folder, sample, fixtures = map(Path, sys.argv[1:])
 engine = c.CDLL(str(folder.resolve() / 'SkyVoice.dll'))
@@ -13,6 +14,18 @@ engine.sky_close.argtypes = [c.c_void_p]
 engine.sky_close.restype = None
 engine.sky_decode.argtypes = [c.c_void_p, c.c_char_p, c.c_int, c.c_char_p,
                               c.c_char_p, c.c_int, c.c_void_p, c.c_void_p]
+# Normal builds do not fetch the 181 MiB model. Exercise both refusal paths
+# before any model parser sees the supplied bytes. An exact-size sparse file
+# must not pass just because its metadata resembles the optional model.
+engine.sky_open_small.argtypes = [c.c_wchar_p]
+engine.sky_open_small.restype = c.c_void_p
+with tempfile.TemporaryDirectory() as tmp:
+    invalid = Path(tmp) / 'ggml-small-q5_1.bin'
+    invalid.write_bytes(b'not a Whisper model')
+    assert not engine.sky_open_small(str(invalid))
+    with invalid.open('wb') as fake:
+        fake.truncate(190085487)
+    assert not engine.sky_open_small(str(invalid))
 ctx = engine.sky_open(str(folder / 'ggml-base-q5_1.bin'))
 assert ctx
 try:

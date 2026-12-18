@@ -663,6 +663,12 @@ void bridge(const char* id,const char* raw,void*){
  done(explorer?quote(title(target)):"false");return;
  }
  if(op=="microphones"){done(Speech::inputs());return;}
+ if(op=="speechSmallAvailable"){done((LocalVoice::installed()&&LocalVoice::smallAvailable())?"true":"false");return;}
+ if(op=="speechModelFolder"){done(LocalVoice::showModelFolder()?"true":"false");return;}
+ if(op=="speechModelSource"){
+  // Only this immutable publisher page; do not accept a URL from the UI.
+  done((INT_PTR)ShellExecuteW(bar,L"open",L"https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",nullptr,nullptr,SW_SHOWNORMAL)>32?"true":"false");return;
+ }
  if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
@@ -670,7 +676,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
   if(a[3]=="embedded"||(id!=checkEpoch&&a[3]=="whisper"))
-   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch,a[5]).detach();
+   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch,a[5],a[3]=="embedded"&&a[6]=="small").detach();
   else thread(mic,id,id==checkEpoch).detach();
  }}
  if(op=="phrase"){

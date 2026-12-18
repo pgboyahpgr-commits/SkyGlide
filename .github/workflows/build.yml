@@ -30,6 +30,7 @@ jobs:
       - run: node --test tests/*.test.js
       - run: python -m unittest discover -s tests -p test_change.py
       - run: python tests/panel.py
+      - run: python tests/speech_profiles.py
       - run: python tests/local_drafts_panel.py
       - run: python tests/studio.py
       - run: python windows/build.py

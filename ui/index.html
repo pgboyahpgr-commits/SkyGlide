@@ -273,6 +273,14 @@ body{background:#0e1117}
 <div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
 <details id="speechChoices" class="extras"><summary>Offline speech</summary>
 <label>Recognition<select id="speechInput"><option value="embedded">Whisper · built into this PC</option><option value="windows">Windows · live hypotheses</option><option value="whisper">Whisper · external local server</option></select></label>
+<div id="modelPicker" hidden>
+<label>Local speech model<select id="voiceModel"><option value="base">Base · fast, included with the installer</option><option value="small">Small · optional, more processing</option></select></label>
+<div id="smallHelp" hidden>
+<p class="small" id="modelStatus" role="status"></p>
+<details class="extras"><summary>Set up Whisper Small</summary>
+<p class="small">Download ggml-small-q5_1.bin (181 MiB) from the publisher. Put it in the models folder, then choose Check file. SkyGlide checks the exact file before it opens the mic. Nothing downloads automatically.</p>
+<div class="row"><button class="chip" id="modelSource">Publisher page</button><button class="chip" id="modelFolder">Models folder</button><button class="chip" id="modelRefresh">Check file</button></div>
+</details></div></div>
 <label id="inputPicker">Microphone<select id="inputDevice"><option value="">Windows default</option></select></label>
 <p id="inputHelp" class="small"></p>
 <label>Whisper language<select id="language"><option value="auto">Detect automatically</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option></select></label>

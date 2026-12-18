@@ -1,6 +1,10 @@
 // C boundary between the Zig-built desktop and the MSVC-built CPU recognizer.
 // Only the caller owns the input samples, result storage and cancellation token.
+#define NOMINMAX
+#include <windows.h>
+#include <wincrypt.h>
 #include "whisper.h"
+#include "small_model.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,19 +15,45 @@
 #include <vector>
 
 #define API extern "C" __declspec(dllexport)
-API whisper_context* sky_open(const wchar_t* path) noexcept {
+// Check the bytes we actually pass to whisper.cpp. Never parse an unverified
+// user-installed model or let a same-name file silently change recognition.
+static bool verifiedSmall(const std::vector<char>& bytes) {
+    if (bytes.size() != SpeechModel::smallBytes) return false;
+    HCRYPTPROV prov = 0;
+    HCRYPTHASH hash = 0;
+    BYTE digest[32]{};
+    DWORD len = sizeof digest;
+    const bool ok = CryptAcquireContextW(&prov, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) &&
+        CryptCreateHash(prov, CALG_SHA_256, 0, 0, &hash) &&
+        CryptHashData(hash, reinterpret_cast<const BYTE*>(bytes.data()), DWORD(bytes.size()), 0) &&
+        CryptGetHashParam(hash, HP_HASHVAL, digest, &len, 0) && len == sizeof digest;
+    if (hash) CryptDestroyHash(hash);
+    if (prov) CryptReleaseContext(prov, 0);
+    if (!ok) return false;
+    constexpr char hex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof digest; ++i) {
+        if (hex[digest[i] >> 4] != SpeechModel::smallSha256[2*i] ||
+            hex[digest[i] & 15] != SpeechModel::smallSha256[2*i+1]) return false;
+    }
+    return true;
+}
+static whisper_context* openModel(const wchar_t* path, bool small) noexcept {
     try {
         std::unique_ptr<FILE, decltype(&fclose)> file(_wfopen(path, L"rb"), fclose);
         if (!file || fseek(file.get(), 0, SEEK_END)) return nullptr;
         const long bytes = ftell(file.get());
-        if (bytes <= 0 || bytes > 64000000 || fseek(file.get(), 0, SEEK_SET)) return nullptr;
+        if (bytes <= 0 || (small ? bytes != long(SpeechModel::smallBytes) : bytes > 64000000) ||
+            fseek(file.get(), 0, SEEK_SET)) return nullptr;
         std::vector<char> model(bytes);
         if (fread(model.data(), 1, bytes, file.get()) != size_t(bytes)) return nullptr;
+        if (small && !verifiedSmall(model)) return nullptr;
         auto options = whisper_context_default_params();
         options.use_gpu = false;
         return whisper_init_from_buffer_with_params(model.data(), model.size(), options);
     } catch (...) { return nullptr; }
 }
+API whisper_context* sky_open(const wchar_t* path) noexcept { return openModel(path, false); }
+API whisper_context* sky_open_small(const wchar_t* path) noexcept { return openModel(path, true); }
 API void sky_close(whisper_context* ctx) { whisper_free(ctx); }
 
 // -1 failed, 0 no usable speech, 1 draft, 2 recognized. Confidence heuristics

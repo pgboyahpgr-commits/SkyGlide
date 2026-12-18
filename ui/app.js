@@ -21,7 +21,7 @@ let dockEnabled=false,stepsDone=0,totalSteps=0,quietMotion=false
 let reviewPlan=null,revisingPlan=false
 let workflow=false,searchContext=null,wakePhrase='',interrupted=false
 let sharing=null,buttonMap=null,live=false
-let verbalRef=null,hasEmbedded=false,retries=0
+let verbalRef=null,hasEmbedded=false,hasSmall=false,retries=0
 const readOnly=()=>startupOnly||live||readingPage
 const speechRoute=()=>saved.speechInput||(hasEmbedded?'embedded':'windows')
 const speechLanguage=()=>saved.language||(speechRoute()==='embedded'?'en':'auto')
@@ -172,14 +172,15 @@ function observation(data){
  submit('Summarize the current content in the changed '+(zones.length>2?'window':zones.join(' and ')+' area')+'. Point out a useful next step.',false,true)
 }
 function validatePersonal(v){
- const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput=hasEmbedded?'embedded':'windows',inputDevice='',language=speechInput==='embedded'?'en':'auto',launchMic=false,standby=false,offlineNav=false,piper=false}=v
+ const {project='',wake='',mask='',theme='dark',speed=220,companion=true,avatar='plane',speechInput=hasEmbedded?'embedded':'windows',voiceModel='base',inputDevice='',language=speechInput==='embedded'?'en':'auto',launchMic=false,standby=false,offlineNav=false,piper=false}=v
  if(!['','top','left','right'].includes(mask)||!['dark','light'].includes(theme)||![100,220,400].includes(speed)||
     !['plane','robot','fox','cat','astronaut','orb'].includes(avatar)||typeof companion!=='boolean'||typeof wake!=='string'||(wake&&!/^[\p{L}\p{M}0-9 ]{3,32}$/u.test(wake)))throw Error('Check the wake phrase and panel options.')
  if(typeof inputDevice!=='string'||inputDevice.length>512||/[\u0000-\u001f\u007f]/.test(inputDevice))throw Error('Choose a microphone from the list.')
+ if(!['base','small'].includes(voiceModel))throw Error('Choose Base or Small for local speech.')
  if(!['windows','whisper','embedded'].includes(speechInput)||!['auto','en','hi','te'].includes(language)||typeof piper!=='boolean'||typeof launchMic!=='boolean'||typeof offlineNav!=='boolean')throw Error('Select a supported voice option.')
  if(typeof standby!=='boolean'||(standby&&(launchMic||speechInput==='whisper')))throw Error('Choose built-in or Windows speech for voice standby.')
  if(project!==''&&!Engine.validProject(project))throw Error('Enter a local folder such as C:\\Projects\\Example.')
- return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,inputDevice,language,piper,offlineNav,launchMic,standby}
+ return {project,wake,routines:Engine.routineLibrary(v),mask,theme,speed,companion,avatar,speechInput,voiceModel,inputDevice,language,piper,offlineNav,launchMic,standby}
 }
 function applyPersonal(value){
  saved=validatePersonal(value)
@@ -196,7 +197,7 @@ function fillPersonal(index=0){
  $('companion').checked=saved.companion!==false
  $('micStart').value=saved.standby?'standby':saved.launchMic?'read':'off'
  $('offlineNav').checked=!!saved.offlineNav
- $('speechInput').value=speechRoute();$('language').value=speechLanguage();$('piper').checked=!!saved.piper
+ $('speechInput').value=speechRoute();$('voiceModel').value=saved.voiceModel||'base';$('language').value=speechLanguage();$('piper').checked=!!saved.piper
  $('speed').value=String(speed)
  const list=$('routineList')
  list.replaceChildren(new Option('New routine','-1'))
@@ -344,7 +345,7 @@ function renderTimings(){
 // selection must remain visible so that saving another preference can't silently
 // grant access to the default mic.
 function voiceChoices(){
- return {speechInput:$('speechInput').value,inputDevice:$('inputDevice').value,
+ return {speechInput:$('speechInput').value,voiceModel:$('voiceModel').value||'base',inputDevice:$('inputDevice').value,
   language:$('language').value,launchMic:$('micStart').value==='read',standby:$('micStart').value==='standby',
   offlineNav:$('offlineNav').checked,piper:$('piper').checked}
 }
@@ -359,12 +360,23 @@ function inputHint(){
   'Mic stays on locally. Say “'+(wakePhrase||'Hey SkyGlide')+', scroll down”. '+(config.wake?'Repeat the wake phrase for each request.':'Follow up for 15 seconds without repeating the name.')+' Nearby voices can trigger actions. Say “Go to sleep” to wait or “Stop listening” to mute.':
   start.value==='read'?'Say “Start hands free” and read the confirmation aloud to navigate.':
   engine==='whisper'?'External speech requires a manual start.':'Tap the wing to start listening.'
+ $('modelPicker').hidden=engine!=='embedded'
+ $('smallHelp').hidden=$('voiceModel').value!=='small'
+ $('modelStatus').textContent=hasSmall?'File found. The checksum is verified every time Small starts. Try Test microphone before saving.':'Small is not installed or has the wrong size. Set it up below, or use Base.'
  $('inputPicker').hidden=engine!=='embedded'
  $('inputHelp').textContent=engine==='embedded'?'Audio stays on this PC. If your headset disconnects, listening stops.':
   engine==='windows'?'Uses the Windows speech input. Check the default device in Sound settings.':
   'Audio goes to your local Whisper server using the default input.'
 }
-$('speechInput').onchange=$('micStart').onchange=inputHint
+$('speechInput').onchange=$('voiceModel').onchange=$('micStart').onchange=inputHint
+$('modelSource').onclick=()=>call('speechModelSource').then(ok=>{if(ok!==true)$('modelStatus').textContent='Could not open the publisher page. The exact link is in the speech model guide.'}).catch(()=>{$('modelStatus').textContent='Could not open the publisher page.'})
+$('modelFolder').onclick=()=>call('speechModelFolder').then(ok=>{if(ok!==true)$('modelStatus').textContent='Could not open the folder. See the speech model guide.'}).catch(()=>{$('modelStatus').textContent='Could not open the models folder.'})
+$('modelRefresh').onclick=async()=>{hasSmall=await call('speechSmallAvailable').catch(()=>false)===true;inputHint()}
+function checkVoiceChoice(value){
+ if(value.speechInput!=='embedded')return
+ if(listening&&value.voiceModel!==(saved.voiceModel||'base'))throw Error('Stop listening before changing speech models.')
+ if(value.voiceModel==='small'&&!hasSmall)throw Error('Set up Whisper Small and choose Check file first, or use Base.')
+}
 function listInputs(){
  const list=$('inputDevice'),id=saved.inputDevice||'',version=gen
  list.replaceChildren(new Option('Windows default',''))
@@ -386,6 +398,7 @@ $('saveVoice').onclick=async()=>{
  const version=gen
  try{
   const value=validatePersonal({...saved,...voiceChoices()})
+  checkVoiceChoice(value)
   const data=JSON.stringify(value)
   if(new TextEncoder().encode(data).length>16384||!await call('savePersonal',data))throw Error('Could not save voice settings.')
   if(version!==gen)return
@@ -433,6 +446,8 @@ $('micCheck').onclick=()=>{
   $('micPrompt').textContent='Stop the current session before testing.'
   return
  }
+ const builtIn=$('speechInput').value==='embedded',small=builtIn&&$('voiceModel').value==='small'
+ if(small&&!hasSmall){$('micPrompt').textContent='Set up Whisper Small and choose Check file first, or use Base.';return}
  const test=micTest={index:0,matches:0,peak:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
  $('session').classList.add('testing')
  $('micCheck').textContent='Stop microphone check';$('saveVoice').disabled=true
@@ -440,8 +455,7 @@ $('micCheck').onclick=()=>{
  $('micScore').textContent=''
  $('micLevel').value=0
  $('micLevel').hidden=false
- const builtIn=$('speechInput').value==='embedded'
- call('mic','test',builtIn?'embedded':'windows','en',builtIn?$('inputDevice').value:'').catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
+ call('mic','test',builtIn?'embedded':'windows','en',builtIn?$('inputDevice').value:'',...(small?['small']:[])).catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
 }
 function checkEvent(name,data){
  const t=micTest
@@ -552,6 +566,7 @@ async function savePersonal(forget){
  const value=validatePersonal(forget?{}:{
  project:$('project').value.trim(),wake:$('customWake').value.trim(),routines,
  ...voiceChoices(),avatar:$('faces').querySelector('[aria-pressed=true]').value,companion:$('companion').checked,mask:$('mask').value,speed:Number($('speed').value),theme:$('theme').value})
+ if(!forget)checkVoiceChoice(value)
  const data=forget?'':JSON.stringify(value)
  if(new TextEncoder().encode(data).length>16384)throw Error('These choices are too large. Shorten a routine and try again.')
  if(!await call('savePersonal',data))throw Error('Windows could not save these choices.')
@@ -1003,6 +1018,10 @@ function setMic(on){
  clearOffer()
  if(!on&&voiceScan)watchOff()
  if(!on&&talk)return endTalk()
+ if(on&&speechRoute()==='embedded'&&saved.voiceModel==='small'&&!hasSmall){
+  hands=false;compact=false;view('main');$('fixMic').hidden=false
+  return show('Microphone off','Whisper Small unavailable','Open Tools to check the model file or select Base. No input was switched.')
+ }
  if(on&&speechRoute()==='embedded'&&!hasEmbedded){
   hands=false;compact=false;view('main')
   $('fixMic').hidden=false
@@ -1016,7 +1035,8 @@ function setMic(on){
  $('fixMic').hidden=true
  listening=on
  const endpoint=on&&speechRoute()==='embedded'?saved.inputDevice:''
- call('mic',on?'on':'off',speechRoute(),speechLanguage(),...(endpoint?[endpoint]:[]))
+ const small=on&&speechRoute()==='embedded'&&saved.voiceModel==='small'
+ call('mic',on?'on':'off',speechRoute(),speechLanguage(),...(small?[endpoint||'','small']:endpoint?[endpoint]:[]))
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }
@@ -1769,7 +1789,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=fals
 call('tour').then(value=>{offerTour=value==='new'})
 const initialGeneration=gen
 const loadedPersonal=call('personal').catch(()=>null)
-Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false)]).then(([title,c,data,available])=>{
+Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false),call('speechSmallAvailable').catch(()=>false)]).then(([title,c,data,available,small])=>{
+ hasSmall=small===true
  hasEmbedded=available===true
  if(typeof data==='string'&&data){
   try{applyPersonal(JSON.parse(data))}catch{show('Paused','Saved choices could not be read.')}
@@ -1778,7 +1799,7 @@ Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').c
  if(!hasEmbedded&&saved.speechInput==='embedded'){
   // Never switch a pinned input to the Windows default on startup.
   saved.launchMic=saved.standby=false
-  if(!saved.inputDevice)saved.speechInput='windows'
+  if(!saved.inputDevice&&saved.voiceModel!=='small')saved.speechInput='windows'
  }
  current=title;applyConfig(c,true)
  if((saved.standby||saved.launchMic)&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){

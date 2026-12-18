@@ -198,6 +198,7 @@ Choose a light or dark panel, cursor speed, a mask, a VS Code project directory 
 ### Offline speech and models
 
 1. The installer includes multilingual Whisper. The portable archive uses Windows speech unless the local decoder and model are installed beside the app. To use your own whisper.cpp server on loopback port 8080 with the /inference endpoint, choose the external server under **Tools → Offline speech**.
+   To try a larger recognizer without an API key, use the [optional Whisper Small setup and comparison](docs/speech-models.md). It does not change the default or install a model automatically.
 2. **Embedded Whisper or Windows speech:** a recognized final utterance can request a supported action. A draft or uncertain transcript cannot approve anything. In the reviewed plan and guarded Notepad flows, speak the fresh confirmation phrase shown for that specific step. A generic “approve” is not enough. Recognition depends on the microphone and language.
    **External whisper.cpp server:** transcripts are drafts. With the extra navigation checkbox enabled, a wake-prefixed layout, scrolling or grid command can run; external server transcripts cannot approve a pending action. A custom wake phrase replaces the default.
 3. For local replies, run a Piper server supporting POST /synthesize on 127.0.0.1 port 5000. Select Piper and enable spoken replies. Unavailable synthesis falls back to Windows speech.
