@@ -6,11 +6,19 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
 
+## Download the latest Windows preview
+
+[**Windows x64 · full offline installer (ZIP)**](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50341422856/artifacts/17246663267) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50341422856) · [Source commit `7afc612`](https://github.com/sivasaiboggu/SkyGlide/commit/7afc61214af8ca51c4782b0f6055e2170eaee22e)
+
+This Windows 10/11 x64 preview includes the orange app icon, the separate price pointer, and bundled Whisper Base and Qwen2.5. On supported AVX2 PCs, no API key or separate model download is needed. Sign in to GitHub to download the Actions artifact, extract the ZIP, and open `SkyGlide-Setup-x64-unsigned.exe`. The installer is unsigned. The ZIP includes a SHA-256 checksum; see the [microphone test guide](docs/WINDOWS-VOICE-CHECK.md) for a first run. Physical microphone testing remains open.
+
+Actions artifacts expire. If this one is unavailable, check [current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) for a completed run with a `SkyGlide-Installer-unsigned` artifact. The older public release downloads are listed separately below.
+
 ## Reviewed voice workflows (source preview)
 
-The Windows reviewed plan and [Android Focus sessions](android/FOCUS.md) are implemented in this branch. The release candidate downloads below predate these changes. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
+The Windows reviewed plan and [Android Focus sessions](android/FOCUS.md) are implemented in this branch. The older RC3 release downloads below predate these changes. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
 
-## Download 0.12.0 release candidate 3
+## Older public release: 0.12.0 release candidate 3
 
 [**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SHA256SUMS.txt)
 
@@ -30,7 +38,7 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 ## Check the microphone before your first request
 
-1. Quit the old copy from its tray menu before installing. Open SkyGlide again. RC3 uses a blue pearl cursor. New source builds use a folded mint wing with a copper tail, plus an optional desktop shortcut.
+1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The latest Windows preview uses the orange companion as its app, tray, and shortcut icon. The older RC3 download uses earlier artwork.
 2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
 3. Select the microphone you speak into. Use **Test microphone** before saving. This check asks for three English phrases in 30 seconds, measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
 4. Focus an app, tap the microphone control once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
