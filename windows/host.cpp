@@ -51,6 +51,8 @@ WNDPROC oldproc;
 string token;
 int checkEpoch=-1; // Accessed only on the WebView thread.
 atomic<int> epoch{1},micEpoch{0};
+atomic<unsigned> voiceFocusEpoch{0};
+struct VoiceAnchor { HWND window=nullptr;unsigned focus=0;int revocation=-1; };
 bool listening=false,locked=false;
 ISpVoice* voice;
 IUIAutomation* ua;
@@ -114,13 +116,22 @@ bool interruption(const string& transcript){
  return false;
 }
 bool compactLevel(int);
-void post(string name,string payload,int id){
- struct Msg{string a,b;int generation;};
+void post(string name,string payload,int id,VoiceAnchor anchor={}){
+ struct Msg{string a,b;int generation;VoiceAnchor anchor;};
  dispatch(web,[](View,void* x){
   unique_ptr<Msg> m((Msg*)x);
   if(m->generation!=micEpoch||locked)return;
   // Never send diagnostic speech through the command or interruption paths.
-  if(m->generation==checkEpoch){event("check:"+m->a,m->b);return;}
+  const bool embeddedUncertain=m->a=="embeddedUncertain";
+  if(m->generation==checkEpoch){event(embeddedUncertain?"check:uncertain":"check:"+m->a,m->b);return;}
+  // A local transcript that crossed a focus change or Stop cannot start
+  // or use the short standby window. Preserve ordinary interruption handling.
+  bool lost=false;
+  if(embeddedUncertain||(m->a=="heard"&&m->anchor.revocation>=0)){
+   auto a=m->anchor;
+   lost=!a.window||a.window!=GetForegroundWindow()||a.focus!=voiceFocusEpoch||a.revocation!=epoch;
+   if(lost&&embeddedUncertain)m->a="uncertain";
+  }
   // The compact meter lives in this process. Avoid a WebView round trip
   // for every level sample. Keep the first onset event for Tools timing.
   static int onset=-1;
@@ -131,9 +142,10 @@ void post(string name,string payload,int id){
   }
   // Purge native audio and revoke any armed input before the WebView round trip.
   if(m->a=="draft"&&interruption(m->b))m->a="partial";
-  if((m->a=="partial"||m->a=="heard"||m->a=="uncertain")&&interruption(m->b))halt();
+  if((m->a=="partial"||m->a=="heard"||m->a=="uncertain"||embeddedUncertain)&&interruption(m->b))halt();
+  if(lost)event("voiceAnchorLost");
   event(m->a,m->b);
- },new Msg{name,payload,id});
+ },new Msg{name,payload,id,anchor});
 }
 // Keep free dictation active for open questions. A separate grammar gives
 // the recognizer the exact vocabulary of short, frequently confused commands.
@@ -977,6 +989,11 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
  if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
+ static HWND lastVoiceFocus=nullptr;
+ if(lastVoiceFocus!=current){
+  lastVoiceFocus=current;++voiceFocusEpoch;
+  if(listening&&!valid(current))event("voiceAnchorLost");
+ }
  if(speechPreview&&(current!=target||!compactNative||!listening||(namedPreview&&!hints.fresh())))unmark();
  if(watch.hwnd&&current!=bar&&current!=watch.hwnd){endWatch();event("watchEnd");}
  if(valid(current)&&current!=target){Notepad::clear();badges.clear();unmark();target=current;event("target",sensitiveApp(target)?"Protected window":title(target));}

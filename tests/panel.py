@@ -52,8 +52,11 @@ with sync_playwright() as pw:
  if(op==='sendReply')return 'received'
  if(op==='reviewMove')return window.badNonce?'deny':args[1]
  if(op==='receiveDraft')return 'Snap left'
- if(op==='personal'&&location.hash==='#standby')return JSON.stringify({standby:true,speechInput:'embedded'})
- if(op==='config'&&location.hash==='#standby')return {provider:'basic',model:'',flags:'000000'}
+ if(op==='personal'&&location.hash.startsWith('#standby'))return JSON.stringify({standby:true,
+     speechInput:location.hash==='#standbyWindows'?'windows':'embedded',
+     wake:location.hash==='#standbyCustom'?'Hey Pilot':''})
+ if(op==='config'&&location.hash.startsWith('#standby'))return {provider:'basic',model:'',flags:'000000'}
+ if(op==='embeddedSpeech'&&location.hash==='#standbyUnavailable')return false
  if(op==='personal'&&location.hash==='#launch')return JSON.stringify({launchMic:true})
  if(op==='config'&&location.hash==='#launch')return {provider:'basic',model:'',flags:'000000'}
  if(op==='microphones')return [['builtin','Laptop microphone'],['headset','USB headset']]
@@ -747,6 +750,74 @@ with sync_playwright() as pw:
  fire('heard','Hey Glide')
  fire('locked');fire('heard','Scroll down')
  assert count('act')==3 and p.get_attribute('#mic','aria-pressed')=='false'
+ # Only the bundled decoder's exact, final standalone wake can accept
+ # lower confidence. No desktop work or mic change comes from that event.
+ def standby_fixture(mode='standby',route='embedded'):
+  p.goto((root/'dist/Windows/panel.html').as_uri()+'?wake='+mode+'#'+mode)
+  eventually("r=>calls.some(x=>x[0]==='mic'&&x[1]==='on'&&x[2]===r)",arg=route)
+  fire('micReady')
+  assert p.text_content('#state')=='Standby'
+ def short_wake():
+  fire('embeddedUncertain',' Hey, Sky Glide. ')
+  assert p.text_content('#state')=='Listening'
+ standby_fixture()
+ for event,words in [
+     ('draft','Hey SkyGlide'),('partial','Hey SkyGlide'),('uncertain','Hey SkyGlide'),
+     ('unclear',''),('whisper','{"text":"Hey SkyGlide"}'),
+     ('embeddedUncertain','hey glide'),('embeddedUncertain','Hey SkyGlider'),
+     ('embeddedUncertain','they said hey skyglide'),('embeddedUncertain','Hey SkyGlide. Scroll down'),
+     ('embeddedUncertain','Hey SkyGlide2'),('embeddedUncertain','')]:
+  fire(event,words)
+  assert p.text_content('#state')=='Standby'
+ baseline={op:count(op) for op in ['mic','act','arm','preview','look','ask','chat']}
+ short_wake()
+ fire('draft','Circle number 23')
+ fire('embeddedUncertain','Scroll down')
+ assert baseline=={op:count(op) for op in baseline}
+ assert not p.input_value('#text') and not p.text_content('#heard')
+ fire('heard','Scroll down')
+ eventually("calls.filter(c=>c[0]==='act').length===1")
+ fire('heard','Stop')
+ fire('heard','Snap left')
+ assert count('act')==1 and p.text_content('#state')=='Stopped'
+ short_wake()
+ p.evaluate("window.wakeClock=performance.now.bind(performance);performance.now=()=>wakeClock()+5100")
+ fire('heard','Scroll down')
+ assert count('act')==1 and p.text_content('#state')=='Standby'
+ p.evaluate("performance.now=wakeClock")
+ short_wake();fire('target','Changed foreground')
+ fire('heard','Scroll down')
+ assert count('act')==1 and p.text_content('#state')=='Standby'
+ short_wake();fire('voiceAnchorLost')
+ fire('heard','Scroll down')
+ assert count('act')==1 and p.text_content('#state')=='Standby'
+ short_wake();fire('dockMic');fire('embeddedUncertain','Hey SkyGlide')
+ assert p.get_attribute('#mic','aria-pressed')=='false'
+ fire('dockMic');fire('micReady');fire('heard','Scroll down')
+ assert count('act')==1 and p.text_content('#state')=='Standby'
+ short_wake();fire('heard','Type example')
+ assert p.is_visible('#review') and count('act')==1
+ fire('embeddedUncertain','Glide approve')
+ assert p.is_visible('#review') and count('act')==1
+ fire('heard','Stop listening')
+ assert p.is_hidden('#review') and p.get_attribute('#mic','aria-pressed')=='false'
+ fire('dockMic');fire('micReady');short_wake();fire('locked');fire('heard','Scroll down')
+ assert count('act')==1 and p.get_attribute('#mic','aria-pressed')=='false'
+ standby_fixture('standbyCustom')
+ fire('embeddedUncertain','Hey Pilot')
+ fire('embeddedUncertain','Hey SkyGlide')
+ assert p.text_content('#state')=='Standby'
+ standby_fixture('standbyWindows','windows')
+ fire('embeddedUncertain','Hey SkyGlide')
+ fire('uncertain','Hey SkyGlide')
+ assert p.text_content('#state')=='Standby'
+ fire('heard','Hey SkyGlide')
+ assert p.text_content('#state')=='Listening' and count('act')==0
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?wake=missing#standbyUnavailable')
+ eventually("calls.some(x=>x[0]==='embeddedSpeech')")
+ fire('embeddedUncertain','Hey SkyGlide')
+ assert count('mic')==0 and p.get_attribute('#mic','aria-pressed')=='false'
+ print('PASS: bounded bundled final wake, no draft actions, and stale/session/provider rejection')
  # Reviewed navigation: exercise the same built panel as the desktop host.
  # Only the OS/device responses are fixtures. No screenshots or model used.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'?reviewed')

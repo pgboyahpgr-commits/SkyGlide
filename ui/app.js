@@ -919,6 +919,7 @@ function closeFiles(){
 $('dismissFiles').onclick=closeFiles
 function stop(silent=false){
  endCheck()
+ if(!silent&&shortWake){resetWake();hands=false}
  verbalRef=null
  clearOffer()
  cancelPreview()
@@ -942,10 +943,10 @@ function reject(e){revisingPlan=false;drive=waitingForLaunch=false;queue=[];comp
 // Standby is a local transcript gate, not speaker recognition. Only an
 // accepted final can open a short command window. Check the deadline on
 // each event too, since WebView timers can be throttled in the background.
-let awakeUntil=0,sleepTimer
+let awakeUntil=0,sleepTimer,shortWake=false
 function resetWake(){
  clearTimeout(sleepTimer)
- awakeUntil=0
+ awakeUntil=0;shortWake=false
 }
 function waitForWake(){
  resetWake()
@@ -963,7 +964,19 @@ function expireWake(){
  if(left>0){sleepTimer=setTimeout(expireWake,Math.ceil(left));return}
  waitForWake()
 }
-function standbyEvent(name,data){
+function armWakeWindow(ms,cautious=false){
+ resetWake();hands=true;shortWake=cautious;awakeUntil=performance.now()+ms
+ sleepTimer=setTimeout(expireWake,ms)
+}
+function loseShortWake(){
+ if(!shortWake)return
+ if(busy||pending||offer){resetWake();hands=false}
+ else waitForWake()
+}
+function showWake(){
+ show('Listening',config.wake?'Include the wake phrase in each request.':'Go ahead.','Say “Go to sleep” to return to standby.')
+}
+function standbyEvent(name,data,embeddedUncertain=false){
  if(!saved.standby||!listening||talk)return false
  if(name==='micReady'){waitForWake();return true}
  const final=name==='heard',low=name==='uncertain'
@@ -987,18 +1000,24 @@ function standbyEvent(name,data){
     (reply===offer?.code||reply===pending?.code||(pending?.voiceOK&&reply==='glide approve')))))
  }
  if(awakeUntil&&performance.now()>=awakeUntil)waitForWake()
+ // An exact brand name by itself can be heard with lower confidence. Only
+ // a final bundled recognizer result can open this shorter window. Never
+ // grant authority for a combined request, alias, or provisional result.
+ if(embeddedUncertain&&!awakeUntil&&!wakePhrase&&hasEmbedded&&speechRoute()==='embedded'&&
+    !readOnly()&&!$('text').value&&Date.now()>=quietUntil&&/^hey,? sky ?glide[,.!?।]*$/i.test(String(data).trim())){
+  armWakeWindow(5000,true);showWake();return true
+ }
  if(final&&Date.now()>=quietUntil){
   const turn=Engine.speech(String(data),wakePhrase,true)
   if(turn.woke&&!turn.interrupt){
-   resetWake();hands=true;awakeUntil=performance.now()+15000
-   sleepTimer=setTimeout(expireWake,15000)
-   if(!turn.body){
-    show('Listening',config.wake?'Include the wake phrase in each request.':'Go ahead.','Say “Go to sleep” to return to standby.')
-    return true
-   }
+   armWakeWindow(15000)
+   if(!turn.body){showWake();return true}
   }
  }
- // Silence, low confidence, bystanders and provisional speech in standby
+ // The shorter wake window never exposes provisional desktop previews,
+ // drafts or a low-confidence approval. Explicit Stop is handled above.
+ if(shortWake&&!final&&name!=='soundEnd')return true
+ // Other low-confidence, unaddressed and provisional speech in standby
  // must not populate the draft, history, previews or provider requests.
  return !awakeUntil
 }
@@ -1537,6 +1556,9 @@ async function submit(text,spoken=false,automaticScan=false){
 }
 window.signal=(name,data)=>{
  if(name.startsWith('check:'))return checkEvent(name.slice(6),data)
+ const embeddedUncertain=name==='embeddedUncertain'
+ if(embeddedUncertain&&(!listening||speechRoute()!=='embedded'))return
+ if(embeddedUncertain)name='uncertain'
  if(micTest){
   if(['toggleMic','dockMic'].includes(name))return endCheck()
   if(['heard','partial','uncertain','unclear','whisper','micReady','level','soundStart'].includes(name))return
@@ -1545,7 +1567,7 @@ window.signal=(name,data)=>{
  if(name==='locked'){endCheck();$('micScore').textContent=$('micPrompt').textContent=''}
 
  if(name==='locked')resetWake()
- if(standbyEvent(name,data)||talkEvent(name,data))return
+ if(standbyEvent(name,data,embeddedUncertain)||talkEvent(name,data))return
  switch(name){
  case 'chatChunk':chatChunk(data);break
  case 'observation':observation(data);break
@@ -1600,7 +1622,9 @@ window.signal=(name,data)=>{
  prepareSpeech(part);partial=data;$('heard').textContent=data;draw()
  clearTimeout(speechTimer);speechTimer=setTimeout(()=>{cancelPreview();partial='';$('heard').textContent='';draw()},1800)
  }break
- case 'target':verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||$('state').textContent==='Checking editor'||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking','Drafting locally'].includes($('state').textContent)))stop()
+ case 'voiceAnchorLost':loseShortWake();break
+ case 'target':loseShortWake()
+ verbalRef=null;cancelPreview();if(live)stop();else watchOff();candidate=null;$('liveOffer').hidden=true;$('watchStart').disabled=true;targetVersion++;wakeLaunch?.();if(sharing||pending||drive||revisingPlan||$('state').textContent==='Checking editor'||(reviewPlan&&!waitingForLaunch)||(busy&&['Thinking','Checking','Drafting locally'].includes($('state').textContent)))stop()
  buttonMap=null;lastPoint=null;current=data;draw();break
  case 'move':if(waitingForLaunch||drive||(busy&&!pending&&['Thinking','Checking','Drafting locally'].includes($('state').textContent)))stop();break
  case 'layout':if(compact&&dockEnabled)call('size',66);else layout();break

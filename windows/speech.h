@@ -156,7 +156,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
- VoiceGate gate;
+ VoiceGate gate;VoiceAnchor anchor{};
  string pre,clip;int silence=0,voiced=0;unsigned index=0;bool previewed=false;
  auto consume=[&](const short* samples,DWORD length){
   if(diagnostic&&GetTickCount64()-start>=30000){
@@ -171,7 +171,10 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   if(!*decoding){
    bool onset=clip.empty()&&gate.start(volume);
    if(clip.empty()){
-    if(onset){clip.swap(pre);previewed=false;post("soundStart","",id);}
+    if(onset){
+     if(engine)anchor={GetForegroundWindow(),voiceFocusEpoch.load(),epoch.load()};
+     clip.swap(pre);previewed=false;post("soundStart","",id);
+    }
     else{pre.append((const char*)samples,length);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
    }
    if(!clip.empty()||onset){
@@ -187,7 +190,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
        post("soundEnd","",id);
        if(clip.size()>=480000){
         ++engine->revision;post("unclear","",id);
-       }else LocalVoice::dispatchClip(engine,std::move(clip),language,false);
+       }else LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
       }
      }else if(voiced>=14){
       *decoding=true;

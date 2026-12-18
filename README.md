@@ -68,7 +68,7 @@ Plans contain two to four local actions: open Notepad, Calculator, Pictures, Dow
 3. Wait for **STANDBY**. Say **Hey SkyGlide, scroll down** or **Hey Glide**, pause for **LISTENING**, then say **Scroll down**. Try **The other way** within 15 seconds of waking. If you require a wake phrase for every request, keep using it each time. A saved custom phrase replaces both names.
 4. Say **Go to sleep** to return to standby with the mic on. Say **Stop listening** to mute. A true mute or Windows lock needs a manual microphone start to resume in this session. To keep the mic off on future launches, choose **Microphone off** and save.
 
-Standby filters speech locally and allows nearby voices to wake the app. The follow-up window closes after 15 seconds. In-progress reviews and separately approved watching or conversation sessions have their own limits. Existing approval rules still apply. External Whisper server mode requires a manual start.
+Standby filters speech locally and allows nearby voices to wake the app. A confident wake gives you 15 seconds to follow up. Built-in Whisper can also accept a less confident **Hey SkyGlide** by itself and listen for a confident follow-up for up to five seconds. That shorter window closes if you switch windows or press Stop. Combined wake-and-command requests still need a confident result. Existing review rules still apply. The external Whisper server requires a manual start.
 
 ### Start in read-only mode
 

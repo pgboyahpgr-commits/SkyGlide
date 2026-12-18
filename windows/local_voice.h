@@ -69,7 +69,7 @@ struct Decoder {
   auto t=static_cast<Turn*>(arg);
   return t->owner->generation!=micEpoch||t->version!=t->owner->revision;
  }
- void transcribe(string& pcm,const string& language,int version,bool preview){
+ void transcribe(string& pcm,const string& language,int version,bool preview,VoiceAnchor anchor){
   Turn turn{this,version};
   lock_guard<mutex> guard(exclusive);
   if(stale(&turn))return;
@@ -79,17 +79,19 @@ struct Decoder {
   if(!stale(&turn)){
    if(preview){if(state==2)post("draft",text,generation);}
    else if(state<0)post("micError","Local speech failed. In Tools, choose Windows speech and retry.",generation);
-   else post(state==2?"heard":state==1?"uncertain":"unclear",text,generation);
+   // Preserve provenance for the standby wake gate. This is a final local
+   // draft, not a command; provisional transcripts still use "draft".
+   else post(state==2?"heard":state==1?"embeddedUncertain":"unclear",text,generation,anchor);
   }
   SecureZeroMemory(text,sizeof text);
  }
 };
 // One provisional transcript per long utterance. A final result preempts
 // its preview. New speech cancels unfinished work instead of queuing actions.
-void dispatchClip(shared_ptr<Decoder> engine,string pcm,string language,bool preview){
+void dispatchClip(shared_ptr<Decoder> engine,string pcm,string language,bool preview,VoiceAnchor anchor={}){
  int version=++engine->revision;
- thread([engine,pcm=std::move(pcm),language,version,preview]() mutable {
-  engine->transcribe(pcm,language,version,preview);
+ thread([engine,pcm=std::move(pcm),language,version,preview,anchor]() mutable {
+  engine->transcribe(pcm,language,version,preview,anchor);
   SecureZeroMemory(pcm.data(),pcm.size());
  }).detach();
 }
