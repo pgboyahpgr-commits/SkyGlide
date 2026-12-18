@@ -213,7 +213,7 @@ async function walkthrough(){
  await call('trace','READING VERIFIED')
  const priceBefore=await call('writingProof')
  const numPrices=await call('lowestPrice')
- if(numPrices!==2||!await call('priceProof'))throw Error('Wrong labeled-price comparison')
+ if(numPrices!==2||!await call('priceProof'))throw Error('Wrong labeled-price comparison (including crossed-out, shipping or hidden prices)')
  const priceAfter=await call('writingProof')
  if(priceBefore.join()!==priceAfter.join())throw Error('Price guide sent physical input')
  await call('stop')
@@ -474,7 +474,7 @@ page.write_text('''<!doctype html><meta charset=utf-8><title>Atlas</title><style
 body{background:#faf9f6;color:#212121;font:16px "Segoe UI";margin:5%}header,p{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccc;padding-bottom:16px;font-weight:700;letter-spacing:3px}
 h1{font:normal clamp(36px,6vw,76px) Georgia;margin:22px 0}
 section{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}img{width:100%;border-radius:12px}small{font:12px Consolas;letter-spacing:1px;color:#646464}p{margin:8px 0 16px}
-</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small> <small style="letter-spacing:0">Price: INR 899</small><small style="letter-spacing:0">Price: INR 499</small><span hidden>Price: INR 1</span> <button style="border:0;padding:6px 12px;border-radius:12px;background:#e2ecec;color:#284449" onclick="this.innerText='Details open'">Details</button></header><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
+</style><header>ATLAS <small>FIELD COLLECTION &nbsp; / &nbsp; 08</small> <small style="letter-spacing:0">Price: INR 899</small><small style="letter-spacing:0">Price: INR 499</small><span hidden>Price: INR 1</span> <button style="border:0;padding:6px 12px;border-radius:12px;background:#e2ecec;color:#284449" onclick="this.innerText='Details open'">Details</button></header><p><small style="text-decoration:line-through">Price: INR 2</small><s>Price: INR 3</s><small>Delivery price: INR 4</small></p><h1>Landscapes</h1><section>'''+tiles+'''</section><script>
 for(const photo of document.images)photo.onclick=()=>{
   const name=photo.parentNode.querySelector("p").firstChild.textContent;
   document.title="Atlas - "+name;

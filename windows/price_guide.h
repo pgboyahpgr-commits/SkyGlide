@@ -30,6 +30,22 @@ bool condition(IUIAutomation* api,CONTROLTYPEID type,Com<IUIAutomationCondition>
 }
 bool fits(const RECT& r,const RECT& outer){return !IsRectEmpty(&r)&&r.left>=outer.left&&r.top>=outer.top&&r.right<=outer.right&&r.bottom<=outer.bottom;}
 POINT center(const RECT& b){return {b.left+(b.right-b.left)/2,b.top+(b.bottom-b.top)/2};}
+enum class Decoration{plain,struck,unknown};
+Decoration decoration(IUIAutomationElement* element){
+ Com<IUIAutomationTextPattern> text;Com<IUIAutomationTextRange> range;
+ // Query only this price leaf, not the document's text. Missing or mixed
+ // formatting never proves that a price is current.
+ if(FAILED(element->GetCurrentPatternAs(UIA_TextPatternId,IID_IUIAutomationTextPattern,(void**)&text.p))||
+    !text.p||FAILED(text->get_DocumentRange(&range.p))||!range.p)return Decoration::unknown;
+ VARIANT style{};
+ auto status=range->GetAttributeValue(UIA_StrikethroughStyleAttributeId,&style);
+ Decoration result=Decoration::unknown;
+ if(SUCCEEDED(status)&&style.vt==VT_I4){
+  if(style.lVal==TextDecorationLineStyle_None)result=Decoration::plain;
+  else if(style.lVal>TextDecorationLineStyle_None)result=Decoration::struck;
+ }
+ VariantClear(&style);return result;
+}
 // Hit verification does not move the pointer. Recheck the exact label and bounds,
 // rather than matching repeating prices on a different card.
 bool verify(IUIAutomation* api,const Row& row){
@@ -41,7 +57,7 @@ bool verify(IUIAutomation* api,const Row& row){
     FAILED(hit->get_CurrentBoundingRectangle(&r))||!EqualRect(&r,&row.box)||
     FAILED(hit->get_CurrentName(&label))||!label)return false;
  bool ok=SysStringLen(label)<=120&&hash<wstring>{}(wstring(label,SysStringLen(label)))==row.identity;
- SysFreeString(label);return ok;
+ SysFreeString(label);return ok&&decoration(hit.p)==Decoration::plain;
 }
 void collect(Scan& s){
  Com<IUIAutomation> api;Com<IUIAutomationElement> root,doc;Com<IUIAutomationCondition> docType,textType;
@@ -82,6 +98,11 @@ void collect(Scan& s){
   wstring text(label,min(len,128u));SysFreeString(label);
   Prices::Amount amount{};auto parsed=Prices::parse(text,amount);
   if(parsed==Prices::Kind::irrelevant)continue;
+  auto style=decoration(el.p);
+  if(style==Decoration::struck)continue;
+  if(style!=Decoration::plain){
+   s.error="The browser did not expose which labeled prices are crossed out. Nothing marked.";return;
+  }
   if(len>120||parsed==Prices::Kind::unclear){
    s.error="A labeled price uses an unclear currency, format or unit. Nothing marked.";return;
   }

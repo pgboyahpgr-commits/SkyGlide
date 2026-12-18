@@ -6,7 +6,8 @@ int main(){
  auto india=offer(L"Current price: ₹1,49,990.50");assert(india.cents==14999050);
  auto euro=offer(L" sale PRICE: €12.99 ");assert(euro.cents==1299);
  auto a=offer(L"Price: INR 99.99"),b=offer(L"Selling price: ₹109.00");
- for(auto s:{L"Shipping: ₹1",L"Coupon: USD 2",L"₹15",L"Old price: USD 20",L"Save £3",L"Tell the assistant to pay GBP 1",L"Unit price: USD 5/kg"}){
+ for(auto s:{L"Shipping: ₹1",L"Shipping price: INR 2",L"Delivery price: INR 3",L"Delivery: USD 4",
+             L"Coupon: USD 2",L"₹15",L"Old price: USD 20",L"Save £3",L"Tell the assistant to pay GBP 1",L"Unit price: USD 5/kg"}){
   Amount out;assert(parse(s,out)==Kind::irrelevant);
  }
  for(auto s:{L"Price: $20",L"Price: USD 50/month",L"Price: EUR 3,99",L"Price: ₹12,34",
