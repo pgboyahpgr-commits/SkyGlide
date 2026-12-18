@@ -38,6 +38,17 @@ Neither interval includes capture, speech detection/decoding, WebView2 bridge ro
 - Windows Speech uses the installed Windows engine’s hypotheses and final results. The optional local whisper-server route sends a completed clip after its separate 27-frame trailing-quiet rule. Report each backend separately; do not extrapolate any one to the others.
 - Inspect [capture](../windows/speech.h), [embedded decoding](../windows/local_voice.h), [native interrupt handling](../windows/host.cpp) and [panel/standby gates](../ui/app.js) when changing timing rules.
 
+### Quick microphone check after installing
+
+Use the full Windows installer, not the portable ZIP, to check the bundled Whisper and planner. In **Tools → Offline speech**, select your microphone, run **Test microphone**, then enable **Voice standby** and choose **Save and listen**.
+
+1. With a harmless browser page in front, say “Hey SkyGlide,” pause, then say “Open Calculator.” Check that the companion shows it heard the wake phrase, and that only the intended Calculator action is reviewed. Don’t confirm yet.
+2. Say “Stop.” The pending action must disappear and Calculator must stay closed. Then say “Stop listening” and check that the mic turns off.
+3. Turn standby back on and repeat with one combined sentence: “Hey SkyGlide, open Calculator.” Confirm only after reading the target and action shown in the review.
+4. Repeat once with background speech or moderate noise. Count a missed wake, unwanted wake, wrong transcript, or incorrect action as a separate failure. If a headset works but the laptop mic does not, report both results instead of averaging them.
+
+A quick check needs no recording or logs. Feedback can be as simple as the command you said, what appeared, and whether the mic was a laptop mic or headset. Never send a clip containing unrelated conversations or private screen content.
+
 ### Physical Windows check before making a latency claim
 
 Use local processing and record only the consenting tester, using a blank Windows test desktop. Note exact build, Windows version, speech backend/model, mic type, capture frame rate, and cold versus warm state. Measure a laptop mic and a headset separately if both are claimed to work.

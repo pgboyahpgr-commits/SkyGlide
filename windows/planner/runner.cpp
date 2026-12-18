@@ -5,6 +5,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -49,8 +50,10 @@ int classify(const char * path, int clauses) {
     contextParams.n_ctx = 1024;
     contextParams.n_batch = 512;
     contextParams.n_ubatch = 256;
-    // A short fallback should not saturate CPU alongside the voice decoder.
-    contextParams.n_threads = contextParams.n_threads_batch = 1;
+    // Parallelize only ingestion of the prompt on machines with headroom.
+    // Token-by-token decoding stays on one thread alongside the microphone.
+    contextParams.n_threads = 1;
+    contextParams.n_threads_batch = std::thread::hardware_concurrency() >= 4 ? 2 : 1;
     std::unique_ptr<llama_context, decltype(&llama_free)> context(
         llama_init_from_model(model.get(), contextParams), llama_free);
     if (!context) return 3;

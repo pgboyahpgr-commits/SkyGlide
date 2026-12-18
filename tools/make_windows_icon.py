@@ -16,7 +16,7 @@ SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 def build():
     with tempfile.TemporaryDirectory() as tmp:
-        png = Path(tmp) / "wing.png"
+        png = Path(tmp) / "icon.png"
         subprocess.run([
             os.environ.get("INKSCAPE", "inkscape"), str(ROOT / "windows/skyglide.svg"),
             "--export-type=png", "--export-width=1024", "--export-height=1024",

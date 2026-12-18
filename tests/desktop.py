@@ -124,6 +124,15 @@ native.write_text(source.replace('if(locked&&op!="stop"',r'''
  if(op=="previewProof"){done(speechPreview&&IsWindowVisible(marker)?"true":"false");return;}
  if(op=="priceProof"){
   bool ok=Ink::items.size()==1&&Ink::items[0].fixedPrice&&Ink::items[0].text==L"Lowest labeled: INR 499";
+  if(ok){
+   const auto& item=Ink::items[0];const auto& p=item.pointer;const auto& layer=Ink::layers[0];
+   const int x=int(round(p.x-19*p.dx*Ink::scale))-item.tile.left;
+   const int y=int(round(p.y-19*p.dy*Ink::scale))-item.tile.top;
+   const POINT tip{LONG(round(p.x)),LONG(round(p.y))};
+   ok=(p.dx||p.dy)&&!PtInRect(&item.freezeAt,tip)&&IsWindowVisible(layer.hwnd)&&
+      GetPixel(layer.dc,x,y)==Ink::guideFill(Ink::guideHighContrast())&&
+      GetForegroundWindow()==bound&&SendMessageW(layer.hwnd,WM_NCHITTEST,0,0)==HTTRANSPARENT;
+  }
   done(ok?"true":"false");return;
  }
  if(op=="inkProof"){
@@ -213,7 +222,7 @@ async function walkthrough(){
  await call('trace','READING VERIFIED')
  const priceBefore=await call('writingProof')
  const numPrices=await call('lowestPrice')
- if(numPrices!==2||!await call('priceProof'))throw Error('Wrong labeled-price comparison (including crossed-out, shipping or hidden prices)')
+ if(numPrices!==2||!await call('priceProof'))throw Error('Wrong price comparison or missing read-only assistant pointer')
  const priceAfter=await call('writingProof')
  if(priceBefore.join()!==priceAfter.join())throw Error('Price guide sent physical input')
  await call('stop')

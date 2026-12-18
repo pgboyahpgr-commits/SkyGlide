@@ -155,11 +155,11 @@ void start(const char* id){
    vector<string> args(12);args[3]="160";
    args[4]=to_string(x)+","+to_string(y)+",@underline,Lowest labeled: "+utf(row.amount.display);
    RECT anchored{};
-   if(!Ink::start(args,row.pid)||Ink::items.size()!=1||Ink::items[0].identity!=row.identity||
+   const Ink::PriceMark mark{row.box,s->lastInput,row.pid,row.identity};
+   if(!Ink::start(args,&mark)||Ink::items.size()!=1||Ink::items[0].identity!=row.identity||
       !Ink::anchorRect(Ink::items[0],anchored,false)||!EqualRect(&row.box,&anchored)||!unchanged(*s)){
     Ink::clear();return fail("I couldn't anchor a mark to that price. Nothing was changed.");
    }
-   Ink::items[0].freezeAt=row.box;Ink::items[0].inputAt=s->lastInput;Ink::items[0].fixedPrice=true;
    reply(web,s->sequence.c_str(),0,to_string(amounts.size()).c_str());
   },s);
  }).detach();

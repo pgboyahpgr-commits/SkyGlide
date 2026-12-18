@@ -55,7 +55,7 @@ Name: "signin"; Description: "Open SkyGlide when I sign in to Windows"; Flags: u
 Type: files; Name: "{userstartup}\SkyGlide.lnk"; Tasks: not signin
 
 [Icons]
-Name: "{userdesktop}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; Tasks: desktopicon
-Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; Tasks: signin
-Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"
+Name: "{userdesktop}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"; Tasks: desktopicon
+Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"; Tasks: signin
+Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"
 Name: "{group}\Privacy"; Filename: "{app}\PRIVACY.md"

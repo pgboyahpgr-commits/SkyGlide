@@ -4,6 +4,8 @@ namespace Ink {
 using namespace Gdiplus;
 constexpr int limit=5;
 constexpr DWORD lifetime=20000;
+struct PriceMark { RECT box; DWORD inputAt,pid; size_t identity; };
+struct GuidePointer { float x=0,y=0; int dx=0,dy=0; };
 struct Item {
  POINT at{};
  string shape;
@@ -14,6 +16,7 @@ struct Item {
  shared_ptr<IUIAutomationElement> anchor;
  POINT offset{};
  size_t identity=0;
+ GuidePointer pointer{};
  bool fixedPrice=false; RECT freezeAt{}; DWORD inputAt=0,verifiedPid=0;
  DWORD start{},writeTime{};
 };
@@ -132,11 +135,50 @@ void hover(POINT cursor,HWND current){
 int overlap(const RECT& a,const RECT& b){
  RECT r{};return IntersectRect(&r,&a,&b)?(r.right-r.left)*(r.bottom-r.top):0;
 }
+GuidePointer guidePointer(const RECT& b,float unit){
+ const float gap=3*unit,room=30*unit;
+ const float x=b.left+(b.right-b.left)/2.f,y=b.top+(b.bottom-b.top)/2.f;
+ if(b.left-area.left>=room)return {b.left-gap,y,1,0};
+ if(area.right-b.right>=room)return {b.right+gap,y,-1,0};
+ if(b.top-area.top>=room)return {x,b.top-gap,0,1};
+ if(area.bottom-b.bottom>=room)return {x,b.bottom+gap,0,-1};
+ return {};
+}
+bool guideHighContrast(){
+ HIGHCONTRASTW setting{sizeof setting};
+ return SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof setting,&setting,0)&&
+        (setting.dwFlags&HCF_HIGHCONTRASTON);
+}
+COLORREF guideFill(bool highContrast){return highContrast?GetSysColor(COLOR_HIGHLIGHT):RGB(255,140,69);}
+void paintGuidePointer(Graphics& g,const GuidePointer& p){
+ if(!p.dx&&!p.dy)return;
+ auto pt=[&](float depth,float side){
+  return PointF(p.x-(p.dx*depth+p.dy*side)*scale,p.y+(-p.dy*depth+p.dx*side)*scale);
+ };
+ PointF path[]{pt(0,0),pt(15,-9),pt(14,-3),pt(24,-3),pt(24,3),pt(14,3),pt(15,9)};
+ const bool highContrast=guideHighContrast();
+ const COLORREF edge=highContrast?GetSysColor(COLOR_HIGHLIGHTTEXT):RGB(57,24,13);
+ auto color=[](COLORREF rgb){return Color(GetRValue(rgb),GetGValue(rgb),GetBValue(rgb));};
+ SolidBrush warm(color(guideFill(highContrast)));
+ Pen border(color(edge),2.2f*scale);border.SetLineJoin(LineJoinRound);
+ g.FillPolygon(&warm,path,7);g.DrawPolygon(&border,path,7);
+}
 void layout(Item& m,int index){
  // All coordinates are physical screen pixels, including negative monitor origins.
  auto u=[](float n){return int(round(n*scale));};
  int x=m.at.x,y=m.at.y;
  m.tile={x-u(85),y-u(58),x+u(85),y+u(58)};
+ if(m.fixedPrice){
+  m.pointer=guidePointer(m.freezeAt,scale);
+  if(m.pointer.dx||m.pointer.dy){
+   const auto& p=m.pointer;
+   // Keep the extra tile tight: long accessible labels can extend beyond the underline.
+   const int tailX=int(round(p.x))-u(24)*p.dx,tailY=int(round(p.y))-u(24)*p.dy;
+   const int tipX=int(round(p.x)),tipY=int(round(p.y)),pad=u(11);
+   RECT bounds{min(tipX,tailX)-pad,min(tipY,tailY)-pad,max(tipX,tailX)+pad,max(tipY,tailY)+pad};
+   RECT tile{};UnionRect(&tile,&m.tile,&bounds);m.tile=tile;
+  }
+ }
  if(!m.text.empty()){
   // Measure with the same font used to paint. In particular, wide letters
   // in short handwritten labels should not wrap into a single-line card.
@@ -235,6 +277,7 @@ bool paint(Item& m,int index,float trace,float write){
    Font font(hand.IsAvailable()?&hand:&ui,m.fontSize,FontStyleRegular,UnitPixel);
    g.DrawString(m.text.c_str(),-1,&font,box,&fmt,&paper);
   }
+  if(m.fixedPrice)paintGuidePointer(g,m.pointer);
  }
  return layer.present(r.left,r.top);
 }
@@ -286,6 +329,11 @@ void tick(){
   if(GetTickCount()-checked>=125){checked=GetTickCount();
    if(!anchorRect(m,r,false)||!EqualRect(&r,&m.freezeAt)){clear();return;}
   }
+  if(!completed){
+   if(!paint(m,0,1.f,1.f)){clear();return;}
+   completed=1;SetTimer(bar,8,125,nullptr);
+  }
+  return;
  }
  bool notes=items.front().shape=="note";
  if(age>=(notes?45000:lifetime)||!stillValid()){clear();return;}
@@ -330,7 +378,7 @@ void tick(){
  // lifetime and window identity at a lower frequency.
  SetTimer(bar,8,150,nullptr);
 }
-bool start(const vector<string>& args,DWORD verifiedTextPid=0){
+bool start(const vector<string>& args,const PriceMark* price=nullptr){
  vector<Item> scene;
  for(int i=4;i<4+limit&&!args[i].empty();i++){
   const auto& raw=args[i];
@@ -345,7 +393,7 @@ bool start(const vector<string>& args,DWORD verifiedTextPid=0){
    return n.empty()||n.size()>3||n.find_first_not_of("0123456789")!=string::npos?-1:atoi(n.c_str());
   };
   int x=coord(),y=coord();
-  Item m;m.verifiedPid=verifiedTextPid;m.shape=read();m.text=wide(raw.substr(offset));
+  Item m;m.verifiedPid=price?price->pid:0;m.shape=read();m.text=wide(raw.substr(offset));
   bool track=!m.shape.empty()&&m.shape.front()=='@';
   if(track)m.shape.erase(0,1);
   if(x<0||y<0||m.text.size()>48||(m.shape=="write"&&m.text.empty())||
@@ -360,10 +408,14 @@ bool start(const vector<string>& args,DWORD verifiedTextPid=0){
    RECT r{};
    if(!anchorRect(m,r,true)||!PtInRect(&r,m.at))return false;
    m.offset={m.at.x-r.left,m.at.y-r.top};
+   if(price){
+    if(m.identity!=price->identity||!EqualRect(&r,&price->box))return false;
+    m.fixedPrice=true;m.freezeAt=r;m.inputAt=price->inputAt;
+   }
   }
   scene.push_back(std::move(m));
  }
- if(scene.empty()||!args[4+limit].empty())return false;
+ if(scene.empty()||!args[4+limit].empty()||(price&&(scene.size()!=1||!scene[0].fixedPrice)))return false;
  clear();items=std::move(scene);
  scale=clamp(GetDpiForWindow(bound)/96.f,1.f,2.5f);
  travel=clamp(atoi(args[3].c_str()),100,400);
@@ -375,7 +427,7 @@ bool start(const vector<string>& args,DWORD verifiedTextPid=0){
   m.writeTime=m.text.empty()?1:DWORD(200+min(650,int(m.text.size())*21));
   cursor+=travel+350+m.writeTime;
  }
- GetCursorPos(&origin);
+ if(!price)GetCursorPos(&origin);
  began=GetTickCount();
  if(!SetTimer(bar,8,16,nullptr)){clear();return false;}
  tick();return !items.empty();

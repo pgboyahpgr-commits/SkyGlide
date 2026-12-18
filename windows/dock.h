@@ -95,8 +95,8 @@ void dockMenu(){
  if(result==5)PostMessage(bar,WM_CLOSE,0,0);
 }
 // Application mark is the same multi-resolution resource as Explorer and Setup.
-// The installed app and tray retain the original folded-wing identity.
-HICON wingIcon(int pixels){
+// The installed app and tray use the same orange companion as the listening bar.
+HICON appIcon(int pixels){
  // Keep one handle per supported DPI size instead of loading one per meter tick.
  static const int sizes[]={16,20,24,32,40,48,64,128,256};
  static HICON cache[9]{};
@@ -106,7 +106,7 @@ HICON wingIcon(int pixels){
  return cache[slot];
 }
 void registerTray(){
- HICON small=wingIcon(GetSystemMetrics(SM_CXSMICON)),large=wingIcon(GetSystemMetrics(SM_CXICON));
+ HICON small=appIcon(GetSystemMetrics(SM_CXSMICON)),large=appIcon(GetSystemMetrics(SM_CXICON));
  if(!small)small=LoadIcon(nullptr,IDI_APPLICATION);
  SendMessage(bar,WM_SETICON,ICON_SMALL,(LPARAM)small);
  SendMessage(bar,WM_SETICON,ICON_BIG,(LPARAM)(large?large:small));
