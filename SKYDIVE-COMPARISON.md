@@ -17,6 +17,32 @@ The reviewed plan and Focus card are source changes, not features of the existin
 - **Windows:** Switchable speech recognition or typed text feeds the plan parser in `ui/engine.js`. The controller in `ui/app.js` shows each step, clears stale approvals on revision, and sends only reviewed navigation through the Windows host. The launch and placement paths check the resulting window or layout; scroll and zoom can report dispatch, not what the app did with it. [Microsoft UI Automation control patterns](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-control-patterns-overview) explain why supported actions depend on what each control exposes.
 - **Android:** `FocusPlan.java` handles the bounded plan and revision; `FocusActivity.kt` handles review, optional speech and the editable calendar handoff. No model or permission is needed for the typed plan. Voice uses [Android on-device recognition](https://developer.android.com/reference/android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(android.content.Context)) when supported, without falling back to network dictation. The handoff uses the [calendar insert intent](https://developer.android.com/guide/components/intents-common#AddEvent), not direct calendar writes.
 
+### What is public about Skydive's implementation?
+
+[OpenAI's launch article](https://openai.com/index/meet-skydive/) describes continuous desktop video and streamed audio tokens instead of waiting for a screenshot after every action. The user can interrupt an action; an overlay can point, draw or explain. The [Skydive system-card appendix, §§10.1 and 10.4.2](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) names the launch model and describes a synchronous two-stage safeguard: a fast check can refer a proposed action to a second check before execution. The [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) distinguishes screen access, input control and optional microphone access; muting the mic, stopping a task and quitting the app are different operations.
+
+These sources do **not** specify an implementable transport protocol, action schema, frame cadence or model weights. SkyGlide does not recreate those internals. Its meaningful comparison is whether someone can point things out, get work done and take back control, not whether two systems share a model or an advertised speed.
+
+### The Windows interaction to preserve
+
+Keep three requests with similar wording separate:
+
+| User's intention | Local route | What counts as success |
+| --- | --- | --- |
+| “Write Check units here” | The compact controller resolves the pointer or grid target and sends the drawing to [native ink](windows/ink.h). | The mark appears over the intended window without altering its contents or moving the pointer. Clearing ink removes the mark. |
+| “Note Check the dates” | [Native note cards](windows/notes.h) display the supplied text; no screenshot or provider is needed. | A click-through card appears. Changing the target clears it rather than carrying the note into the next app. |
+| Insert text or act in an app | Unlike either overlay, this goes through the review and target checks in the [controller](ui/app.js) and [Windows host](windows/host.cpp). | A changed target cancels the action. Report execution as verified only when the app provides a readback; otherwise report that input was dispatched. |
+
+Shortcut-free does **not** mean permission-free. The user enables voice standby once. After that, “Hey SkyGlide, snap left” is an example of eligible hands-free navigation. Muting or locking must not silently reactivate capture. A command that needs manual review does not become voice-approved just because it was spoken. See [Windows voice setup and examples](README.md#windows-sessions).
+
+### Bounded next increments and their release gates
+
+1. **A complete no-keyboard walkthrough.** From opted-in standby on a real Windows PC, place two windows, point out an item, revise a pending step and stop. Test duplicate titles, another speaker, mic loss and a target disappearing. Fail the run if input reaches the wrong app or an unapproved step fires. Keep typed input usable when a mic is unavailable.
+2. **Better writing over a window.** Keep overlay text distinct from app dictation in the transcript and on screen. Verify marks and their removal on two monitors with different scaling, a moved target, reduced motion and large system text. Never turn a missing label into a guessed click.
+3. **Instrument the whole interaction before tuning it.** Use monotonic times for recognition end, final transcript, review shown, input dispatched and observed result. Keep human approval dwell separate from processing time. For audible speech to visible pixels, use synchronized physical audio/display capture; a dispatch timestamp is not a completed UI response. Record device, backend, sample count, failures and cold/warm p50 and p95, without storing utterances or screenshots by default. Follow the [device protocol](DEVICE-CHECKS.md).
+
+These are acceptance criteria, not claims about released features, acoustic accuracy or new measurements.
+
 ## Sources and reuse
 
 - [Mobilerun Portal](https://github.com/droidrun/mobilerun-portal) is an Android Accessibility service with visible highlights. The upstream [license](https://github.com/droidrun/mobilerun-portal/blob/main/LICENSE) is AGPL-3.0-or-later. The feedback pattern is a reference; this change does not bundle its code, remote-control servers or permissions.
