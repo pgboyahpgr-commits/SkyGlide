@@ -63,3 +63,36 @@ test('download controls are ordinary anchors to the exact release binary',()=>{
  const direct='https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe';
  assert.equal(a.filter(x=>x===direct).length,3);assert.ok(a.includes(direct+'.sha256'));
 });
+
+test('trace follows the existing demo state, including pause, stale timers and cancellation',()=>{
+ const {el,links,frame,timers}=page();
+ const position=()=>['trace-request','trace-action','trace-outcome'].map(id=>el[id].attrs['aria-current']);
+ assert.deepEqual(position(),['step','false','false']);
+ assert.equal(el['trace-action-label'].textContent,'Snap');
+ el.play.click();const stale=timers.at(-1);assert.deepEqual(position(),['false','step','false']);
+ el.play.click();stale();assert.deepEqual(position(),['false','step','false']);
+ links[1].click();stale();assert.equal(el['trace-action-label'].textContent,'Locate');
+ assert.deepEqual(position(),['step','false','false']);
+ el.play.click();timers.at(-1)();assert.equal(el['trace-outcome-label'].textContent,'Complete');
+ links[2].click();el.play.click();assert.equal(el['trace-action-label'].textContent,'Review');
+ assert.deepEqual(position(),['false','step','false']);
+ el.cancel.click();assert.equal(frame.dataset.progress,'3');
+ assert.equal(el['trace-outcome-label'].textContent,'Stopped');assert.deepEqual(position(),['false','false','step']);
+ el.reset.click();assert.equal(el['trace-outcome-label'].textContent,'Outcome');assert.deepEqual(position(),['step','false','false']);
+});
+test('motion preference skips transit, not the decision, and status remains readable',()=>{
+ const {el,buttons,timers}=page(true);
+ el.play.click();assert.equal(el['trace-outcome-label'].textContent,'Complete');assert.equal(timers.length,0);
+ buttons[2].click();el.play.click();assert.equal(el['trace-action'].attrs['aria-current'],'step');
+ assert.equal(el['trace-outcome-label'].textContent,'Outcome');assert.equal(timers.length,0);
+ el.allow.click();assert.equal(el['trace-outcome'].attrs['aria-current'],'step');
+});
+test('the feature drawing is decorative, static without motion support, and never grabs scroll',()=>{
+ const css=readFileSync(join(root,'site.css'),'utf8');
+ assert.match(html,/<svg class="signal-map"[^>]*aria-hidden="true"[^>]*focusable="false"/);
+ assert.match(html,/<path id="signal-route" pathLength="1"/);
+ assert.match(css,/@supports \(animation-timeline:view\(\)\)\{\s*@media \(prefers-reduced-motion:no-preference\)\{/);
+ assert.match(css,/\.signal-ink\{stroke-dasharray:1;animation:ink-route linear both;animation-timeline:--field-map;/);
+ assert.doesNotMatch(js,/addEventListener\(['"](?:wheel|scroll|touchmove)['"]/);
+ assert.equal((html.match(/<ol class="trace-steps" aria-label="Demo stages">/g)||[]).length,1);
+});

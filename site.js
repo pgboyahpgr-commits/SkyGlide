@@ -10,6 +10,9 @@
   const allow = get('allow'), cancel = get('cancel');
   const feedback = get('feedback'), state = get('bar-state');
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const stops = ['trace-request','trace-action','trace-outcome'].map(get);
+  const actionLabel = get('trace-action-label'), outcomeLabel = get('trace-outcome-label');
+  const traceVerb = {arrange:'Snap',find:'Locate',review:'Review'};
   const scenes = {
     arrange: {
       command:'“Snap this window left.”',
@@ -42,6 +45,10 @@
     frame.dataset.scene = scene;
     frame.dataset.progress = String(p);
     frame.dataset.paused = String(phase === 'paused');
+    // A display of the existing state, not a second animation clock.
+    stops.forEach((stop,index) => stop?.setAttribute('aria-current', index === Math.min(p,2) ? 'step' : 'false'));
+    if (actionLabel) actionLabel.textContent = traceVerb[scene];
+    if (outcomeLabel) outcomeLabel.textContent = phase === 'cancelled' ? 'Stopped' : phase === 'done' ? 'Complete' : 'Outcome';
     for (const btn of choices) btn.setAttribute('aria-pressed', String(btn.dataset.mode === scene));
     get('command').textContent = config.command;
     get('scene-desc').textContent = config.description;

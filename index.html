@@ -45,14 +45,28 @@
      <p id="feedback" class="feedback" role="status">No microphone or screen access in this demo.</p>
     </div>
    </div>
+   <div class="trace">
+    <span class="trace-title">Demo trace</span>
+    <ol class="trace-steps" aria-label="Demo stages">
+     <li id="trace-request" aria-current="step"><i aria-hidden="true"></i>Command</li>
+     <li id="trace-action"><i aria-hidden="true"></i><span id="trace-action-label">Snap</span></li>
+     <li id="trace-outcome"><i aria-hidden="true"></i><span id="trace-outcome-label">Outcome</span></li>
+    </ol>
+   </div>
   </div>
  </section>
  <section class="features wrap" id="features" aria-labelledby="features-heading">
   <div class="section-lead"><p class="smallcap">MADE FOR REAL WINDOWS TASKS</p><h2 id="features-heading">A lighter way to work.</h2></div>
-  <div class="cards">
-   <article class="card"><div class="feature-icon"><span class="fi-wave">▂▆▃▅▂</span></div><h3>Talk to your desktop</h3><p>Say “show me more,” “snap this left,” or “stop listening.” Common navigation works with bundled offline speech on supported PCs.</p><a href="#demo" data-example="arrange">Try moving a window</a></article>
-   <article class="card"><div class="feature-icon"><span class="fi-circle"></span></div><h3>See what it means</h3><p>Ask for a visible control and SkyGlide can mark it without moving your normal pointer.</p><a href="#demo" data-example="find">Try finding a control</a></article>
-   <article class="card"><div class="feature-icon"><span class="fi-check">✓</span></div><h3>Make the final call</h3><p>Review steps before they run. Change the current step, drop a later one, or stop everything not yet sent.</p><a href="#demo" data-example="review">Try reviewing a step</a></article>
+  <div class="feature-map">
+   <svg class="signal-map" viewBox="0 0 900 54" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
+    <defs><path id="signal-route" pathLength="1" d="M10 31H112 Q121 31 126 25 L135 15 142 40 150 5 158 43 165 19 171 31 H402 Q410 31 417 26 L442 11 Q450 7 458 12 L485 29 Q489 31 497 31 H705 Q713 31 719 25 L731 15 743 29 Q748 34 753 28 L773 8 Q778 3 784 9 L806 28 Q810 31 817 31 H890"/></defs>
+    <use href="#signal-route" class="signal-rail"/><use href="#signal-route" class="signal-ink"/>
+   </svg>
+   <div class="cards">
+   <article class="card"><div class="feature-index" aria-hidden="true"><div class="feature-icon"><span class="fi-wave">▂▆▃▅▂</span></div><small>01 / VOICE</small></div><h3>Talk to your desktop</h3><p>Say “show me more,” “snap this left,” or “stop listening.” Common navigation works with bundled offline speech on supported PCs.</p><a href="#demo" data-example="arrange">Try moving a window</a></article>
+   <article class="card"><div class="feature-index" aria-hidden="true"><div class="feature-icon"><span class="fi-circle"></span></div><small>02 / POINTER</small></div><h3>See what it means</h3><p>Ask for a visible control and SkyGlide can mark it without moving your normal pointer.</p><a href="#demo" data-example="find">Try finding a control</a></article>
+   <article class="card"><div class="feature-index" aria-hidden="true"><div class="feature-icon"><span class="fi-check">✓</span></div><small>03 / REVIEW</small></div><h3>Make the final call</h3><p>Review steps before they run. Change the current step, drop a later one, or stop everything not yet sent.</p><a href="#demo" data-example="review">Try reviewing a step</a></article>
+  </div>
   </div>
  </section>
  <section class="privacy wrap" aria-labelledby="privacy-heading"><div class="privacy-inner"><div><p class="smallcap">OFFLINE BY DEFAULT</p><h2 id="privacy-heading">Your mic starts off.</h2><p>Turn on local voice when you need it. Optional GPT Live voice is a separate paid mode, and sharing an application window takes a second approval. It does not control your desktop.</p><a href="https://github.com/sivasaiboggu/SkyGlide/blob/main/PRIVACY.md">Read the privacy notes</a></div><dl><div><dt>Default microphone</dt><dd>Off</dd></div><div><dt>API key for offline voice</dt><dd>Not needed</dd></div><div><dt>Optional cloud voice</dt><dd>Opt in</dd></div></dl></div></section>
