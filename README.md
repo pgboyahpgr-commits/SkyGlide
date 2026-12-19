@@ -4,20 +4,28 @@
 
 **Voice control for Android and Windows.**
 
-SkyGlide is an open-source assistant. On Android, calculate offline, start timers and review shortcuts. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
+SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate offline, start timers and review shortcuts. On Windows, speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
 
 [Website](https://skyglide.pages.dev/) · [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
 
 ## Download SkyGlide
 
-[Watch the 26-second walkthrough](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC6 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.6)
+[Watch the 26-second walkthrough](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC7 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7)
 
-| Platform | Direct RC6 download | Before installing |
+| Platform | Direct RC7 download | Before installing |
 | --- | --- | --- |
-| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SkyGlide-Setup-x64-unsigned.exe) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
-| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SkyGlide-rc.apk) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-Setup-x64-unsigned.exe) (536.9 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50517292621) · [Privacy and permissions](PRIVACY.md)
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50522086462) · [Privacy and permissions](PRIVACY.md)
+
+### Android in four screens
+
+These are [RC7](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
+
+| Home | Review | Phone tools | Settings |
+| --- | --- | --- | --- |
+| ![Type or speak a request](website/android/home.png) | ![Review before opening Camera](website/android/review.png) | ![Timer, places and practice](website/android/tools.png) | ![Model, permissions and voice](website/android/settings.png) |
 
 ### Try a command
 
@@ -68,7 +76,7 @@ Speak or type **Walk me through opening Notepad then snapping it right**. You se
 
 Changed your mind? Before approving, select **Change this step**, or say **Change this step to snap left**. The old approval is discarded, Windows is checked again, and the remaining steps stay visible. Approve the replacement only if the plan and active window are correct. To shorten the plan without changing the current action, choose or say **Drop last step**. Only a later, unstarted step is removed. Check the shorter list and approve the current step again; its previous approval phrase no longer works. **Stop** cancels everything not yet sent; it cannot undo a completed step.
 
-Plans contain two to four local actions: open Notepad, Calculator, Pictures, Downloads or Documents; snap, center, maximize or restore a window; scroll or zoom. They do not take screenshots, contact a model, read text, type into forms or run scripts. After a launch SkyGlide checks that the intended window appeared, and it checks placement after a layout step. For scroll and zoom, “sent” means the input was dispatched, not that every app accepted it. Mic capture and the optional speech-provider settings still apply. This feature is not in the older RC3 downloads above.
+Plans contain two to four local actions: open Notepad, Calculator, Pictures, Downloads or Documents; snap, center, maximize or restore a window; scroll or zoom. They do not take screenshots, contact a model, read text, type into forms or run scripts. After a launch SkyGlide checks that the intended window appeared, and it checks placement after a layout step. For scroll and zoom, “sent” means the input was dispatched, not that every app accepted it. Mic capture and the optional speech-provider settings still apply.
 
 ### Control Windows without a keyboard shortcut
 
@@ -136,7 +144,7 @@ With observation off, try **Move Atlas to the left in background**. Replace Atla
 
 Say **Write on screen: Check these dates** to place a temporary note over the active window. The note does not type into the app, move the pointer, capture an image or contact a model. Say **Clear screen writing** to erase it. You can also say **Snap left** or **Snap right** in [voice standby](#control-windows-without-a-keyboard-shortcut), and use the pill's **STOP** button or say **Stop listening** to mute.
 
-For actual text entry, focus the body of a supported **Windows Notepad** document with no text selected. Say **Dictate in Notepad: Check these dates.** SkyGlide displays the exact line and a fresh one-time approval phrase. Read the phrase aloud, or say **Stop** to discard the draft. This is separate from generic manual dictation. The Windows bridge sends only to the reviewed editor control and checks its caret and text length, not the contents. If the document, caret or editor changes, or Notepad does not expose a compatible native editor, check the window and start over; the app never falls back to sending global keystrokes. Nothing is saved, submitted or uploaded. These additions are on the current source branch, not in the old RC3 download above.
+For actual text entry, focus the body of a supported **Windows Notepad** document with no text selected. Say **Dictate in Notepad: Check these dates.** SkyGlide displays the exact line and a fresh one-time approval phrase. Read the phrase aloud, or say **Stop** to discard the draft. This is separate from generic manual dictation. The Windows bridge sends only to the reviewed editor control and checks its caret and text length, not the contents. If the document, caret or editor changes, or Notepad does not expose a compatible native editor, check the window and start over; the app never falls back to sending global keystrokes. Nothing is saved, submitted or uploaded.
 
 
 Open a non-sensitive window and leave some space beside it. Try these commands from the floating companion.
