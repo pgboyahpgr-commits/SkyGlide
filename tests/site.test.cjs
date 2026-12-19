@@ -123,20 +123,12 @@ test('the recorded Windows run is local, silent, opt-in, and explicitly identifi
   assert.match(html,/<video controls playsinline preload="none" poster="windows-pointer.webp"/);
   assert.doesNotMatch(html,/<video[^>]*(autoplay|loop)\b/);
   assert.match(html,/Earlier Windows build · Scripted input · No live microphone/);
-  for (const name of ['windows-pointer.webp','windows-pointer.mp4','flight-ribbon.svg','glide.svg']) assert.ok(readFileSync(join(root,name)).length>100);
+  for (const name of ['windows-pointer.webp','windows-pointer.mp4','blue-hour.svg','glide.svg']) assert.ok(readFileSync(join(root,name)).length>100);
 });
-test('flight art is finite, optional, replayable, and ceases on reduced motion or hiding the page',()=>{
- const flight=readFileSync(join(root,'flight.js'),'utf8');
- const reduced=Object.assign(new EventTarget(),{matches:true}), window=new EventTarget(), document=new EventTarget();
- const mark={}, packet={}, figure=Object.assign(new Element(),{querySelector:s=>s==='.airfoil'?mark:packet});
- const replay=new Element(), calls=[]; document.querySelector=()=>figure; document.getElementById=()=>replay;
- window.matchMedia=()=>reduced; window.anime={animate(target,options){const entry={target,options,reverted:false,revert(){this.reverted=true}};calls.push(entry);return entry;}};
- vm.runInNewContext(flight,{document,window});
- assert.equal(replay.hidden,true);assert.equal(calls.length,0);
- reduced.matches=false; reduced.dispatchEvent(new Event('change')); assert.equal(replay.hidden,false);assert.equal(calls.length,2);
- assert.equal(calls[0].target,mark);assert.equal(calls[1].target,packet);assert.ok(calls.every(c=>!c.options.loop && c.options.duration<5000));
- replay.click();assert.equal(calls.length,4);assert.ok(calls[0].reverted);assert.ok(calls[1].reverted);
- calls[3].options.onComplete();assert.equal(figure.dataset.moving,'false');
- document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));assert.ok(calls[2].reverted&&calls[3].reverted);
- reduced.matches=true;reduced.dispatchEvent(new Event('change'));assert.equal(replay.hidden,true);
+test('blue scene uses the historical cursor with attribution, local art, and accessible scene selectors',()=>{
+ assert.match(readFileSync(join(root,'glide.svg'),'utf8'),/#206df3/);
+ assert.match(readFileSync(join(root,'vendor','blue-cursor-LICENSE.txt'),'utf8'),/Copyright.*Thomas Dimson/);
+ assert.equal((html.match(/data-beat-button=/g)||[]).length,3);
+ assert.match(html,/id="story-replay"/);
+ assert.match(readFileSync(join(root,'scene.js'),'utf8'),/prefers-reduced-motion/);
 });
