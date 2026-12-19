@@ -124,11 +124,39 @@
     const current = chapters.filter(button => Number(button.dataset.time) <= video.currentTime + .02).pop()
     for (const button of chapters) button.setAttribute('aria-current', String(button === current))
   }
-  chapters.forEach(button => button.addEventListener('click', () => {
-    video.currentTime = Number(button.dataset.time)
+  // Some hosts ignore byte ranges. Only load a seekable copy if a jump needs it.
+  const status = document.querySelector('#chapter-status')
+  let copy, selection = 0
+  chapters.forEach(button => button.addEventListener('click', async () => {
+    const request = ++selection
+    const time = Number(button.dataset.time)
+    status.textContent = ''
     video.focus({preventScroll:true})
     video.scrollIntoView({block:'nearest',behavior:'instant'})
-    video.play().catch(() => video.focus())
+    const ranges = video.seekable
+    if (time && location.protocol !== 'file:' && !video.src.startsWith('blob:') &&
+        (!ranges.length || ranges.end(ranges.length - 1) < time)) {
+      video.pause()
+      status.textContent = 'Loading this chapter…'
+      try {
+        copy ??= fetch(video.querySelector('source').src, {cache:'no-store'}).then(response => {
+          if (!response.ok) throw new Error('Video unavailable')
+          return response.blob()
+        }).then(blob => URL.createObjectURL(blob))
+        const url = await copy
+        if (request !== selection) return
+        video.src = url
+        status.textContent = ''
+      } catch {
+        copy = null
+        if (request === selection) status.textContent = 'Unable to load that chapter. Try again or save the tour.'
+        return
+      }
+    }
+    video.currentTime = time
+    video.play().catch(() => {
+      if (request === selection) status.textContent = 'Press play to start this chapter.'
+    })
   }))
   video.addEventListener('timeupdate', update)
   update()

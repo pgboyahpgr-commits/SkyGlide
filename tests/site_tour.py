@@ -94,5 +94,24 @@ with sync_playwright() as pw:
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         print("PASS", width, flush=True)
         page.close()
+    if not os.getenv("LAYOUT_ONLY"):
+        # Serve whole files even when the browser asks for just one byte range.
+        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(
+            "https://tour.test/*",
+            lambda route: route.fulfill(
+                status=200, path=site / route.request.url.rsplit("/", 1)[1]
+            ),
+        )
+        page.goto("https://tour.test/index.html")
+        page.locator("video").evaluate("v => {v.muted = true}")
+        page.locator(".chapters button").last.tap()
+        page.wait_for_function("document.querySelector('video').currentTime > 97.5")
+        page.locator(".chapters button").nth(1).tap()
+        page.wait_for_function(
+            "() => {const v = document.querySelector('video'); return !v.paused && v.currentTime > 7 && v.currentTime < 10}"
+        )
+        print("PASS chapter jumps without range responses", flush=True)
     browser.close()
 assert not errors, errors
