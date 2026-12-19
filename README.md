@@ -6,11 +6,11 @@
 
 SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate offline, start timers and review shortcuts. On Windows, speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
 
-[Website](https://skyglide.pages.dev/) · [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
+[Website](https://skyglide.pages.dev/) · [Contribute](CONTRIBUTING.md) · [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
 
 ## Download SkyGlide
 
-[Watch the 26-second walkthrough](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC7 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7)
+[Watch the 1:56 tour](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC7 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7)
 
 | Platform | Direct RC7 download | Before installing |
 | --- | --- | --- |
@@ -18,6 +18,14 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 | Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
 [SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50522086462) · [Privacy and permissions](PRIVACY.md)
+
+### Watch SkyGlide in action
+
+[![SkyGlide product tour. Two devices. One voice.](website/flight-poster.jpg)](https://skyglide.pages.dev/#film)
+
+[Widescreen MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Vertical MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/media/SkyGlide-vertical.mp4) · [Remotion source and rendering guide](tools/FILM.md)
+
+The 15-scene tour covers Android commands, voice setup, the Windows microphone check, window placement, review and privacy. It combines RC7 emulator captures with illustrated examples, synthetic English narration, open captions and original music. The site also has a transcript.
 
 ### Android in four screens
 
@@ -176,7 +184,7 @@ The button command only works in the current target app. It needs a manual decis
 | --- | --- |
 | “Wait, snap right” | An interim interruption can cancel pending work. The final replacement gets a new review. |
 | “Open Chrome and search for laptops” then “Only gaming laptops under ₹70,000” | Review each query. Refinements use the last approved search for up to 90 seconds. |
-| “Circle number 23”, “Highlight Save” or “Draw an arrow to Help” | Joy travels to the target. The physical pointer stays put during guidance. |
+| “Circle number 23”, “Highlight Save” or “Draw an arrow to Help” | Glide travels to the target. The physical pointer stays put during guidance. |
 | “What am I pointing at?” | Read the accessible name under the pointer locally. |
 | “Start coding mode” | Review opening VS Code, snapping it left, opening Chrome, snapping it right and opening Terminal. Save an optional local project folder under Tools. |
 | “Undo what you just did” | Review restoring a recorded layout for the same window. Use “Undo” for an app's own Ctrl+Z. |
@@ -186,9 +194,9 @@ The button command only works in the current target app. It needs a manual decis
 
 ### Draw over a window
 
-With the compact mic listening, move the mouse over the active window. The default orange cloud face follows the pointer; a robot, fox, cat, astronaut and orb are also available. The pointed guide remains for precise drawing. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
+With the compact mic listening, move the mouse over the active window. The blue glider is the default companion. You can also choose a robot, fox, cat, astronaut or orb. The pointed guide remains for precise drawing. The other faces can blink, rest and react as work starts and finishes. You can switch it off in **Tools** or enable reduced motion in settings.
 
-1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. Joy traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
+1. Open a non-sensitive app and say **“Write Check units here”** with your pointer over a value. Glide traces an arrow and reveals a numbered note. **Write** leaves the document untouched. Use **Type** and review the action to enter text in an app.
 2. Say **“Show grid”** to see the 60 numbered cells. Try **“Write Warm sky at number 23 and write Cool shadows at number 28 and underline number 45”**. Named controls also work when Windows reports a unique label, for example **“Underline Save”**.
 3. Say **“Clear annotations”** to erase the marks. A new command replaces the drawing. It also disappears after 20 seconds, on Escape twice or when the target loses focus, changes title or moves.
 
@@ -285,7 +293,7 @@ Settings persist in the current Windows account under `HKCU\Software\GlideCue`. 
 ## Start on Windows
 
 1. Run the preview installer from the download link above as a standard user. Start SkyGlide from the Start menu. This x64 preview is unsigned. It needs Windows 10 or 11 and [Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Start Chrome or another app. Click the floating Joy icon once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
+2. Start Chrome or another app. Click the floating Glide icon once. Wait for the listening indicator, then say **Snap right**. The compact bar stays above your work. Its meter follows the volume of your microphone.
 3. Say **Open Pictures, then snap left**. Try **Switch to Chrome**, **Maximize**, **Scroll down**, **Show desktop** and **Restore windows**. Use **List windows** if a name is unclear.
 4. Say **Show grid** and **Point to number 35**. You can also ask **Where is File?** to locate a visible control. **Click that** proposes the last point for up to 16 seconds. Check the ring before you approve. Click a numbered cell only if its center is over your target.
 5. Say **Show controls**, **Compact mode**, **Cancel** or **Stop listening**. Drag the logo or waveform to move the panel. The speaker button enables replies. Use headphones to reduce feedback.
@@ -319,7 +327,7 @@ Hotkeys can conflict with other software. The square button on the native bar st
 
 This project implements behavior described in [OpenAI’s public walkthrough](https://openai.com/index/meet-skydive/). It uses Windows APIs and its own interaction design. It has no access to Skydive’s internal controller, models or latency optimizations.
 
-| Interaction | SkyGlide 0.12.0 release candidate 3 | Current boundary |
+| Interaction | SkyGlide 0.12 previews | Current boundary |
 | --- | --- | --- |
 | Speak or type in one session | Compact microphone overlay, Windows speech recognition and an editable composer | Grid and locally watched button previews can start on a partial result. Desktop input requires a final command |
 | Work across apps | Switch windows, arrange a reviewed background window, undo its placement and navigate using local commands | Fixed launch list and up to four navigation steps per spoken instruction |
