@@ -22,7 +22,7 @@ OutputBaseFilename=SkyGlide-Setup-x64
 UninstallDisplayIcon={app}\SkyGlide.exe
 SetupIconFile=skyglide.ico
 WizardStyle=modern
-Compression=lzma2
+Compression=lzma2/max
 SolidCompression=yes
 MinVersion=10.0
 LicenseFile=..\LICENSE
@@ -33,7 +33,7 @@ Source: "..\dist\Windows\ggml-base-q5_1.bin"; DestDir: "{app}"; Flags: ignorever
 Source: "..\dist\Windows\Whisper-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\whisper.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\SkyPlan.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Windows\qwen2.5-0.5b-instruct-q4_k_m.gguf"; DestDir: "{app}"; Flags: ignoreversion nocompression
+Source: "..\dist\Windows\qwen2.5-0.5b-instruct-q4_k_m.gguf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\Qwen2.5-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\llama.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "update.ps1"; DestDir: "{app}"

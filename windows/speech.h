@@ -145,7 +145,10 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){ok=false;break;}
-  while(ready==WAIT_OBJECT_0&&id==micEpoch&&!health.finished(GetTickCount64())){
+  // Some shared-mode drivers queue PCM but miss the event notification.
+  // On the bounded wait timeout, poll the same endpoint. GetBuffer returns
+  // AUDCLNT_S_BUFFER_EMPTY immediately if there is no packet to drain.
+  while(id==micEpoch&&!health.finished(GetTickCount64())){
    BYTE* bytes=nullptr;UINT32 frames=0;DWORD status=0;
    hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
    if(hr==AUDCLNT_S_BUFFER_EMPTY)break;
