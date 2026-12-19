@@ -180,3 +180,12 @@ test('the status guide lists six states with matching controls and is read-only 
  const guideJs=readFileSync(join(root,'status-guide.js'),'utf8');
  assert.doesNotMatch(guideJs,/[.]console|dispatchEvent|[.]click\(|navigator[.]mediaDevices/);
 });
+
+test('the complete critical CSS is bundled in the same HTML in source order',()=>{
+ const sources=['site.css','workbench.a7329725.css','motion.css','operator-desk.70259cee.css'];
+ const expected=sources.map(name=>`/* Source: ${name} */\n${readFileSync(join(root,name),'utf8').replace(/\n+$/,'')}`).join('\n\n');
+ const block=html.match(/<style id="skyglide-critical-css">\n([^]*?)\n<\/style>/);
+ assert.ok(block,'missing atomic CSS');
+ assert.equal(block[1],expected);
+ assert.doesNotMatch(html,/<link[^>]*\brel="stylesheet"/);
+});
