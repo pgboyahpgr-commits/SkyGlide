@@ -167,36 +167,50 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
 }
 void mic(int id,bool diagnostic){
+ const auto current=[id](){return id==micEpoch.load();};
+ if(!current())return;
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
  Com<ISpObjectTokenCategory> cat;Com<ISpObjectToken> input;
  LPWSTR dev=nullptr;
- bool ok=SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
+ bool inputBound=false;
+ bool ok=current()&&SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory,0,CLSCTX_ALL,IID_ISpObjectTokenCategory,(void**)&cat.p))&&
  SUCCEEDED(cat->SetId(SPCAT_AUDIOIN,FALSE))&&SUCCEEDED(cat->GetDefaultTokenId(&dev))&&
  SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
- SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
+ SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&current()&&
+ (inputBound=SUCCEEDED(rec->SetInput(input.p,TRUE)))&&current()&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
  SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
- SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
+ SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&current()&&
+ SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
  CoTaskMemFree(dev);
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
- if(ok){
+ if(ok&&current()){
   commandGrammar(ctx.p,commands);
-  rec->SetPropertyNum(L"ResponseSpeed",450);
-  rec->SetPropertyNum(L"ComplexResponseSpeed",800);
+  if(current())rec->SetPropertyNum(L"ResponseSpeed",450);
+  if(current())rec->SetPropertyNum(L"ComplexResponseSpeed",800);
  }
- if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
- else post("micReady","",id);
+ if(current()){
+  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
+  else post("micReady","",id);
+ }
  const auto started=GetTickCount64();
- while(ok&&id==micEpoch){
+ while(ok&&current()){
  if(diagnostic&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
  if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
- while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ while(current()&&ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(!current()){
+  // The driver may already have handed us one event when the generation
+  // changed. Release an owned result without publishing or draining it.
+  if(e.eEventId==SPEI_RECOGNITION||e.eEventId==SPEI_HYPOTHESIS||e.eEventId==SPEI_FALSE_RECOGNITION)
+   if(auto r=(ISpRecoResult*)e.lParam)r->Release();
+  break;
+ }
  if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
  if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
@@ -211,6 +225,10 @@ void mic(int id,bool diagnostic){
  post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id);CoTaskMemFree(words);}
  if(r)r->Release();
  }}
+ // A COM call already in flight can finish after revocation. Purge that
+ // recognizer on this worker before releasing its input; do not hold a UI
+ // lock across a potentially slow driver call. post() also checks freshness.
+ if(inputBound)rec->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
  }CoUninitialize();
 }
 string b64(BYTE* p,DWORD n){
