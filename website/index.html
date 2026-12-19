@@ -13,7 +13,7 @@
 <script defer src="motion.js"></script>
 <script defer src="flight.js"></script>
 <script defer src="interactions.js"></script>
-<meta property="og:title" content="SkyGlide | Your desktop, by voice">
+<meta property="og:title" content="SkyGlide | Your devices, by voice">
 <meta property="og:description" content="Try a command in a sample Windows desktop. Get the Windows and Android previews from GitHub.">
 <meta property="og:type" content="website">
 </head>
@@ -21,21 +21,21 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top wrap">
  <a class="brand" href="./"><img src="glide.svg" alt="" width="33" height="33">SkyGlide</a>
- <nav id="top-nav" aria-label="Main"><a href="#demo">Demo</a><a href="#features">Features</a><a href="#windows-demo">Walkthrough</a><a href="#faq">FAQ</a></nav>
+ <nav id="top-nav" aria-label="Main"><a href="#demo">Demo</a><a href="#features">Features</a><a href="#android">Android</a><a href="#faq">FAQ</a></nav>
  <div class="nav-actions"><a class="nav-source" href="https://github.com/sivasaiboggu/SkyGlide">GitHub</a><a class="top-download" href="#downloads">Downloads</a><button id="mobile-menu" type="button" aria-label="Open menu" aria-controls="top-nav" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M2 8h20M2 16h20" fill="none" stroke="currentColor" stroke-width="2"></path></svg></button></div>
 </header>
 <main id="main">
  <section class="hero" aria-labelledby="headline">
   <div class="sky" aria-hidden="true"></div>
   <div class="pitch">
-   <h1 id="headline"><span>Your desktop,</span> <em>by voice.</em></h1>
-   <p class="intro">Ask SkyGlide to find a button, move a window or mark your screen. Your mouse stays right where you left it.</p>
+   <h1 id="headline"><span>Your devices,</span> <em>by voice.</em></h1>
+   <p class="intro">Find a button on your phone or move a window on your PC. Start with local commands, free without an API key.</p>
    <div class="hero-ctas">
     <a class="btn primary" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe" aria-label="Download for Windows, unsigned RC5 EXE" aria-describedby="build-info"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M2 3.5 11 2v9H2zm10-1.7L22 .4V11H12zM2 12h9v9l-9-1.4zm10 0h10v10.6L12 21z"></path></svg><span><span class="long-label">Download for </span>Windows<span class="short-label"> .exe</span></span></a>
     <a class="btn ghost" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-rc.apk" aria-label="Download for Android, RC3 APK signed with a development key" aria-describedby="build-info"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M1 18a11 11 0 0 1 5.1-9L4 5.4a.8.8 0 0 1 1.4-.8l2.2 3.7a12 12 0 0 1 8.8 0l2.2-3.7a.8.8 0 0 1 1.4.8L17.9 9a11 11 0 0 1 5.1 9ZM7 12a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 7 12m10 0a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 17 12" fill-rule="evenodd"/></svg><span><span class="long-label">Download for </span>Android<span class="short-label"> .apk</span></span></a>
    </div>
-   <p class="fine" id="build-info">Unsigned EXE · Development-signed APK · <a href="#downloads">Preview details</a></p>
-   <a class="demo-link" href="#demo"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2q0-2 2-1l10 6q2 1 0 2L5 15q-2 1-2-1Z"/></svg>Try the demo</a>
+   <p class="fine" id="build-info">RC5 EXE · RC3 APK · <a href="#downloads">Preview details</a></p>
+   <a class="demo-link" href="#demo"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2q0-2 2-1l10 6q2 1 0 2L5 15q-2 1-2-1Z"/></svg>Try Windows</a> <a class="demo-link" href="#android">Try Android</a>
   </div>
   <div class="airspace" data-example="0">
    <svg class="contrail" aria-hidden="true" viewBox="0 0 1440 320" preserveAspectRatio="none">
@@ -145,6 +145,36 @@
    <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 7 3v5c0 4-2.7 7-7 10-4.3-3-7-6-7-10V6z"></path><path d="m9 12 2 2 4-4"></path></svg> Review before acting</span>
   </div>
  </section>
+ <section class="mobile-preview wrap" id="android" aria-labelledby="android-title">
+  <div class="phone-copy">
+   <p class="edition">Android · New on main</p>
+   <h2 id="android-title">Meet <em>Sky.</em></h2>
+   <p>Try an example to see what happens before SkyGlide opens another app. This demo uses no microphone and changes nothing on your phone.</p>
+   <div class="phone-examples" role="group" aria-label="Phone command examples">
+    <button type="button" aria-pressed="true" data-sample="math">18 times 4</button>
+    <button type="button" aria-pressed="false" data-sample="timer">Timer for 5 minutes</button>
+    <button type="button" aria-pressed="false" data-sample="camera">Open camera</button>
+   </div>
+   <p class="phone-caption">The new Android build can keep listening on supported phones until you say “Stop”. The RC3 download below is an earlier preview.</p>
+   <a href="https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain">Find the latest test APK on GitHub ↗</a>
+  </div>
+  <div class="phone-stage">
+   <div class="phone-demo">
+    <div class="phone-art"><img src="sky.webp" width="1254" height="1254" loading="lazy" alt="Sky, a white flying squirrel in an orange scarf, gliding over clouds"><span><img src="glide.svg" width="23" height="23" alt="">SkyGlide</span></div>
+    <strong>Hi, I’m Sky.</strong>
+    <p>What can I do on your phone?</p>
+    <div class="phone-response" role="status" aria-live="polite" aria-atomic="true">
+     <div id="phone-goal">18 times 4</div>
+     <b id="phone-result">18 × 4 = 72</b>
+    </div>
+    <div class="phone-controls" hidden>
+     <button type="button" id="phone-cancel">Cancel</button>
+     <button type="button" id="phone-confirm">Confirm</button>
+    </div>
+    <small>Local commands · Interactive preview</small>
+   </div>
+  </div>
+ </section>
  <section class="features wrap" id="features" aria-labelledby="features-heading">
   <div class="section-lead reveal"><p class="edition">How it works</p><h2 id="features-heading">Speak naturally.<br><em>Stay in control.</em></h2><p>Start with a short request. Follow up in the same window while SkyGlide remembers the last action.</p></div>
   <div class="cards">
@@ -188,7 +218,7 @@
     </article>
     <article>
      <h3><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M1 18a11 11 0 0 1 5.1-9L4 5.4a.8.8 0 0 1 1.4-.8l2.2 3.7a12 12 0 0 1 8.8 0l2.2-3.7a.8.8 0 0 1 1.4.8L17.9 9a11 11 0 0 1 5.1 9ZM7 12a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 7 12m10 0a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 17 12" fill-rule="evenodd"/></svg> Android</h3>
-     <p>Android 8 or newer</p>
+     <p>Android 8 or newer · <a href="#android">New Android demo</a></p>
      <a class="btn primary" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-rc.apk">Download Android .apk</a>
      <p>RC3 · Temporary development key</p>
      <a href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SHA256SUMS.txt">Checksums</a> · <a href="https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.3">Release notes</a>

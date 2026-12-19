@@ -101,6 +101,28 @@ class Main : ComponentActivity() {
     }
 }
 
+@Composable
+private fun ReviewSheet(content: @Composable ColumnScope.() -> Unit) {
+    MaterialTheme(colorScheme = colors) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
+            Surface(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(.85f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = colors.background) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Image(painterResource(R.drawable.icon), null, Modifier.size(40.dp))
+                        Text("Ask SkyGlide", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                        val activity = androidx.compose.ui.platform.LocalContext.current as? Request
+                        if (activity != null) TextButton({ activity.finish() }) { Text("Close") }
+                    }
+                    content()
+                }
+            }
+        }
+    }
+}
+
 class Request : ComponentActivity() {
     private val ticket get() = intent.getLongExtra("session", -1)
     private var requested: GuideSpeech? = null
@@ -152,7 +174,7 @@ class Request : ComponentActivity() {
             val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
             var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
             val action = Natural().resolve(command, 0L)
-            Screen("Voice guide") {
+            ReviewSheet {
                 Text(app, color = colors.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {

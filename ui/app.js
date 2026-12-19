@@ -740,7 +740,8 @@ function draw(){
   $(id).setAttribute('aria-pressed',String(listening))
   $(id).title=listening?'Mute microphone':'Start voice navigation'
  }
- $('permissions').textContent=listening&&saved.standby&&!awakeUntil&&!watching&&!talk?'Standby · mic on · waiting for your wake phrase':readOnly()?'Read-only session · say “Stop listening” to end.':'Voice runs simple navigation. Clicks and typing need approval.'
+ $('stopVoice').hidden=!listening
+ $('permissions').textContent=listening&&saved.standby&&!awakeUntil&&!watching&&!talk?'Standby · mic on · waiting for your wake phrase':readOnly()?'Read-only session · say “Stop listening” to end.':listening?'Mic on until stopped. Clicks and typing need approval.':'Local voice starts on request. Clicks and typing need approval.'
  $('mini').classList.toggle('working',busy)
  $('shell').classList.toggle('compact',compact)
  $('shell').classList.toggle('listening',listening)
@@ -1182,6 +1183,10 @@ async function next(task,steps,g,expectedWindowId){
  return drawInk(Engine.placeInk(ink,frame),frame,g,'',ink,true)
  }
  let d=steps.length?null:Engine.direct(task)
+ if(d?.kind==='answer'){
+  lastPoint=buttonMap=null
+  return finish('Reply',d.note,'Calculated on this PC.',config.neural&&config.provider==='cloud')
+ }
  const messages=steps.length?null:Engine.conversation(task,lastChat,Date.now())
  if(messages)return chat(messages,g)
  const repeat=/^(?:click|tap|press) (?:it|that|there)(?: please)?$/.test(Engine.norm(task))
@@ -1790,6 +1795,7 @@ function renderCommands(){
  list.replaceChildren()
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
+ 'Offline answers':['18 times 4','5 miles to km','What time is it?'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
  'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
  'Spoken sessions':['Hey SkyGlide, scroll down','Go to sleep','Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
@@ -1839,7 +1845,8 @@ $('allow').onclick=()=>{
 $('cancel').onclick=()=>stop()
 $('quit').onclick=()=>call('quit')
 $('mic').onclick=$('miniMic').onclick=toggleVoice
-$('miniStop').onclick=()=>stop()
+$('miniStop').onclick=()=>signal('stop','')
+$('stopVoice').onclick=()=>signal('stop','')
 $('brand').onpointerdown=$('miniText').onpointerdown=e=>{if(!e.button)call('drag')}
 $('expand').onclick=$('collapse').onclick=()=>{compact=!compact;view('main');showTour()}
 $('audio').onclick=()=>{config.speak=!config.speak;$('speak').checked=config.speak;if(!config.speak){quietUntil=0;call('say','');if(!busy)call('stop')}draw()}

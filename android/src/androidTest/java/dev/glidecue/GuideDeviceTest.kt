@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -21,10 +22,13 @@ class GuideDeviceTest {
         ActivityScenario.launch(Main::class.java).use {
             val field = ui.onNode(hasSetTextAction())
             field.performScrollTo().performTextReplacement("18 times 4")
-            ui.onNodeWithContentDescription("Run").performScrollTo().performClick()
-            ui.onNodeWithText("18 times 4 = 72").assertExists()
+            field.assertTextContains("18 times 4")
+            field.performImeAction()
+            ui.onNodeWithText("18 times 4 = 72").performScrollTo().assertIsDisplayed()
             field.performScrollTo().performTextReplacement("Open Camera")
-            ui.onNodeWithContentDescription("Run").performScrollTo().performClick()
+            field.assertTextContains("Open Camera")
+            // Invoke the button independently of keyboard inset transitions.
+            ui.onNodeWithContentDescription("Run").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Confirm").assertExists()
             field.performTextReplacement("Open Settings")
             ui.onNodeWithText("Confirm").assertDoesNotExist()

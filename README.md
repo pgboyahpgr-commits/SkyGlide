@@ -16,6 +16,10 @@ No ZIP or GitHub sign-in is needed. This Windows 10/11 x64 prerelease is **unsig
 
 This preview keeps the toolbar and microphone recovery fixes and adds a microphone test that waits for audio and distinguishes no input, low levels, and speech it cannot recognize. It also adds **Drop last step** to reviewed plans and [optional cloud Live voice](#optional-gpt-live-voice-windows-preview). The [quick mic check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing) explains how to verify physical input on your PC. Hosted Windows checks passed; physical mic behavior can vary and is still being checked.
 
+## Local answers on main
+
+Type or say **18 times 4**, **0.1 plus 0.2** or **5 miles to km** on Windows or Android. These commands need no model connection or screen access. Windows navigation stays available between requests until muted. Stop listening with the control in the bar or say **Stop listening**. The Windows preview linked above predates the new tools.
+
 ## Reviewed voice workflows
 
 Reviewed Windows plans are included in the latest Windows preview above. [Android Focus sessions](android/FOCUS.md) can be built from this branch; the older RC3 Android APK below predates them. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
@@ -117,7 +121,7 @@ The full x64 installer includes a Qwen2.5 0.5B language model (491 MB) for unfam
 
 ### Talk with a local model
 
-Choose a running Ollama or LM Studio model in Settings. Use **Windows** under **Tools → Offline speech**. Then open **Tools → Talk with a local model → Start conversation**. The compact controller shows **TALK** for up to five minutes.
+Choose a running Ollama or LM Studio model in Settings. Use **Windows** under **Tools → Offline speech**. Then open **Tools → Talk with a local model**. Choose **Talk for 5 minutes** or **Talk until I stop**. The latter is a one-session opt-in. Spoken requests still start the timed mode. Say **Stop listening** or click Stop to end the session.
 
 Ask a question, interrupt the reply and ask a follow-up. Windows recognition stays active while the Windows voice speaks each complete sentence from the stream. Up to three recent question and answer pairs provide context across apps. Use headphones. Matching snippets of the reply are suppressed, but room echo can still interrupt playback. This mode accepts speech for conversation only. It cannot click, type, share an image or run commands.
 

@@ -220,6 +220,30 @@ body{background:#0e1117}
 #shell #main:not([hidden]),#shell #archive:not([hidden]),#shell #commands:not([hidden]),#shell #review:not([hidden]),#shell #share:not([hidden]){animation:appear .15s ease-out}
 @media(max-width:370px){#shell{padding-inline:11px}#shell #brand{font-size:14px}#shell #brand .logo{width:21px;height:21px}#shell #miniWave i:nth-child(n+11){display:none}}
 @media(prefers-reduced-motion:reduce){#shell *{animation:none!important;transition:none!important}}
+#shell #stopVoice{flex:none;min-height:30px;padding:5px 9px;border-radius:18px;font-size:12px;background:#492d30;color:#ffe4e0}
+#shell #stopVoice:before{content:'';width:8px;height:8px;border-radius:2px;background:currentColor}
+#shell.light #stopVoice{background:#f9dcd6;color:#842b23}
+#shell #status{flex-wrap:wrap}
+#shell #state{min-width:0;overflow-wrap:anywhere}
+#shell #talkContinuous{min-height:36px;margin:7px 0}
+#shell #composer{border-radius:24px;transition:border-color .18s,box-shadow .18s}
+#shell #composer:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,var(--focus) 20%,transparent)}
+#shell #mic,#shell #miniMic,#shell #send{border-radius:50%}
+#shell #send[title=Stop]{border-radius:18px}
+#shell #mic.live,#shell #miniMic.live{background:#89f1d4;color:#093630}
+#shell #miniStop{min-height:32px;border-radius:16px}
+#shell #miniCopy{overflow:hidden}
+#shell #examples button{min-height:32px;border-radius:12px}
+#shell #examples button:hover{border-color:var(--accent)}
+#shell #permissions{font-size:12px;line-height:1.4}
+#shell .logo{transform-origin:50% 50%}
+@media(prefers-reduced-motion:no-preference){
+ #shell.listening:not(.compact) .logo{animation:glideIn .42s cubic-bezier(.22,.75,.25,1)}
+ #shell #stopVoice:not([hidden]){animation:appear .16s ease-out}
+ #shell #mic svg,#shell #send svg{transition:transform .18s ease}
+ #shell #send[title=Send]:hover svg{transform:translate(1px,-2px)}
+}
+@keyframes glideIn{0%{transform:translate(-4px,3px) rotate(-12deg)}60%{transform:translate(2px,-1px) rotate(5deg)}100%{transform:none}}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -249,7 +273,7 @@ body{background:#0e1117}
 <div id="tour" hidden>
 <div class="row"><strong id="tourTitle" class="fill"></strong><button id="tourSkip" class="chip">Dismiss</button></div>
 <p id="tourNote" class="small"></p><button id="tourNext" class="primary"></button></div>
-<div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div></div>
+<div id="stage"><div id="status"><span id="state">Ready</span><div id="wave" class="wave"></div><button id="stopVoice" type="button" hidden>Stop listening</button></div>
 <div id="heard"></div><div id="message">What would you like to do?</div>
 <div id="hint">Say “Open Pictures” or “Where is Save?”</div></div>
 <div id="chatReview" hidden>
@@ -323,8 +347,9 @@ body{background:#0e1117}
 <option value="expanded">Expanded · Qwen3.5 4B · 3.3 GB</option></select>
 <p class="small" id="localDraftHelp">Install your chosen model in Ollama first. <code id="localDraftPull">ollama pull qwen2.5:1.5b</code>. Download sizes are not RAM requirements. Only the words after “draft a plan” go to your trusted local server. No screen, history, API key, or automatic downloads.</p></details>
 <details class="extras"><summary>Talk with a local model</summary>
-<p id="talkHelp" class="small">Listen and speak together for five minutes. Local recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
-<div id="talkError" role="status"></div><button class="primary" id="talkStart">Start conversation</button></details>
+<p id="talkHelp" class="small">Choose a listening session. Say “Stop listening” to end it. Local recognition sends final transcripts and up to three recent exchanges to the selected Ollama or LM Studio server. Use a trusted local model and headphones. No desktop input or images. Tap TALK to stop.</p>
+<div id="talkError" role="status"></div><button class="primary" id="talkStart">Talk for 5 minutes</button>
+<button class="chip" id="talkContinuous" aria-describedby="talkHelp">Talk until I stop</button></details>
 <p class="small">Watch controls locally for five minutes. Say “Circle Save” to preview a button as you speak. Switching apps ends access.</p>
 <div class="row"><span id="watchApp" class="fill"></span><button class="primary" id="watchStart">Watch window</button></div>
 <details class="extras"><summary>Follow visible text</summary>

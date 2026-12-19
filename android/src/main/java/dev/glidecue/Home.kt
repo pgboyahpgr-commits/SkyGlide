@@ -1,6 +1,9 @@
 package dev.glidecue
 
 import android.Manifest
+import android.os.SystemClock
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.delay
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -14,6 +17,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +57,7 @@ private val daylight = lightColorScheme(primary = cobalt, background = paper, su
 private enum class Page { HOME, TOOLS, SETTINGS }
 private enum class Sheet { MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Home(host: Main) {
     val prefs = remember { host.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
@@ -71,6 +77,12 @@ internal fun Home(host: Main) {
     var nano by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
     val scroll = rememberScrollState()
+    val resultView = remember { BringIntoViewRequester() }
+    var reviewDeadline by remember { mutableLongStateOf(0L) }
+    fun review(task: PhoneResult.Preview) {
+        pending = task
+        reviewDeadline = SystemClock.elapsedRealtime() + 60_000L
+    }
     fun clear() {
         voice.stop()
         command = ""
@@ -99,6 +111,11 @@ internal fun Home(host: Main) {
     }
     fun confirm() {
         val one = pending ?: return
+        if (SystemClock.elapsedRealtime() >= reviewDeadline) {
+            clear()
+            feedback = "Preview expired. Ask again to review."
+            return
+        }
         val app = selected
         clear()
         feedback = host.executePhoneAction(one, app)
@@ -125,7 +142,7 @@ internal fun Home(host: Main) {
                 if (result.target == Destination.APP) {
                     show(Sheet.APPS)
                 } else {
-                    pending = result
+                    review(result)
                     if (!spoken && quick && result.target in setOf(Destination.SETTINGS, Destination.WIFI, Destination.CAMERA))
                         confirm()
                 }
@@ -150,7 +167,7 @@ internal fun Home(host: Main) {
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun edit(text: String) {
-        if (text.length <= 200) {
+        if (text != command && text.length <= 200) {
             voice.stop()
             command = text
             feedback = ""
@@ -161,8 +178,39 @@ internal fun Home(host: Main) {
     BackHandler(enabled = page != Page.HOME || voice.running || pending != null) {
         if (voice.running || pending != null) clear() else go(Page.HOME)
     }
+    DisposableEffect(host) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                pending = null
+                selected = null
+                sheet = null
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                language = prefs.getString("language", "en-IN") ?: "en-IN"
+            }
+        }
+        host.lifecycle.addObserver(observer)
+        onDispose { host.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(reviewDeadline, pending) {
+        if (pending != null) {
+            delay((reviewDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            if (pending != null && SystemClock.elapsedRealtime() >= reviewDeadline) {
+                pending = null
+                selected = null
+                feedback = "Preview expired. Ask again to review."
+            }
+        }
+    }
     LaunchedEffect(page) { scroll.scrollTo(0) }
-    LaunchedEffect(voice.running) { if (voice.running) scroll.animateScrollTo(0) }
+    LaunchedEffect(voice.running) {
+        if (voice.running) scroll.animateScrollTo(0)
+    }
+    LaunchedEffect(pending, feedback) {
+        if (pending != null || feedback.isNotBlank()) {
+            withFrameNanos { }
+            resultView.bringIntoView()
+        }
+    }
     MaterialTheme(colorScheme = if (page == Page.TOOLS) colors else daylight) {
         val palette = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = palette.background) {
@@ -200,7 +248,7 @@ internal fun Home(host: Main) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
                                                 Icon(painterResource(R.drawable.sg_layers), null)
-                                                Text(if (chat) "Gemini Nano" else "Local commands", Modifier.padding(horizontal = 6.dp))
+                                                Text(if (chat) "Gemini Nano" else "Local commands", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                 Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                             }
                                             IconButton({ if (chat) talk(command) else mic() }) {
@@ -217,16 +265,21 @@ internal fun Home(host: Main) {
                                     }
                                 }
                                 if (!voice.running && voice.caption.isNotBlank()) Text(voice.caption)
-                                if (feedback.isNotBlank()) Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                    color = palette.primary, style = MaterialTheme.typography.titleMedium)
-                                pending?.let { task ->
-                                    ElevatedCard {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(task.description, style = MaterialTheme.typography.titleMedium)
-                                            selected?.let { Text(it.component.packageName) }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Button(::confirm) { Text("Confirm") }
-                                                TextButton(::clear) { Text("Cancel") }
+                                if (pending != null || feedback.isNotBlank()) Column(
+                                    Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (feedback.isNotBlank()) Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        color = palette.primary, style = MaterialTheme.typography.titleMedium)
+                                    pending?.let { task ->
+                                        ElevatedCard {
+                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(task.description, style = MaterialTheme.typography.titleMedium)
+                                                selected?.let { Text(it.component.packageName) }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(::confirm) { Text("Confirm") }
+                                                    TextButton(::clear) { Text("Cancel") }
+                                                }
                                             }
                                         }
                                     }
@@ -255,7 +308,7 @@ internal fun Home(host: Main) {
                                             clear()
                                             DatePickerDialog(host, { _, y, m, d ->
                                                 val date = LocalDate.of(y, m + 1, d)
-                                                pending = PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM")
+                                                review(PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM"))
                                             }, today.year, today.monthValue - 1, today.dayOfMonth).show()
                                         })
                                     Action("Assistant setup") { go(Page.SETTINGS) }
@@ -312,7 +365,7 @@ internal fun Home(host: Main) {
                 sheet = null
                 selected = app
                 command = "Open ${app.title}"
-                pending = PhoneResult.Preview(Destination.APP, app.title, command)
+                review(PhoneResult.Preview(Destination.APP, app.title, command))
             }, { go(Page.SETTINGS) })
         }
     }

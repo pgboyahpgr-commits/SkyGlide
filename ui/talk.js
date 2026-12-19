@@ -13,7 +13,10 @@ function endTalk(){
  $('heard').textContent=''
  show('Conversation ended','Microphone off.','Local conversation cleared.')
 }
-$('talkStart').onclick=()=>{
+// The untimed grant requires its own button. A voice offer cannot select it.
+$('talkStart').onclick=()=>startTalk(false)
+$('talkContinuous').onclick=()=>startTalk(true)
+function startTalk(continuous){
  if(!['local','studio'].includes(config.provider)||!config.model||saved.speechInput==='whisper'){
   $('sessionNote').textContent='Select Ollama or LM Studio and built-in or Windows speech first.'
   $('talkError').textContent=$('sessionNote').textContent
@@ -23,7 +26,7 @@ $('talkStart').onclick=()=>{
  stop(true);watchOff()
  hands=false;compact=true;view('main')
  talk={provider:config.provider,model:config.model,turns:[],output:'',until:0,
-       timeout:setTimeout(endTalk,300000),expires:performance.now()+300000}
+       timeout:continuous?null:setTimeout(endTalk,300000),expires:continuous?Infinity:performance.now()+300000}
  if(listening)show('Listening','Ask a question','Local conversation · no desktop actions')
  else setMic(true)
 }
@@ -89,6 +92,7 @@ function talkEvent(name,data){
  if(/^(stop listening|end conversation|exit conversation)$/i.test(Engine.norm(text))||/^stop listening$/i.test(Engine.norm(data))){
   endTalk();return true
  }
+ if(name==='heard'&&Engine.norm(data)==='stop'&&!busy){endTalk();return true}
  if(!part.interrupt&&!text)return true
  // Suppress exact snippets of the synthesized voice. This is not acoustic
  // echo cancellation. In a noisy room use headphones or enable the wake phrase.

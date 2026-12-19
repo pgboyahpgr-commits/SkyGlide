@@ -1004,3 +1004,7 @@ with sync_playwright() as pw:
  print('PASS: two-step reviewed plan, redirects, fresh spoken approval, foreground change, stop, and lock')
  print('PASS: one microphone, retry, approval, interruption, voice, focus changes, model continuation, history and compact panel')
  b.close()
+
+# Run responsive checks with a fresh browser so model settings and fixtures
+# from the session tests cannot leak into the public demo.
+subprocess.run([sys.executable, str(root/'tests/interface.py')], cwd=root, check=True)

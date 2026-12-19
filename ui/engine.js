@@ -218,8 +218,38 @@ function backgroundMove(text){
  if(!m||/[\u0000-\u001f\u007f;|\u202a-\u202e\u2066-\u2069]|\b(?:then|and)\b/.test(m[1])||!m[1].trim())return null
  return {name:m[1].trim(),move:scroll?'scroll '+m[2]:m[2]==='center'?'center':'snap '+m[2]}
 }
+// Closed arithmetic grammar, shared by typed and final spoken requests.
+// A partial match can never run code or turn into one of the desktop actions.
+function localAnswer(q){
+ if(q.length>140)return
+ const digits=q.replace(/^(?:what is |calculate )/,'').replace(/\b[a-z]+\b/g,w=>
+  small.includes(w)?String(small.indexOf(w)):tens.includes(w)?String(10*tens.indexOf(w)):w)
+ const distance=digits.match(/^(\d{1,8}(?:\.\d{1,4})?) (miles?|km) (?:in|to) (km|miles?)$/)
+ if(distance&&(distance[2]==='km')!==(distance[3]==='km')){
+  const result=Number(distance[1])*(distance[2]==='km'?1/1.609344:1.609344)
+  return distance[1]+' '+distance[2]+' = '+Number(result.toFixed(3))+' '+distance[3]
+ }
+ const match=digits.match(/^(-?\d{1,12}(?:\.\d{1,6})?) *(plus|minus|times|multiplied by|divided by|[+*/×÷x-]) *(-?\d{1,12}(?:\.\d{1,6})?)$/)
+ if(!match)return
+ const [,a,sign,b]=match
+ const op=({plus:'+',minus:'-',times:'×',x:'×','*':'×','multiplied by':'×','divided by':'÷','/':'÷'})[sign]||sign
+ // Fixed-point addition and multiplication avoid rounding decimal inputs.
+ const units=x=>BigInt(x.replace('.',''))*10n**BigInt(6-(x.split('.')[1]||'').length)
+ const x=units(a),y=units(b)
+ if(op==='÷'){
+  if(y===0n)return 'You can’t divide by zero.'
+  return a+' ÷ '+b+' = '+Number((Number(a)/Number(b)).toPrecision(14))
+ }
+ const result=op==='×'?x*y:op==='+'?x+y:x-y
+ const places=op==='×'?12:6
+ const raw=(result<0n?-result:result).toString().padStart(places+1,'0')
+ const value=(raw.slice(0,-places)+'.'+raw.slice(-places)).replace(/\.?0+$/,'')
+ return a+' '+op+' '+b+' = '+(result<0n?'-':'')+value
+}
 function direct(text){
  const q=localize(norm(text).replace(/^(please |can you )/,''))
+ const answer=localAnswer(q)
+ if(answer)return {kind:'answer',note:answer}
  const invoke=q.match(/^(?:activate|invoke) (?:button )?(.+)$/)
  if(invoke)return {kind:'click',label:invoke[1],invoke:true}
  if(/^(?:organize|organise|preview) (?:my )?downloads$/.test(q))return {kind:'downloads'}

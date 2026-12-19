@@ -48,7 +48,7 @@ internal class HomeVoice(private val context: Context) {
                 if (!current()) return
                 handler.removeCallbacks(timeout)
                 release()
-                if (endConversation(words)) return stop()
+                if (endConversation(words)) { onCommand(words); return stop() }
                 if (words.isNotBlank()) {
                     misses = 0
                     onCommand(words)
@@ -76,7 +76,7 @@ internal class HomeVoice(private val context: Context) {
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-                    if (endConversation(words)) stop() else if (words.isNotBlank()) caption = words.take(70)
+                    if (endConversation(words)) { onCommand(words); stop() } else if (words.isNotBlank()) caption = words.take(70)
                 }
                 override fun onResults(results: Bundle?) {
                     next(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim())
