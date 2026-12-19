@@ -37,7 +37,15 @@
   let scene = frame.dataset.scene || 'arrange', phase = 'ready', timer = null, token = 0;
   const anime = window.anime;
   const blips = frame.querySelectorAll('.wave i');
-  let pulse = null, stageMotion = null;
+  let pulse = null, stageMotion = null, flight = null, ink = null;
+  const guide = frame.querySelector?.('.guide');
+  const signal = frame.querySelector?.('.guide-signal path');
+  function clearFlight() {
+    flight?.cancel();
+    ink?.cancel();
+    flight = ink = null;
+    frame.dataset.flight = 'none';
+  }
   function stopMotion() {
     pulse?.revert();
     stageMotion?.revert();
@@ -52,11 +60,12 @@
       });
     } else if (phase === 'done' && scene === 'find') {
       const target = frame.querySelector?.('.faux-main em');
-      if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],delay:600,duration:480,ease:'inOutSine'});
+      if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],duration:350,ease:'inOutSine'});
     }
   }
   function invalidate() {
     token++;
+    clearFlight();
     if (timer !== null) { clearTimeout(timer); timer = null; }
   }
   function draw() {
@@ -103,7 +112,10 @@
     phase = 'playing'; draw();
     if (!motionAllowed()) { finish(); return; }
     const current = token;
-    timer = setTimeout(() => { if (current === token) finish(); }, 950);
+    let timerMs = 950;
+    if (scene === 'find' && fly(current)) timerMs = 1120;
+    // Fallback if the browser cannot run the graphic or its completion event.
+    timer = setTimeout(() => { if (current === token) finish(); }, timerMs);
   }
   function pause() { invalidate(); phase = 'paused'; draw(); }
   play.addEventListener('click', () => {
@@ -142,12 +154,48 @@
   draw();
   function alignGuide() {
     const stage = frame.querySelector('.stage'), target = frame.querySelector('.faux-main em');
-    if (!stage || !target) return;
-    let x = target.offsetWidth*.73, y = target.offsetHeight*.58, node=target;
-    while (node && node !== stage) { x+=node.offsetLeft; y+=node.offsetTop; node=node.offsetParent; }
-    if (node !== stage) return;
+    if (!stage || !target) return false;
+    const stageRect = stage.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const x = targetRect.left-stageRect.left+targetRect.width*.73;
+    const y = targetRect.top-stageRect.top+targetRect.height*.58;
     stage.style.setProperty('--guide-x', x+'px');
     stage.style.setProperty('--guide-y', y+'px');
+    const meter = frame.querySelector('.wave');
+    const art = frame.querySelector('.guide-signal');
+    if (!meter || !art || !signal || !guide || !stageRect.width || !stageRect.height) return false;
+    const source = meter.getBoundingClientRect();
+    const sx = Math.min(source.right-stageRect.left+9, stageRect.width-25);
+    const y0 = source.top-stageRect.top+source.height*.42;
+    const rise = Math.max(15, Math.min(y0,y)-Math.min(56,stageRect.height*.18));
+    const width = x - sx;
+    const n = v => +v.toFixed(1);
+    const d = `M${n(sx)} ${n(y0)} C${n(sx+width*.27)} ${n(rise)} ${n(x-width*.24)} ${n(rise+Math.max(14,(y-rise)*.35))} ${n(x)} ${n(y)}`;
+    art.setAttribute('viewBox',`0 0 ${stageRect.width} ${stageRect.height}`);
+    signal.setAttribute('d', d);
+    guide.style.setProperty('--fly-curve', `path("${d}")`);
+    return true;
+  }
+  function fly(current) {
+    if (!guide?.animate || !signal?.animate ||
+        !window.CSS?.supports('offset-path','path("M0 0 L10 10")') || !alignGuide()) return false;
+    frame.dataset.flight = 'armed';
+    const sweep = {duration:970,fill:'forwards',easing:'cubic-bezier(.22,.74,.21,1)'};
+    flight=guide.animate([
+      {offsetDistance:'0%',opacity:0,offset:0},
+      {offsetDistance:'12%',opacity:1,offset:.14},
+      {offsetDistance:'100%',opacity:1,offset:1}
+    ],sweep);
+    ink=signal.animate([
+      {strokeDashoffset:100,opacity:0,offset:0},
+      {strokeDashoffset:88,opacity:.64,offset:.14},
+      {strokeDashoffset:0,opacity:.55,offset:1}
+    ],sweep);
+    const thisFlight=flight;
+    thisFlight.finished.then(()=>{
+      if (current===token && thisFlight===flight && phase==='playing' && scene==='find') finish();
+    },()=>{});
+    return true;
   }
   if ('ResizeObserver' in window) {const stage=frame.querySelector('.stage');if(stage)new window.ResizeObserver(alignGuide).observe(stage);}
   alignGuide();
