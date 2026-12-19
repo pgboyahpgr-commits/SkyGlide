@@ -147,9 +147,18 @@ html[data-motion=off] *{transition:none!important;animation:none!important}
 .phone-examples [aria-pressed=true],#phone-confirm{background:#163c82;color:white;border-color:#163c82}
 .phone-stage{display:grid;place-items:center;isolation:isolate;background:linear-gradient(165deg,#e1f1ff,#fff2e2);border-radius:30px;padding:clamp(16px,3vw,44px)}
 .phone-demo{width:min(100%,315px);text-align:center;color:#171e32;background:#fffaf3;overflow:hidden;border-radius:38px;border:6px solid #17223b;box-shadow:0 22px 43px -18px #33476475}
-.phone-art{position:relative;aspect-ratio:1.13;overflow:hidden}
-.phone-art:after{content:"";position:absolute;inset:72% 0 0;background:linear-gradient(transparent,#fffaf3)}
-.phone-art>img{display:block;width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.phone-art{position:relative;aspect-ratio:10/7;overflow:hidden;background:linear-gradient(#9ed5ff,#ffe6ce,#fffaf3)}
+.phone-art svg{display:block;width:100%}
+.phone-art>img{position:absolute;width:28%;height:auto;top:31%;left:36%}
+@media(prefers-reduced-motion:no-preference){
+ html[data-motion=on] .phone-art>img{animation:floatGlide 4s ease-in-out infinite alternate}
+ @keyframes floatGlide{to{transform:translateY(-5px) rotate(6deg)}}
+}
+.film-links{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.film-links a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px;font-weight:700}
+.film-links a[download]{border-radius:24px;padding:0 20px;background:#f7fbff;color:#12326b;text-decoration:none}
+.film-links a:hover{text-decoration:underline}
+#film video{aspect-ratio:16/9;border-radius:16px}
 .phone-art span{position:absolute;left:6%;top:7%;display:flex;align-items:center;gap:6px;font-weight:700;letter-spacing:-.04em}
 .phone-demo>strong{display:block;font-size:1.75rem;line-height:1.2;letter-spacing:-.055em}
 .phone-demo>p{font-size:.95rem;color:#515c70;margin:4px 0 18px}
@@ -172,3 +181,8 @@ html[data-motion=off] *{transition:none!important;animation:none!important}
  html[data-motion=on] .phone-examples button{transition:background .18s,color .18s,border-color .18s}
  html[data-motion=on] .phone-controls button:active{transform:scale(.97)}
 }
+
+/* Keep the copy clear of rounded corners and avoid lonely words at tablet widths. */
+.privacy.wrap .privacy-inner{padding:clamp(22px,4vw,54px)}
+#film-title em{white-space:nowrap}
+@media(max-width:370px){.hero .demo-link{font-size:.88rem;padding:0 6px;gap:6px}}
