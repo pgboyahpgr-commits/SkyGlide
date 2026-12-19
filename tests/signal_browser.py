@@ -32,7 +32,7 @@ def verify(browser,url,width):
       const target=frame.querySelector('.faux-main em');
       const flight=guide.getAnimations().find(a=>a.effect.getKeyframes().some(k=>k.offsetDistance));
       if (!flight) return null;
-      const points=[150,465,970].map(t=>{
+      const points=[150,600,1240].map(t=>{
         flight.currentTime=t;
         const box=guide.querySelector('svg').getBoundingClientRect();
         const ring=getComputedStyle(target).outlineColor;
@@ -61,7 +61,7 @@ def verify(browser,url,width):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert page.locator('a[href$=".exe"]').evaluate_all("links=>links.map(link=>link.href)")==[DIRECT]*3
     demo.evaluate("frame=>{frame.querySelector('#play').click();frame.querySelector('#reset').click()}")
-    page.wait_for_timeout(1170)
+    page.wait_for_timeout(1460)
     assert demo.get_attribute("data-phase")=="ready"
     page.emulate_media(reduced_motion="reduce")
     page.wait_for_function("document.documentElement.dataset.motion === 'off'")

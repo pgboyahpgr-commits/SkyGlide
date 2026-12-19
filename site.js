@@ -2,6 +2,7 @@
   'use strict';
   const frame = document.querySelector('.console');
   if (!frame) return;
+  document.documentElement?.setAttribute('data-demo-runtime','ready');
   const get = id => document.getElementById(id);
   const choices = Array.from(frame.querySelectorAll('[data-mode]'));
   const shortcuts = document.querySelectorAll('a[data-example]');
@@ -35,6 +36,8 @@
     }
   };
   let scene = frame.dataset.scene || 'arrange', phase = 'ready', timer = null, token = 0;
+  let deadline = 0, remaining = 0;
+  const clock = () => window.performance?.now() ?? Date.now();
   const anime = window.anime;
   const blips = frame.querySelectorAll('.wave i');
   let pulse = null, stageMotion = null, flight = null, ink = null;
@@ -63,10 +66,20 @@
       if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],duration:350,ease:'inOutSine'});
     }
   }
-  function invalidate() {
+  function supersedeTimer() {
     token++;
-    clearFlight();
     if (timer !== null) { clearTimeout(timer); timer = null; }
+  }
+  function invalidate() {
+    supersedeTimer();
+    deadline = remaining = 0;
+    clearFlight();
+  }
+  function queueFinish(delay) {
+    const sequence = token;
+    remaining = Math.max(0,delay);
+    deadline = clock()+remaining;
+    timer=setTimeout(()=>{if (sequence===token) finish();}, remaining);
   }
   function draw() {
     const config = scenes[scene];
@@ -89,14 +102,12 @@
     allow.disabled = cancel.disabled = !pending;
     play.disabled = pending;
     playLabel.textContent = ({playing:'Pause demo', paused:'Resume demo', awaiting:'Awaiting choice', done:'Replay demo', cancelled:'Replay demo'})[phase] || 'Play demo';
-    if (glyph) glyph.textContent = phase === 'playing' ? 'Ⅱ' : '▶︎';
+    if (glyph) glyph.textContent = phase === 'playing' ? 'Ⅱ' : '►';
     state.textContent = ({playing:config.busy, paused:'Demo paused', awaiting:config.busy, done:config.done, cancelled:'Step cancelled'})[phase] || 'Ready for your command';
     showMotion();
-    feedback.textContent = ({playing:config.progress, paused:'Animation paused. Resume or reset the demo.', awaiting:config.progress, done:config.result, cancelled:'Cancelled. The sample window stayed where it was.'})[phase] || 'No microphone or screen access in this demo.';
+    feedback.textContent = ({playing:config.progress, paused:'Paused here. Resume to continue, or reset to start over.', awaiting:config.progress, done:config.result, cancelled:'Cancelled. The sample window stayed where it was.'})[phase] || 'No microphone or screen access in this demo.';
   }
-  let demoSeen = false;
   function reset(next = scene) {
-    demoSeen = true;
     if (!Object.hasOwn(scenes,next)) return;
     invalidate(); scene = next; phase = 'ready'; draw();
   }
@@ -112,17 +123,33 @@
     }
     phase = 'playing'; draw();
     if (!motionAllowed()) { finish(); return; }
-    const current = token;
-    let timerMs = 950;
-    if (scene === 'find' && fly(current)) timerMs = 1120;
-    // Fallback if the browser cannot run the graphic or its completion event.
-    timer = setTimeout(() => { if (current === token) finish(); }, timerMs);
+    const follow = scene === 'find' && fly(token);
+    // The watchdog matters if the browser discards an animation's completion callback.
+    queueFinish(follow ? 1410 : 950);
   }
-  function pause() { invalidate(); phase = 'paused'; draw(); }
+  function pause() {
+    remaining = Math.max(0,deadline-clock());
+    supersedeTimer();
+    flight?.pause();
+    ink?.pause();
+    phase='paused';
+    draw();
+  }
+  function resume() {
+    if (phase !== 'paused') return;
+    phase='playing';
+    draw();
+    if (!motionAllowed()) { finish(); return; }
+    if (flight) {
+      flight.play();
+      ink?.play();
+      watchArrival(flight,token);
+    }
+    queueFinish(remaining);
+  }
   play.addEventListener('click', () => {
-    demoSeen = true;
     if (phase === 'awaiting') return;
-    if (phase === 'playing') pause(); else start();
+    if (phase === 'playing') pause(); else if (phase==='paused') resume(); else start();
   });
   function decide(approved) {
     if (phase !== 'awaiting' || scene !== 'review') return;
@@ -152,8 +179,8 @@
       }
     });
   });
-  motion?.addEventListener?.('change', event => { if (event.matches) { stopMotion(); finish(); } });
-  document.addEventListener('skyglide:motionchange',()=>{if(!motionAllowed()){stopMotion();if(phase==='playing')pause();}});
+  motion?.addEventListener?.('change', event => { if (event.matches) { stopMotion(); if (phase==='paused') clearFlight(); else finish(); } });
+  document.addEventListener('skyglide:motionchange',()=>{if(!motionAllowed()){stopMotion();if(phase==='playing')pause();clearFlight();}});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopMotion(); if (phase === 'playing') pause(); }
   });
@@ -183,11 +210,16 @@
     guide.style.setProperty('--fly-curve', `path("${d}")`);
     return true;
   }
+  function watchArrival(path,sequence) {
+    path.finished.then(()=>{
+      if (sequence===token && path===flight && phase==='playing' && scene==='find') finish();
+    },()=>{});
+  }
   function fly(current) {
     if (!guide?.animate || !signal?.animate ||
         !window.CSS?.supports('offset-path','path("M0 0 L10 10")') || !alignGuide()) return false;
     frame.dataset.flight = 'armed';
-    const sweep = {duration:970,fill:'forwards',easing:'cubic-bezier(.22,.74,.21,1)'};
+    const sweep = {duration:1240,fill:'forwards',easing:'cubic-bezier(.31,.67,.2,1)'};
     flight=guide.animate([
       {offsetDistance:'0%',opacity:0,offset:0},
       {offsetDistance:'12%',opacity:1,offset:.14},
@@ -198,29 +230,11 @@
       {strokeDashoffset:88,opacity:.64,offset:.14},
       {strokeDashoffset:0,opacity:.55,offset:1}
     ],sweep);
-    const thisFlight=flight;
-    thisFlight.finished.then(()=>{
-      if (current===token && thisFlight===flight && phase==='playing' && scene==='find') finish();
-    },()=>{});
+    watchArrival(flight,current);
     return true;
   }
   if ('ResizeObserver' in window) {const stage=frame.querySelector('.stage');if(stage)new window.ResizeObserver(alignGuide).observe(stage);}
   alignGuide();
   window.addEventListener('resize', alignGuide);
-  if ('IntersectionObserver' in window) {
-    const firstView = new window.IntersectionObserver(entries=>{
-      for(const entry of entries){
-        if(!entry.isIntersecting || demoSeen || document.hidden || !motionAllowed())continue;
-        demoSeen=true;
-        firstView.disconnect();
-        // Only a fictional, non-mutating search example autoplays once.
-        if (phase === 'ready' && scene === 'find') start();
-      }
-    },{threshold:.63});
-    frame.addEventListener('pointerdown',()=>{demoSeen=true;firstView.disconnect();},{once:true});
-    frame.addEventListener('focusin',()=>{demoSeen=true;firstView.disconnect();},{once:true});
-    firstView.observe(frame);
-    window.addEventListener('pagehide',()=>firstView.disconnect());
-  }
-
+  // Run only after the visitor starts an example; the landing stays steady on arrival.
 })();

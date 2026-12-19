@@ -133,7 +133,8 @@ test('hero leads to the actual simulator, preserves the blue icon, and does not 
  assert.match(html,/class="action-log"[^]*?role="status"/);
  assert.match(html,/class="guide" aria-hidden="true"/);
  assert.doesNotMatch(html,/class="story-canvas"/);
- assert.match(js,/Only a fictional, non-mutating search example autoplays once/);
+ assert.match(js,/Run only after the visitor starts an example/);
+ assert.doesNotMatch(js,/firstView|autoplays once/);
 });
 
 test('the selected demo and feature cards are linked without starting a decision',()=>{

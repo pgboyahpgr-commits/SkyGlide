@@ -27,14 +27,9 @@ def verify(browser, url, width):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert page.locator("a[href$='.exe']").count() == 3
     frame.scroll_into_view_if_needed()
-    if width > 800:
-        page.wait_for_function("document.querySelector('.console').dataset.phase === 'done'")
-        assert frame.get_attribute("data-scene") == "find"
-    else:
-        page.wait_for_timeout(1150)  # Let first-view IntersectionObserver settle before interacting.
-        if frame.get_attribute("data-phase") == "ready":
-            page.locator("#play").click()
-        page.wait_for_function("document.querySelector('.console').dataset.phase === 'done'")
+    assert frame.get_attribute("data-phase") == "ready"
+    page.locator("#play").click()
+    page.wait_for_function("document.querySelector('.console').dataset.phase === 'done'")
     guide = page.locator(".guide")
     guide.evaluate("element => Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => null)))")
     dock = page.locator(".bar").bounding_box()
