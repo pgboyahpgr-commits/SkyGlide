@@ -1,0 +1,79 @@
+package dev.glidecue
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+
+internal fun localSpeechRequest(language: String, partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial)
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+}
+
+/** One visible recognition check. No transcripts are retained or passed to the view. Calls run on the main thread. */
+internal class LocalSpeechCheck(
+    private val context: Context,
+    private val handler: Handler,
+    private val report: (checking: Boolean, detail: String) -> Unit
+) {
+    private var recognizer: SpeechRecognizer? = null
+    private val deadline = Runnable {
+        stop("No speech detected. Check Android’s microphone access and the selected language, then try again.")
+    }
+
+    fun start(language: String) {
+        if (recognizer != null) return
+        report(true, "Starting the on-device recognizer…")
+        try {
+            val local = GuideSpeech.LOCAL.create(context)
+            recognizer = local
+            local.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (recognizer === local) report(true, "Listening. Say a few words in the selected language.")
+                }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    if (recognizer === local) report(true, "Checking what Android heard…")
+                }
+                override fun onError(error: Int) {
+                    if (recognizer !== local) return
+                    stop(when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                            "No speech recognized. Check mic access, then retry in the selected language."
+                        SpeechRecognizer.ERROR_AUDIO -> "Android could not read the microphone. Close other voice apps and retry."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                            "The on-device recognizer did not complete. Check the installed language pack. No provider fallback was started."
+                        else -> speechFailure(error)
+                    })
+                }
+                override fun onResults(results: Bundle?) {
+                    if (recognizer !== local) return
+                    val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().any { it.isNotBlank() }
+                    stop(if (heard) "Speech recognized on this phone. No words were saved."
+                        else "No words recognized. Check your microphone and language, then try again.")
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            handler.postDelayed(deadline, 12_000)
+            local.startListening(localSpeechRequest(language, false))
+        } catch (_: RuntimeException) {
+            stop("Android could not start local speech. Check the microphone permission and installed speech service.")
+        }
+    }
+
+    fun stop(detail: String = "") {
+        handler.removeCallbacks(deadline)
+        val local = recognizer
+        recognizer = null
+        try { local?.destroy() } catch (_: RuntimeException) { }
+        report(false, detail)
+    }
+}

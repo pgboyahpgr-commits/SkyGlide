@@ -26,6 +26,8 @@ Repeat with the mic on and a non-sensitive test document: **Walk me through zoom
 
 ## Android
 
+For **Talk on this phone → Voice setup**, start with microphone permission off. Open the screen with Accessibility off and Gemini Nano absent, grant the microphone, and verify Android’s microphone indicator stays off until **Test local speech** is tapped. On Android 12+ with a downloaded on-device language, speak in airplane mode and expect a recognition result without the words being displayed or kept. Repeat in silence, tap **Stop speech check**, and leave the screen mid-check; none should keep the microphone active beyond the visible check. Verify that a phone without on-device recognition offers no silent switch to the system provider.
+
 On Android 8+ with a system speech provider, select **Phone speech service**, cancel and verify that no mic starts. Repeat, allow the session and verify the 30-second limit. On Android 12+ with on-device recognition, test **Listen on device** offline and verify the 60-second limit. A missing language or local recognizer must never select another service. Repeat on a Bluetooth headset and the built-in mic. The emulator suite checks startup, permissions and the consent UI. It cannot establish acoustic quality or Bluetooth reliability.
 
 Use a dedicated test phone. Open SkyGlide and interact with its companion and command review screen. With Android platform tools and your authorized USB device, run `python android/measure.py` or add `--serial DEVICE_ID`. This reads only recent frame statistics for the app, skips flagged and incomplete frames and prints summary counts. The number of frames over 16.67 ms is a 60 Hz budget comparison, not a measured FPS value.
