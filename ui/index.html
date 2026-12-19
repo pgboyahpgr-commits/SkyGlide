@@ -244,6 +244,18 @@ body{background:#0e1117}
  #shell #send[title=Send]:hover svg{transform:translate(1px,-2px)}
 }
 @keyframes glideIn{0%{transform:translate(-4px,3px) rotate(-12deg)}60%{transform:translate(2px,-1px) rotate(5deg)}100%{transform:none}}
+/* Match the rounded Android request bar without changing native window bounds. */
+#composer {border-radius:28px}
+#send {border-radius:50%;background:#2356d5;color:white}
+#shell.compact {border-radius:32px}
+#brand .logo {transform-origin:center}
+#shell.listening #brand .logo {filter:drop-shadow(0 0 5px #64dbff99)}
+@media(prefers-reduced-motion:no-preference){
+ #brand .logo {animation:arrive .55s cubic-bezier(.22,.82,.32,1)}
+ #shell.listening #brand .logo {animation:glideVoice 2.4s ease-in-out infinite alternate}
+ @keyframes arrive {from {opacity:0;transform:translate(-8px,6px) rotate(-22deg)}}
+ @keyframes glideVoice {to {transform:translateY(-2px) rotate(8deg)}}
+}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
