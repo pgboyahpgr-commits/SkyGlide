@@ -71,3 +71,65 @@
   area.querySelector('#phone-cancel').addEventListener('click', () => finish(false))
   document.addEventListener('skyglide:motionchange', () => effect?.cancel())
 })()
+
+;(() => {
+  const items = {
+    home: ['SkyGlide home with the glider and Auto selected', 'Type a command or start the microphone. Choose Auto to check local commands first.'],
+    review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
+    tools: ['Phone tools with a timer, maps, calendar and practice list', 'Choose a shortcut or practice on a sample list. Keep quick navigation off to review sensitive shortcuts.'],
+    settings: ['Model, screen access and microphone options', 'Check microphone access and choose your model. Screen guidance has a separate permission.']
+  }
+  const capture = document.querySelector('.capture')
+  const img = capture.querySelector('img')
+  const controls = [...document.querySelectorAll('[data-screen]')]
+  let active = 0, effect
+  controls.forEach((button, index) => button.addEventListener('click', () => {
+    if (active === index) return
+    const direction = Math.sign(index - active)
+    active = index
+    controls.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
+    const key = button.dataset.screen
+    capture.href = img.src = 'android/' + key + '.png'
+    img.alt = items[key][0]
+    document.getElementById('screen-summary').textContent = items[key][1]
+    effect?.cancel()
+    if (document.documentElement.dataset.motion === 'on' && img.animate) {
+      effect = img.animate([
+        {transform:'translateX('+ direction * 24 +'px) rotate('+ direction * 2 +'deg)',opacity:.55},
+        {transform:'translateX(0) rotate(0)',opacity:1}
+      ], {duration:360,easing:'cubic-bezier(.17,.8,.2,1)'})
+    }
+  }))
+  document.addEventListener('skyglide:motionchange', () => effect?.cancel())
+
+  // A short horizontal swipe changes screens. Vertical movement still scrolls the page.
+  let touch
+  capture.addEventListener('touchstart', event => {
+    touch = event.touches.length === 1 ? event.touches[0] : null
+  }, {passive:true})
+  capture.addEventListener('touchcancel', () => { touch = null })
+  capture.addEventListener('touchend', event => {
+    if (!touch || event.touches.length) return
+    const end = event.changedTouches[0]
+    const dx = end.clientX - touch.clientX, dy = end.clientY - touch.clientY
+    touch = null
+    if (Math.abs(dx) < 42 || Math.abs(dx) <= 1.6 * Math.abs(dy)) return
+    if (event.cancelable) event.preventDefault()
+    controls[(active - Math.sign(dx) + controls.length) % controls.length].click()
+  }, {passive:false})
+
+  const video = document.querySelector('#film video')
+  const chapters = [...document.querySelectorAll('.chapters button')]
+  const update = () => {
+    const current = chapters.filter(button => Number(button.dataset.time) <= video.currentTime + .02).pop()
+    for (const button of chapters) button.setAttribute('aria-current', String(button === current))
+  }
+  chapters.forEach(button => button.addEventListener('click', () => {
+    video.currentTime = Number(button.dataset.time)
+    video.focus({preventScroll:true})
+    video.scrollIntoView({block:'nearest',behavior:'instant'})
+    video.play().catch(() => video.focus())
+  }))
+  video.addEventListener('timeupdate', update)
+  update()
+})()

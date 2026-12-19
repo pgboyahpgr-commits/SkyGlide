@@ -74,10 +74,12 @@
   function tick(now){
     if(!moving()||!onscreen||document.hidden){frame=0;return}
     const dt=previous?Math.min(120,now-previous):0;
-    if(dt>=15||!previous){
+    if(dt>=12||!previous){
       previous=now;clock+=dt;
       if(clock>=duration){ if(now<manualUntil) clock=0; else select((choice+1)%examples.length,false); }
-      x+=(targetX-x)*.09;y+=(targetY-y)*.09;
+      // Approach the cursor at the same speed on slow and fast displays.
+      const follow = 1 - Math.exp(-dt / 175);
+      x+=(targetX-x)*follow;y+=(targetY-y)*follow;
       sky.style.setProperty('--sx',(x*10)+'px');
       sky.style.setProperty('--sy',(y*7+Math.min(12,scrollY*.043))+'px');
       buddy.style.setProperty('--eyeX',(-2+x*3.5)+'px');

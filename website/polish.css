@@ -186,3 +186,41 @@ html[data-motion=off] *{transition:none!important;animation:none!important}
 .privacy.wrap .privacy-inner{padding:clamp(22px,4vw,54px)}
 #film-title em{white-space:nowrap}
 @media(max-width:370px){.hero .demo-link{font-size:.88rem;padding:0 6px;gap:6px}}
+
+/* RC7 gallery. Keep the emulator captures at their original aspect ratio. */
+.screens{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);align-items:center;gap:clamp(30px,6vw,90px);margin-top:clamp(64px,8vw,120px)}
+.screen-copy{max-width:490px;width:100%;margin:auto}
+.screen-copy h2{font-size:clamp(3rem,5.5vw,5.6rem);line-height:1.03;letter-spacing:-.068em;margin:14px 0 18px}
+.screen-copy em{font-family:Air,Georgia,serif;color:#113f88;font-weight:400}
+#screen-summary{color:#455a72;font-size:1.09rem;line-height:1.55;min-height:4.65em;margin-bottom:10px}
+.screen-list button,.chapters button{color:inherit;cursor:pointer;font:inherit;background:none;border:none}
+.screen-list button{display:flex;align-items:center;gap:18px;width:100%;padding:16px 6px;border-top:1px solid #9ab0c677;text-align:left;font-size:1.15rem;min-height:54px;font-weight:700}
+.screen-list span{font-size:.82rem;letter-spacing:.09em;color:#526782}
+.screen-list button[aria-pressed=true],.screen-list button:hover{color:#174ec4}
+.screen-list button[aria-pressed=true]::after{content:'→';margin-left:auto}
+.capture{isolation:isolate;display:grid;place-items:center;position:relative;min-width:0;align-self:stretch;background:linear-gradient(#e4efff80,#ffebd466),url(skyscape.webp) center/cover;border-radius:30px;padding:32px 0}
+.capture img{width:min(78%,264px);height:auto;box-shadow:0 24px 45px -18px #132c5eb0;border:6px solid #16243e;border-radius:30px;box-sizing:content-box}
+.chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;margin:18px 0 16px}
+.chapters button{color:#e4f2ff;min-height:46px;border-top:1px solid #b7d4ff50;font-size:.91rem;text-align:left;font-variant-numeric:tabular-nums;padding:8px 0}
+.chapters button[aria-current=true],.chapters button:hover{color:#99f5db;border-color:currentColor}
+.film .transcript{background:none;margin-top:8px;color:#eff6ff;border:0;padding:0}
+.film .transcript summary{font-size:1rem;color:inherit;cursor:pointer;padding:10px 0;min-height:44px}
+.film .transcript p{color:inherit;font-size:1rem;line-height:1.55;text-align:left}
+.film .transcript[open]{max-height:280px;overflow:auto;padding-right:12px}
+.recording .film video{max-height:none}
+html[data-motion=on] .screen-list button,html[data-motion=on] .chapters button{transition:color .2s,border-color .2s}
+@media(max-width:760px){
+ .screens{grid-template-columns:1fr;gap:20px}
+ .screen-list{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+ .screen-list button{font-size:1rem;gap:8px;padding:10px 0}
+ .screen-list button[aria-pressed=true]::after{display:none}
+ .screen-list button[aria-pressed=true]{border-top:2px solid currentColor}
+ .screen-list button span{display:none}
+ .capture{padding:24px 0}
+ .capture img{width:min(74%,244px)}
+ .chapters button{font-size:.86rem}
+}
+
+.phone-copy a.screen-link{margin-inline-start:16px}
+.capture{touch-action:pan-y pinch-zoom}
+@media(max-width:440px){.phone-copy a.screen-link{display:block;margin:0;width:fit-content}}

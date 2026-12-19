@@ -3,7 +3,7 @@
 <html lang="en" data-motion="on"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SkyGlide | Voice control for Windows and Android</title>
-<meta name="description" content="Move around Windows by voice. Try SkyGlide’s interactive demo and get the open-source Windows and Android previews. Offline commands work without an API key.">
+<meta name="description" content="Try SkyGlide on Windows and Android. Explore the voice controls, see real Android screens and download the open-source previews. Offline commands work without an API key.">
 <meta name="theme-color" content="#bfe4ff"><link rel="icon" href="glide.svg" type="image/svg+xml">
 <link rel="preload" href="skyscape.webp" as="image" fetchpriority="high">
 <link rel="preload" href="DMSans_700Bold.woff" as="font" type="font/woff" crossorigin>
@@ -18,7 +18,7 @@
 <link rel="canonical" href="https://skyglide.pages.dev/">
 <meta property="og:url" content="https://skyglide.pages.dev/">
 <meta property="og:image" content="https://skyglide.pages.dev/flight-poster.jpg">
-<meta property="og:image:alt" content="SkyGlide. Your devices, by voice.">
+<meta property="og:image:alt" content="SkyGlide. Two devices. One voice.">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website">
 </head>
@@ -40,7 +40,7 @@
     <a class="btn ghost" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk" aria-label="Download for Android, RC7 APK signed with a development key" aria-describedby="build-info"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M1 18a11 11 0 0 1 5.1-9L4 5.4a.8.8 0 0 1 1.4-.8l2.2 3.7a12 12 0 0 1 8.8 0l2.2-3.7a.8.8 0 0 1 1.4.8L17.9 9a11 11 0 0 1 5.1 9ZM7 12a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 7 12m10 0a1.2 1.2 0 1 0 .01 2.4A1.2 1.2 0 0 0 17 12" fill-rule="evenodd"/></svg><span><span class="long-label">Download for </span>Android<span class="short-label"> .apk</span></span></a>
    </div>
    <p class="fine" id="build-info">RC7 previews · <a href="#downloads">Preview details</a></p>
-   <a class="demo-link" href="#film"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2q0-2 2-1l10 6q2 1 0 2L5 15q-2 1-2-1Z"/></svg>Watch the film</a> <a class="demo-link" href="#demo">Try the demo</a>
+   <a class="demo-link" href="#film"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2q0-2 2-1l10 6q2 1 0 2L5 15q-2 1-2-1Z"/></svg>Watch the tour · 1:56</a> <a class="demo-link" href="#demo">Try the demo</a>
   </div>
   <div class="airspace" data-example="0">
    <svg class="contrail" aria-hidden="true" viewBox="0 0 1440 320" preserveAspectRatio="none">
@@ -161,7 +161,7 @@
     <button type="button" aria-pressed="false" data-sample="camera">Open camera</button>
    </div>
    <p class="phone-caption">Auto runs commands locally. If Gemini Nano is ready, other typed requests open as drafts. Tap Ask to continue.</p>
-   <a href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk">Get the Android preview ↗</a>
+   <a href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk">Get the Android preview ↗</a> <a class="screen-link" href="#screens">See app screens ↓</a>
   </div>
   <div class="phone-stage">
    <div class="phone-demo">
@@ -179,6 +179,22 @@
     <small>Auto · Interactive preview</small>
    </div>
   </div>
+ </section>
+ <section class="screens wrap" id="screens" aria-labelledby="screens-heading">
+  <div class="screen-copy">
+   <p class="edition">Android 15 · RC7 emulator</p>
+   <h2 id="screens-heading">Inside <em>the app.</em></h2>
+   <p id="screen-summary" aria-live="polite">Type a command or start the microphone. Choose Auto to check local commands first.</p>
+   <div class="screen-list" role="group" aria-label="Android screenshots">
+    <button type="button" aria-pressed="true" data-screen="home"><span>01</span>Home</button>
+    <button type="button" aria-pressed="false" data-screen="review"><span>02</span>Review an action</button>
+    <button type="button" aria-pressed="false" data-screen="tools"><span>03</span>Phone tools</button>
+    <button type="button" aria-pressed="false" data-screen="settings"><span>04</span>Settings</button>
+   </div>
+  </div>
+  <a class="capture" href="android/home.png" target="_blank" rel="noopener" aria-label="Open the selected screenshot in a new tab">
+   <img width="320" height="640" loading="lazy" src="android/home.png" alt="SkyGlide home with the glider and Auto selected">
+  </a>
  </section>
  <section class="features wrap" id="features" aria-labelledby="features-heading">
   <div class="section-lead reveal"><p class="edition">How it works</p><h2 id="features-heading">Speak naturally.<br><em>Stay in control.</em></h2><p>Start with a short request. Follow up in the same window while SkyGlide remembers the last action.</p></div>
@@ -199,14 +215,32 @@
  </section>
  <section class="recording wrap" id="film" aria-labelledby="film-title">
   <div class="film-copy reveal">
-   <p class="edition">SkyGlide in 26 seconds</p>
+   <p class="edition">Product tour · 1 min 56 sec</p>
    <h2 id="film-title">From phone <em>to PC.</em></h2>
-   <p>Calculate offline, review a camera request and snap a window into place.</p>
-   <div class="film-links"><a href="SkyGlide.mp4" download>Save video ↓</a><a id="windows-demo" href="windows-pointer.mp4">Original Windows recording ↗</a></div>
+   <p>Set a timer while you cook, then move a window on your PC. See how SkyGlide listens and when it asks for approval.</p>
+   <div class="chapters" role="group" aria-label="Play a chapter"><button type="button" data-time="0.000">0:00　Start</button><button type="button" data-time="7.208">0:07　Android</button><button type="button" data-time="54.500">0:54　Mic test</button><button type="button" data-time="62.250">1:02　Windows</button><button type="button" data-time="81.500">1:21　Review</button><button type="button" data-time="97.458">1:37　Privacy</button></div>
+   <div class="film-links"><a href="SkyGlide.mp4" download>Save the tour ↓</a><a id="windows-demo" href="windows-pointer.mp4">Windows recording ↗</a></div>
   </div>
   <figure class="film">
    <video controls playsinline preload="metadata" poster="flight-poster.jpg" aria-label="SkyGlide walkthrough with open captions" width="1280" height="720"><source src="SkyGlide.mp4" type="video/mp4"><a href="SkyGlide.mp4">Open the film</a></video>
-   <figcaption>Illustrated walkthrough · Synthetic narration · Open captions</figcaption>
+   <figcaption>RC7 screenshots and illustrated examples · Synthetic narration · Open captions</figcaption>
+   <details class="transcript"><summary>Read the transcript</summary>
+   <p>Your hands are full, and the recipe is on your screen. With SkyGlide, you can keep cooking.</p>
+   <p>On Android, type eighteen times four. Seventy-two. Calculations and unit conversions work offline.</p>
+   <p>Ask for a five minute timer. Check the duration, then confirm to hand it over to Clock.</p>
+   <p>On supported phones, tap the mic and wait for the listening signal. Say your next command, or say stop to finish.</p>
+   <p>Ready for a photo? Ask to open the camera. With previews on, you can always change your mind.</p>
+   <p>In Phone tools, find a place, pick a date, or plan a focus session. Try the practice list before turning on screen access.</p>
+   <p>Auto checks local commands first. On supported phones with Gemini Nano ready, other typed questions open as drafts.</p>
+   <p>On Windows, pick your microphone and test it with three phrases. The test listens without running any commands.</p>
+   <p>Say, snap this window left. Then say, the other side, to move it back across.</p>
+   <p>Where’s the search button? A separate guide points it out, leaving your mouse exactly where it was.</p>
+   <p>While you explain, mark a detail right on the window. Clear the marks when you’re done.</p>
+   <p>For a longer task, ask for a walkthrough. Review each step, change it, or drop a later step.</p>
+   <p>The full installer includes Whisper for speech, and a local planner. For longer conversations, connect a compatible local model.</p>
+   <p>The microphone starts off. Say stop listening to mute it. Cloud voice is optional and paid. Sharing a window needs separate approval.</p>
+   <p>Explore the demos, download a preview, or read the open source code. Visit skyglide.pages.dev.</p>
+   </details>
   </figure>
  </section>
  <section class="privacy wrap" aria-labelledby="privacy-heading"><div class="privacy-inner reveal"><div class="privacy-copy"><p class="smallcap">OFFLINE BY DEFAULT</p><h2 id="privacy-heading">Your mic starts <em>off.</em></h2><p>Turn on local voice when you need it. Optional GPT Live voice is a separate paid mode, and sharing an application window takes a second approval. It does not control your desktop.</p><a href="https://github.com/sivasaiboggu/SkyGlide/blob/main/PRIVACY.md">Read the privacy notes</a></div><dl><div><dt>Default microphone</dt><dd>Off</dd></div><div><dt>API key for offline voice</dt><dd>Not needed</dd></div><div><dt>Optional cloud voice</dt><dd>Opt in</dd></div></dl></div></section>
@@ -214,7 +248,7 @@
   <details><summary>How do I try SkyGlide on Android?</summary><p>Use a test device running Android 8 or newer. The <a href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk">RC7 APK</a> uses a temporary development key and may conflict with an earlier installation. Use a separate profile if needed. Check the <a href="https://github.com/sivasaiboggu/SkyGlide/blob/main/PRIVACY.md">privacy notes</a> before enabling speech or Accessibility.</p></details>
   <details><summary>Which Windows PCs are supported?</summary><p>The RC7 installer is an unsigned Windows 10/11 x64 preview. The bundled speech and language models need a supported AVX2 processor. See the <a href="https://github.com/sivasaiboggu/SkyGlide#download-skyglide">release instructions</a> for details.</p></details>
   <details><summary>Where do the downloads come from?</summary><p>Both buttons link directly to release files on GitHub. Your browser may show its own download confirmation. An unsigned preview can also trigger a Windows warning.</p></details>
-  <details><summary>How do I test my microphone?</summary><p>Open <strong>Tools → Offline speech → Test microphone</strong>. Choose your input device and watch the level meter before trying voice commands. Automated checks passed, but each physical microphone needs its own test.</p></details>
+  <details><summary>How do I test my microphone?</summary><p>On Windows, choose an input under <strong>Tools → Offline speech</strong>, then select <strong>Test microphone</strong>. On Android, open <strong>Settings → Voice setup and speech test</strong>. On-device recognition needs Android 12 or later, a compatible recognizer and an installed language pack. You can still type without microphone access.</p></details>
   <details><summary>Do I need a subscription or API key?</summary><p>Not for offline commands. The separate optional GPT Live mode uses a project API key, is metered, and is not included with a ChatGPT subscription.</p></details>
  </div></section>
  <section class="finish wrap" id="downloads" aria-labelledby="download-title">
