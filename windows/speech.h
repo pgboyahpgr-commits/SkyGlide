@@ -114,7 +114,9 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  if(FAILED(hr=device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
     FAILED(hr=endpoint->GetDataFlow(&flow))||flow!=eCapture)return failed();
  if(id!=micEpoch)return Start::handled;
- auto begin=[&](bool processing)->HRESULT{
+ auto begin=[&](bool processing,const VoiceCapture::Watch* startup=nullptr)->HRESULT{
+  auto active=[&](){return id==micEpoch&&(!startup||!startup->expired(GetTickCount64()));};
+  if(!active())return HRESULT_FROM_WIN32(ERROR_CANCELLED);
   if(capture.p){capture->Release();capture.p=nullptr;}
   if(client.p){client->Release();client.p=nullptr;}
   if(FAILED(hr=device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
@@ -122,7 +124,9 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
      FAILED(hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
      FAILED(hr=client->SetEventHandle(signal))||
      FAILED(hr=client->GetService(IID_IAudioCaptureClient,(void**)&capture.p)))return hr;
-  return id==micEpoch?client->Start():HRESULT_FROM_WIN32(ERROR_CANCELLED);
+  // A slow driver activation must not start a replacement capture after
+  // the deadline or after Stop invalidates this generation.
+  return active()?client->Start():HRESULT_FROM_WIN32(ERROR_CANCELLED);
  };
  bool processing=true;
  hr=begin(processing);
@@ -137,36 +141,50 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  if(FAILED(hr))return failed();
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  short frame[160]{};unsigned used=0;
- bool ok=true;
+ bool ok=true,running=true;
  while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
-  if(ready==WAIT_TIMEOUT)continue;
-  if(ready!=WAIT_OBJECT_0){ok=false;break;}
-  while(id==micEpoch&&!health.finished(GetTickCount64())){
+  if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){ok=false;break;}
+  while(ready==WAIT_OBJECT_0&&id==micEpoch&&!health.finished(GetTickCount64())){
    BYTE* bytes=nullptr;UINT32 frames=0;DWORD status=0;
    hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
    if(hr==AUDCLNT_S_BUFFER_EMPTY)break;
    if(FAILED(hr)){ok=false;break;}
+   const auto now=GetTickCount64();
+   if(!frames||id!=micEpoch||health.finished(now)){
+    if(FAILED(hr=capture->ReleaseBuffer(frames)))ok=false;
+    break;
+   }
    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)used=0;
    const bool silent=status&AUDCLNT_BUFFERFLAGS_SILENT;
-   if(frames&&!silent&&!bytes){
+   if(!silent&&!bytes){
     capture->ReleaseBuffer(frames);ok=false;break;
    }
-   if(health.packet(GetTickCount64(),frames))post("micReady",processing?"communications":"shared",id);
-   for(UINT32 i=0;i<frames;i++){
+   if(health.packet(now,frames))post("micReady",processing?"communications":"shared",id);
+   for(UINT32 i=0;i<frames&&id==micEpoch;i++){
     frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
     if(used==160){consume(frame,sizeof frame);used=0;}
    }
    if(FAILED(hr=capture->ReleaseBuffer(frames))){ok=false;break;}
   }
+  // Some drivers return success from Start() but never produce PCM with
+  // communications effects. Wait for packets first, then retry once on the
+  // same opened IMMDevice without renewing the original startup deadline.
+  if(ok&&health.retryPlain(GetTickCount64(),processing,id==micEpoch)){
+   if(FAILED(hr=client->Stop())){ok=false;break;}
+   running=false;
+   processing=false;
+   if(FAILED(hr=begin(processing,&health))){ok=false;break;}
+   running=true;
+  }
  }
  invalidate();
- client->Stop();
+ if(running)client->Stop();
  SecureZeroMemory(frame,sizeof frame);
  if(id==micEpoch&&ok&&health.timeUp(GetTickCount64()))post("timeout","",id);
  else if(id==micEpoch){
   const char* error=hr==E_ACCESSDENIED?micAccess:
-    !ok?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
+    !ok&&running?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
   post("micError",error,id);
  }
  return Start::handled;

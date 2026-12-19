@@ -448,7 +448,7 @@ function endCheck(message='Check stopped'){
  $('micCheck').textContent='Test microphone';$('saveVoice').disabled=false
  $('micLevel').hidden=true
  $('micPrompt').textContent=message
- $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check your default input.':''):''
+ $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check the selected input.':''):''
  renderTimings()
 }
 $('micCheck').onclick=()=>{
@@ -494,7 +494,10 @@ function checkEvent(name,data){
   const match=name==='heard'&&words===checkPhrases[t.index].toLowerCase()
   if(match)t.matches++
   $('micScore').textContent=match?'Matched':'No confident match'
-  if(++t.index===checkPhrases.length)return endCheck('Check complete')
+  if(++t.index===checkPhrases.length)return endCheck(
+   t.matches===t.index?'All test phrases matched.':
+   t.matches?'Some test phrases matched. Try again before enabling voice standby.':
+   'None of the test phrases matched. Check the input level, then try Base or Windows speech.')
   prompt()
  }
  }

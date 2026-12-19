@@ -12,6 +12,11 @@ public:
  explicit Watch(std::uint64_t start,bool test=false):last(start),diagnostic(test){}
  bool ready() const{return seen;}
  bool expired(std::uint64_t now) const{return now-last>=(seen?2500u:4000u);}
+ // Recover once within the existing startup window, before any PCM was seen.
+ // Even quiet PCM proves transport and must not trigger a route change.
+ bool retryPlain(std::uint64_t now,bool communications,bool current) const{
+  return communications&&current&&!seen&&now-last>=2500u&&!expired(now);
+ }
  // Give tests a bounded listening window starting with real audio, not model load.
  bool timeUp(std::uint64_t now) const{return diagnostic&&seen&&now-first>=30000u;}
  bool finished(std::uint64_t now) const{return expired(now)||timeUp(now);}
