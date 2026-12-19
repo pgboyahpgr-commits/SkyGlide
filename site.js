@@ -33,7 +33,7 @@
       done:'Approved step completed', result:'Approved once. Only the sample window moved.'
     }
   };
-  let scene = 'arrange', phase = 'ready', timer = null, token = 0;
+  let scene = frame.dataset.scene || 'arrange', phase = 'ready', timer = null, token = 0;
   const anime = window.anime;
   const blips = frame.querySelectorAll('.wave i');
   let pulse = null, stageMotion = null;
@@ -51,7 +51,7 @@
       });
     } else if (phase === 'done' && scene === 'find') {
       const target = frame.querySelector?.('.faux-main em');
-      if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],duration:480,ease:'inOutSine'});
+      if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],delay:600,duration:480,ease:'inOutSine'});
     }
   }
   function invalidate() {
@@ -64,6 +64,7 @@
     const p = phase === 'done' ? 2 : phase === 'cancelled' ? 3 : phase === 'ready' ? 0 : 1;
     frame.dataset.scene = scene;
     frame.dataset.progress = String(p);
+    frame.dataset.phase = phase;
     frame.dataset.paused = String(phase === 'paused');
     // A display of the existing state, not a second animation clock.
     stops.forEach((stop,index) => stop?.setAttribute('aria-current', index === Math.min(p,2) ? 'step' : 'false'));
@@ -76,12 +77,14 @@
     allow.disabled = cancel.disabled = !pending;
     play.disabled = pending;
     playLabel.textContent = ({playing:'Pause demo', paused:'Resume demo', awaiting:'Awaiting choice', done:'Replay demo', cancelled:'Replay demo'})[phase] || 'Play demo';
-    if (glyph) glyph.textContent = phase === 'playing' ? 'Ⅱ' : '▶';
+    if (glyph) glyph.textContent = phase === 'playing' ? 'Ⅱ' : '▶︎';
     state.textContent = ({playing:config.busy, paused:'Demo paused', awaiting:config.busy, done:config.done, cancelled:'Step cancelled'})[phase] || 'Ready for your command';
     showMotion();
     feedback.textContent = ({playing:config.progress, paused:'Animation paused. Resume or reset the demo.', awaiting:config.progress, done:config.result, cancelled:'Cancelled. The sample window stayed where it was.'})[phase] || 'No microphone or screen access in this demo.';
   }
+  let demoSeen = false;
   function reset(next = scene) {
+    demoSeen = true;
     if (!Object.hasOwn(scenes,next)) return;
     invalidate(); scene = next; phase = 'ready'; draw();
   }
@@ -102,6 +105,7 @@
   }
   function pause() { invalidate(); phase = 'paused'; draw(); }
   play.addEventListener('click', () => {
+    demoSeen = true;
     if (phase === 'awaiting') return;
     if (phase === 'playing') pause(); else start();
   });
@@ -125,6 +129,33 @@
   });
   if (window.addEventListener) window.addEventListener('pagehide', () => reset());
   draw();
+  function alignGuide() {
+    const stage = frame.querySelector('.stage'), target = frame.querySelector('.faux-main em');
+    if (!stage || !target) return;
+    let x = target.offsetWidth*.73, y = target.offsetHeight*.58, node=target;
+    while (node && node !== stage) { x+=node.offsetLeft; y+=node.offsetTop; node=node.offsetParent; }
+    if (node !== stage) return;
+    stage.style.setProperty('--guide-x', x+'px');
+    stage.style.setProperty('--guide-y', y+'px');
+  }
+  if ('ResizeObserver' in window) {const stage=frame.querySelector('.stage');if(stage)new window.ResizeObserver(alignGuide).observe(stage);}
+  alignGuide();
+  window.addEventListener('resize', alignGuide);
+  if ('IntersectionObserver' in window) {
+    const firstView = new window.IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(!entry.isIntersecting || demoSeen || document.hidden || motion?.matches)continue;
+        demoSeen=true;
+        firstView.disconnect();
+        // Only a fictional, non-mutating search example autoplays once.
+        if (phase === 'ready' && scene === 'find') start();
+      }
+    },{threshold:.63});
+    frame.addEventListener('pointerdown',()=>{demoSeen=true;firstView.disconnect();},{once:true});
+    frame.addEventListener('focusin',()=>{demoSeen=true;firstView.disconnect();},{once:true});
+    firstView.observe(frame);
+    window.addEventListener('pagehide',()=>firstView.disconnect());
+  }
 
   // Style-only progressive enhancement. The previews are visible before JS and never loop.
   if (anime?.animate && !motion?.matches && 'IntersectionObserver' in window) {

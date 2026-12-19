@@ -125,10 +125,13 @@ test('the recorded Windows run is local, silent, opt-in, and explicitly identifi
   assert.match(html,/Earlier Windows build · Scripted input · No live microphone/);
   for (const name of ['windows-pointer.webp','windows-pointer.mp4','blue-hour.svg','glide.svg']) assert.ok(readFileSync(join(root,name)).length>100);
 });
-test('blue scene uses the historical cursor with attribution, local art, and accessible scene selectors',()=>{
+test('hero leads to the actual simulator, preserves the blue icon, and does not autoplay real footage',()=>{
  assert.match(readFileSync(join(root,'glide.svg'),'utf8'),/#206df3/);
  assert.match(readFileSync(join(root,'vendor','blue-cursor-LICENSE.txt'),'utf8'),/Copyright.*Thomas Dimson/);
- assert.equal((html.match(/data-beat-button=/g)||[]).length,3);
- assert.match(html,/id="story-replay"/);
- assert.match(readFileSync(join(root,'scene.js'),'utf8'),/prefers-reduced-motion/);
+ assert.match(html,/<section class="hero[^]*?<section class="demo[^]*?<section class="features/);
+ assert.match(html,/class="console" data-scene="find"/);
+ assert.match(html,/class="action-log"[^]*?role="status"/);
+ assert.match(html,/class="guide" aria-hidden="true"/);
+ assert.doesNotMatch(html,/class="story-canvas"/);
+ assert.match(js,/Only a fictional, non-mutating search example autoplays once/);
 });
