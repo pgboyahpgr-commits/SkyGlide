@@ -168,3 +168,14 @@ test('review swaps the play controls for a safe cancellation decision in the sam
  frame.dispatchEvent(ordinary);
  assert.equal(ordinary.defaultPrevented,false);
 });
+
+test('the status guide lists six states with matching controls and is read-only to the simulator',()=>{
+ const guide=html.split('<details class="status-guide"')[1].split('</details>')[0];
+ const options=[...guide.matchAll(/name="sg-status" value="([^"]+)"/g)].map(match=>match[1]);
+ const examples=[...guide.matchAll(/data-status-example="([^"]+)"/g)].map(match=>match[1]);
+ assert.deepEqual(options,['ready','working','paused','review','done','cancelled']);
+ assert.deepEqual(options,examples);
+ assert.doesNotMatch(guide,/<button|data-mode|<video|<iframe/);
+ const guideJs=readFileSync(join(root,'status-guide.js'),'utf8');
+ assert.doesNotMatch(guideJs,/[.]console|dispatchEvent|[.]click\(|navigator[.]mediaDevices/);
+});

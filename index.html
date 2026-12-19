@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#fafbfd"><link rel="icon" href="glide.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css"><script defer src="vendor/anime-4.2.2.umd.min.js"></script><script defer src="site.js"></script>
 <link rel="stylesheet" href="workbench.css"><link rel="stylesheet" href="motion.css">
-<script defer src="motion.js"></script>
+<script defer src="motion.js"></script><script defer src="status-guide.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -66,6 +66,28 @@
     <a id="example-detail" class="example-detail" href="#feature-find">About this feature <span aria-hidden="true">↓</span></a>
    </div>
   </div>
+  <details class="status-guide" id="status-guide">
+   <summary><span class="status-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h5l2-5 4 10 2-5h5"/></svg></span><span>What the demo’s bar means</span></summary>
+   <div class="status-guide-inner">
+    <p>Preview the messages from this browser demo. This guide won’t run it or use your mic.</p>
+    <fieldset class="status-options" id="status-options" hidden><legend>Preview a status</legend>
+     <label><input type="radio" name="sg-status" value="ready" checked><span>Ready</span></label>
+     <label><input type="radio" name="sg-status" value="working"><span>Working</span></label>
+     <label><input type="radio" name="sg-status" value="paused"><span>Paused</span></label>
+     <label><input type="radio" name="sg-status" value="review"><span>Review</span></label>
+     <label><input type="radio" name="sg-status" value="done"><span>Done</span></label>
+     <label><input type="radio" name="sg-status" value="cancelled"><span>Cancelled</span></label>
+    </fieldset>
+    <ul class="status-examples" aria-live="polite" aria-atomic="true">
+     <li data-status-example="ready"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Ready for your command</span><i></i></div><div><h3>Ready</h3><p>Pick an example and press Play demo. Nothing is running yet.</p></div></li>
+     <li data-status-example="working"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Looking for Search</span><i></i></div><div><h3>Working</h3><p>The example is playing inside the sample desktop. Use Pause demo when you need a moment.</p></div></li>
+     <li data-status-example="paused"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Demo paused</span><i></i></div><div><h3>Paused</h3><p>Resume demo runs the current example again. Reset returns it to the ready state.</p></div></li>
+     <li data-status-example="review"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Waiting for your approval</span><i></i></div><div><h3>Waiting for review</h3><p>Nothing moves unless you choose Allow once. Press Esc inside the demo or choose Cancel to stop.</p></div></li>
+     <li data-status-example="done"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Search is marked</span><i></i></div><div><h3>Done</h3><p>Check the marked button or the sample window. Replay demo starts the example again.</p></div></li>
+     <li data-status-example="cancelled"><div class="status-pill" aria-hidden="true"><img src="glide.svg" width="22" height="22" alt=""><b>SkyGlide</b><span>Step cancelled</span><i></i></div><div><h3>Cancelled</h3><p>The reviewed step didn’t run. You can replay it or choose a different example.</p></div></li>
+    </ul>
+   </div>
+  </details>
   <div class="trust-strip" aria-label="Preview facts">
    <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H4v14h4M16 5h4v14h-4m-5 1 2-16"/></svg> Open source</span>
    <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8v8m4-11v14m6-10v6m4-8v10"/></svg> Local voice</span>
