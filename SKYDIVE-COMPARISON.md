@@ -2,15 +2,17 @@
 
 SkyGlide is an independent MIT-licensed Windows assistant and Android companion, not a port of Skydive. The goal is to keep the parts that make the interaction useful: talk or type, see what will happen, correct it while it is pending, and stop. It does not promise the same model, speed, or app coverage.
 
+OpenAI [added Skydive to ChatGPT for Windows on December 18, 2026](https://openai.com/index/meet-skydive/). It is distinct from SkyGlide's [independent Windows preview](README.md#download-the-latest-windows-preview).
+
 ## What each platform does
 
 | Capability | [OpenAI Skydive](https://openai.com/index/meet-skydive/) | SkyGlide Windows | SkyGlide Android |
 | --- | --- | --- | --- |
-| Voice and text | OpenAI documents switching between speech and typing during a session, with live audio and desktop video. | Bundled Whisper on supported x64 PCs or Windows speech. Built-in navigation uses a fixed command set. Optional local conversation is separate from app control. | On-device or phone-provided speech is selected explicitly; the new Focus flow has its own on-device-only English speech option. |
+| Voice and text | OpenAI documents switching between speech and typing during a session, with live audio and desktop video. | Bundled Whisper and a small Qwen navigation planner on supported x64 PCs, with Windows Speech available. Known commands have a fast local path; the planner drafts only supported steps for review. Optional conversation is separate from app control. | On-device or phone-provided speech is selected explicitly; the new Focus flow has its own on-device-only English speech option. |
 | Seeing and explaining | Live desktop video plus an overlay for instructions and drawings. | Local UI Automation, a visible overlay and a scoped Live Guide. The optional image path shares approved, masked snapshots with the selected provider. It is not a continuous desktop video feed. | The separate Voice guide can highlight accessible controls with permission. Focus needs neither Accessibility nor a screen capture. |
 | Acting and steering | OpenAI describes navigating apps, visibly carrying out requests, taking guidance mid-task and stopping on demand. | The source adds two to four reviewed navigation steps, with the remaining plan visible. Revising a pending step replaces its approval. Stop cancels pending work, not an action already sent. | The source adds an editable in-memory Focus card and a separate handoff to Android's Calendar editor. The user saves or discards in Calendar; SkyGlide cannot confirm the outcome. |
 
-The reviewed plan and Focus card are source changes, not features of the existing RC3 downloads. Windows does not offer unrestricted model-driven clicks, shell execution, or a guarantee that every app exposes usable controls. Android's calendar handoff does not create an event in the background or operate another app's private fields.
+The Windows reviewed plan is in the current Windows preview; the older RC3 downloads predate these changes. Windows does not offer unrestricted model-driven clicks, shell execution, or a guarantee that every app exposes usable controls. Android's calendar handoff does not create an event in the background or operate another app's private fields.
 
 ## Architecture
 
@@ -19,9 +21,11 @@ The reviewed plan and Focus card are source changes, not features of the existin
 
 ### What is public about Skydive's implementation?
 
-[OpenAI's launch article](https://openai.com/index/meet-skydive/) describes continuous desktop video and streamed audio tokens instead of waiting for a screenshot after every action. The user can interrupt an action; an overlay can point, draw or explain. The [Skydive system-card appendix, §§10.1 and 10.4.2](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) names the launch model and describes a synchronous two-stage safeguard: a fast check can refer a proposed action to a second check before execution. The [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) distinguishes screen access, input control and optional microphone access; muting the mic, stopping a task and quitting the app are different operations.
+[OpenAI's launch article](https://openai.com/index/meet-skydive/) describes continuous desktop video and streamed audio tokens instead of waiting for a screenshot after every action. The user can interrupt an action; an overlay can point, draw or explain. The [Skydive system-card appendix, §§10.1 and 10.4.2](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) names the launch model and describes a synchronous two-stage safeguard: a fast check can refer a proposed action to a second check before execution. The [Mac and Windows setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) distinguishes screen access, input control and optional microphone access; muting the mic, stopping a task and quitting the app are different operations.
 
 These sources do **not** specify an implementable transport protocol, action schema, frame cadence or model weights. SkyGlide does not recreate those internals. Its meaningful comparison is whether someone can point things out, get work done and take back control, not whether two systems share a model or an advertised speed.
+
+The public [GPT-Live WebRTC API](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live) supplies low-latency conversation and optional video. It does not supply a Windows controller, verify a target, or approve actions. SkyGlide keeps those local responsibilities separate from voice conversation.
 
 ### The Windows interaction to preserve
 

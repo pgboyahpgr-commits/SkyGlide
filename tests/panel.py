@@ -12,6 +12,7 @@ with sync_playwright() as pw:
  p.add_init_script("""window.calls=[];window.hostBridge=async msg=>{
  const [token,op,...args]=msg.split('|').map(decodeURIComponent);calls.push([op,...args])
  if(op==='act'&&args[1]==='open'&&window.earlyTarget)signal('target',window.earlyTarget)
+ if(op==='stop'&&window.holdPlanStop){window.holdPlanStop=false;await new Promise(r=>window.releasePlanStop=r)}
  if(op==='placed')return window.placements?.shift()??true
  if(op==='folderTitle')return window.folderTitles?.shift()??window.earlyTarget??'Pictures'
  if(op==='downloads')return ['notes.pdf','<b>photo</b>.png','unknown.exe']
@@ -62,7 +63,7 @@ with sync_playwright() as pw:
  if(op==='microphones')return [['builtin','Laptop microphone'],['headset','USB headset']]
  if(op==='personal'&&location.hash==='#pinned')return JSON.stringify({speechInput:'embedded',inputDevice:'lost'})
  if(op==='init')return 'Untitled — Notepad'
- if(op==='look')return {pointer:{x:332,y:441},windowId:'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
+ if(op==='look')return {pointer:{x:332,y:441},windowId:window.foregroundId||'100',id:1,title:'Untitled — Notepad',labels:[['Save',490,90]],image:window.testImage||'fixture'}
  if(op==='ask'&&window.holdInk)await new Promise(resolve=>window.releaseInk=resolve)
  if(op==='ask'&&window.inkResponse)return {message:{content:JSON.stringify(window.inkResponse)}}
  if(op==='ask'&&window.liveFixture)return {message:{content:JSON.stringify({kind:'click',x:200,y:120,value:'Home'})}}
@@ -685,8 +686,34 @@ with sync_playwright() as pw:
  p.select_option('#inputDevice','headset')
  p.click('#micCheck')
  assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1).slice(1)")==['test','embedded','en','headset']
+ # A slow model load must not get reported as a muted microphone. Run the
+ # recorded JS deadline callback without waiting 30 real seconds.
+ p.evaluate("""() => {window.originalTimer=window.setTimeout;window.checkTimers=[];
+  window.setTimeout=function(fn,ms,...args){const id=originalTimer.call(window,fn,ms,...args);
+   if(ms===30000)checkTimers.push({fn,id});return id;};}""")
  fire('check:timeout')
+ assert 'did not start' in p.inner_text('#micPrompt')
+ p.click('#micCheck')
+ assert p.evaluate("checkTimers.length===1")
+ fire('check:micReady')
+ assert p.evaluate("checkTimers.length===2")
+ fire('check:micReady')
+ assert p.evaluate("checkTimers.length===2") # duplicate ready cannot extend a test
+ p.evaluate("checkTimers[0].fn()") # startup timeout cannot end the active phrase test
+ assert p.is_visible('#micLevel')
+ p.evaluate("checkTimers.at(-1).fn()")
  assert 'No signal' in p.inner_text('#micPrompt')
+ p.click('#micCheck')
+ p.evaluate("checkTimers[1].fn()") # a queued timeout from the previous session is stale
+ assert p.is_visible('#micLevel')
+ fire('check:micReady');fire('check:level','4');fire('check:timeout')
+ assert 'Input level moved' in p.inner_text('#micPrompt')
+ p.click('#micCheck')
+ fire('check:micReady');fire('check:level','50');fire('check:soundStart');fire('check:timeout')
+ assert 'Speech was detected' in p.inner_text('#micPrompt')
+ assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]")== 'off'
+ assert not count('act') and not count('ask') and not count('chat')
+ p.evaluate("window.setTimeout=window.originalTimer")
  p.click('#saveVoice')
  assert p.evaluate("JSON.parse(calls.filter(c=>c[0]==='savePersonal').at(-1)[1]).inputDevice")== 'headset'
  p.click('#sessionBack');p.click('#mic')
@@ -866,6 +893,49 @@ with sync_playwright() as pw:
  fire('heard','Walk me through zoom in then scroll down');reviewed('Zoom in')
  fire('locked');fire('heard',code() if p.is_visible('#review') else second)
  assert len(acted())==3 and p.is_hidden('#planCard')
+ # A later step can be dropped without repeating a completed step, or
+ # authorizing the current one. Verify the actual panel command surfaces.
+ p.goto((root/'dist/Windows/panel.html').as_uri()+'?trim')
+ eventually("calls.some(x=>x[0]==='init')")
+ p.click('#mic');fire('micReady')
+ fire('focus');cmd('Walk me through zoom in then zoom out then scroll down then scroll up')
+ reviewed('Zoom in');first=code();p.click('#allow');reviewed('Zoom out');second=code()
+ assert p.is_visible('#planDrop') and acted()==[['key','zoom in']]
+ fire('partial','drop last step');fire('uncertain','drop last step');fire('draft','drop last step')
+ assert p.locator('#planList li').count()==4
+ p.dispatch_event('#allow','pointerdown') # original press held during a spoken edit
+ fire('heard','drop last step');eventually("document.querySelectorAll('#planList li').length===3")
+ reviewed('Zoom out');third=code()
+ assert len({first,second,third})==3 and 'Scroll up' not in p.text_content('#planList')
+ p.dispatch_event('#allow','click');assert p.is_visible('#review') and acted()==[['key','zoom in']]
+ assert 'Finished' in p.text_content('#planList li:first-child')
+ fire('heard',second);fire('heard','Glide approve')
+ assert acted()==[['key','zoom in']] and p.is_visible('#review')
+ # Typed removal of the final queued step cannot erase the current step.
+ cmd('Drop last step');reviewed('Zoom out')
+ assert p.locator('#planList li').count()==2 and p.is_hidden('#planDrop')
+ fourth=code();assert fourth!=third
+ fire('heard','Drop last step');fire('heard',third);assert fourth==code()
+ fire('heard',fourth);eventually("document.querySelector('#state').textContent==='Plan complete'")
+ assert acted()==[['key','zoom in'],['key','zoom out']]
+ # The button also supports keyboard activation. A new window with the
+ # same title must not inherit the ticket even before its foreground event.
+ fire('focus');cmd('Walk me through zoom in then zoom out');reviewed('Zoom in')
+ p.evaluate("window.foregroundId='different-hwnd'")
+ p.locator('#planDrop').focus();p.keyboard.press('Enter')
+ eventually("document.querySelector('#state').textContent==='Paused'")
+ assert p.is_hidden('#review') and len(acted())==2
+ # Revocation may be asynchronous. A concurrent Stop, lock or focus event
+ # wins; resolving the old host request must not revive the shorter plan.
+ for event_name in ('stop','target','locked'):
+  fire('focus');cmd('Walk me through zoom in then scroll down');reviewed('Zoom in')
+  p.evaluate("delete window.releasePlanStop;window.holdPlanStop=true")
+  p.click('#planDrop');eventually("typeof window.releasePlanStop==='function'")
+  assert p.is_hidden('#review')
+  fire(event_name,'Changed');p.evaluate('window.releasePlanStop()');p.wait_for_timeout(60)
+  assert p.is_hidden('#review') and p.is_hidden('#planCard') and len(acted())==2
+ assert not count('ask') and not count('chat')
+ print('PASS: shorten reviewed plans by voice, keyboard, or typed command; no stale approvals, repeated steps, or target drift')
  assert not errors,errors
  # Standby, annotation and local dictation all exercised through the same
  # mic events as Windows; only the OS bridge is simulated.

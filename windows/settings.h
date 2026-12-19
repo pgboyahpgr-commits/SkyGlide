@@ -130,46 +130,15 @@ string settingRequest(string body){
  PostMessage(bar,WM_APP+45,0,0);
  return configJSON();
 }
+#include "live_voice.h"
 atomic<unsigned> pageEpoch{0};
-void servePage(SOCKET client,string host,string secret,unsigned id,ULONGLONG end){
- DWORD wait=2200;
- setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,(char*)&wait,sizeof wait);
- setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,(char*)&wait,sizeof wait);
- string req;char buf[4096];ULONGLONG expires=GetTickCount64()+4500;
- auto more=[&](){if(GetTickCount64()>expires||req.size()>16384)return false;int n=recv(client,buf,sizeof buf,0);if(n<=0)return false;req.append(buf,n);return true;};
- while(req.find("\r\n\r\n")==string::npos)if(!more())return;
- auto offset=req.find("\r\n\r\n")+4;istringstream h(req.substr(0,offset));
- string route,line;getline(h,route);
- map<string,string> headers;
- while(getline(h,line)&&line!="\r"){
- auto colon=line.find(':');if(colon==string::npos||line.back()!='\r')return;
- string key=line.substr(0,colon);
- for(char& ch:key)ch=tolower((unsigned char)ch);
- if(headers.count(key))return;
- string value=line.substr(colon+1,line.size()-colon-2);
- value.erase(0,value.find_first_not_of(" \t"));headers[key]=value;
- }
- if(headers["host"]!=host||headers.count("transfer-encoding"))return;
- string type="application/json",response;
- if(route=="GET / HTTP/1.1\r"){type="text/html";response=settingsPage;}
- else if(route=="POST /settings HTTP/1.1\r"){
- auto size=headers["content-length"];
- if(size.empty()||size.size()>4||size.find_first_not_of("0123456789")!=string::npos)return;
- size_t length=atoi(size.c_str());if(length>4096)return;
- while(req.size()<offset+length)if(!more())return;
- if(id!=pageEpoch||GetTickCount64()>=end||req.size()!=offset+length)return;
- // Drain the bounded request first. Closing with unread body bytes can
- // cause a TCP reset instead of a reproducible refusal on Windows.
- if(headers["origin"]!="http://"+host||headers["x-glide"]!=secret){
-  constexpr char denied[]="HTTP/1.1 403 Forbidden\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-  send(client,denied,sizeof denied-1,0);return;
- }
- response=settingRequest(req.substr(offset,length));
- }else return;
- string out="HTTP/1.1 200 OK\r\nContent-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=()\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\nContent-Length: "+to_string(response.size())+"\r\n\r\n"+response;
- for(size_t i=0;i<out.size();){int n=send(client,out.data()+i,int(out.size()-i),0);if(n<=0)break;i+=n;}
+void revokeLiveVoice(unsigned id){
+ unsigned active=id;
+ if(id && LiveVoice::active.compare_exchange_strong(active,0)){unsigned gen=id;pageEpoch.compare_exchange_strong(gen,id+1);PostMessageW(bar,WM_APP+46,0,0);}
 }
-bool launchSettings(){
+void revokeLiveVoice(){revokeLiveVoice(LiveVoice::active.load());}
+#include "loopback_page.h"
+bool launchSettings(bool liveVoice=false){
  static bool started=[](){WSADATA w;return WSAStartup(MAKEWORD(2,2),&w)==0;}();
  if(!started)return false;
  SOCKET server=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);if(server==INVALID_SOCKET)return false;
@@ -179,20 +148,31 @@ bool launchSettings(){
  string host="127.0.0.1:"+to_string(ntohs(addr.sin_port));
  GUID nonce{};if(FAILED(CoCreateGuid(&nonce))){closesocket(server);return false;}
  string secret=b64((BYTE*)&nonce,sizeof nonce);
- unsigned id=++pageEpoch;
- thread([server,host,secret,id](){
- auto end=GetTickCount64()+15*60*1000;
+ unsigned id=++pageEpoch;LiveVoice::active=liveVoice?id:0;
+ thread([server,host,secret,id,liveVoice](){
+ struct Requests{atomic<bool> claimed{false};atomic<unsigned> pending{0};};
+ auto requests=make_shared<Requests>();
+ auto end=GetTickCount64()+(liveVoice?3:15)*60*1000;
  while(id==pageEpoch&&GetTickCount64()<end){
  fd_set set;FD_ZERO(&set);FD_SET(server,&set);timeval timeout{1,0};
  if(select(0,&set,nullptr,nullptr,&timeout)<=0)continue;
  SOCKET s=accept(server,nullptr,nullptr);if(s==INVALID_SOCKET)break;
- if(id==pageEpoch)servePage(s,host,secret,id,end);closesocket(s);
+ if(id!=pageEpoch){closesocket(s);continue;}
+ if(liveVoice){
+  // A slow upstream SDP exchange must not block Stop or the heartbeat.
+  // Each request has a bounded size/time; cap concurrent workers per invitation.
+  if(requests->pending.fetch_add(1)>=4){--requests->pending;closesocket(s);continue;}
+  try{thread([s,host,secret,id,end,requests](){
+   if(id==pageEpoch)servePage(s,host,secret,id,end,true,requests->claimed);
+   closesocket(s);--requests->pending;
+  }).detach();}catch(...){--requests->pending;closesocket(s);}
+ }else{servePage(s,host,secret,id,end,false,requests->claimed);closesocket(s);}
  }
- closesocket(server);
+ closesocket(server);if(liveVoice){unsigned expected=id;if(LiveVoice::active.compare_exchange_strong(expected,0))PostMessageW(bar,WM_APP+46,0,0);}
  }).detach();
  wstring url=wide("http://"+host+"/#"+secret);
  bool ok=(INT_PTR)ShellExecuteW(bar,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
- if(!ok)++pageEpoch;
+ if(!ok){++pageEpoch;if(liveVoice)LiveVoice::active=0;}
  return ok;
 }
 

@@ -15,3 +15,4 @@ local.properties
 *.key
 *.apk
 *.idsig
+windows/live_page.h

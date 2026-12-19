@@ -93,7 +93,7 @@ const char* captureFailure(const VoiceCapture::Watch& health){
 }
 constexpr char micAccess[]="Windows denied microphone access. In Windows microphone privacy settings, allow microphone access for desktop apps, then retry.";
 template<class Consume,class Invalidate>
-VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,Invalidate invalidate,const string& choice){
+VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,Invalidate invalidate,const string& choice,bool diagnostic){
  using VoiceCapture::Start;
  Com<IMMDeviceEnumerator> devices;
  Com<IMMDevice> device;
@@ -135,14 +135,14 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  }
  if(id!=micEpoch){if(SUCCEEDED(hr))client->Stop();return Start::handled;}
  if(FAILED(hr))return failed();
- VoiceCapture::Watch health(GetTickCount64());
+ VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  short frame[160]{};unsigned used=0;
  bool ok=true;
- while(id==micEpoch&&ok&&!health.expired(GetTickCount64())){
+ while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready==WAIT_TIMEOUT)continue;
   if(ready!=WAIT_OBJECT_0){ok=false;break;}
-  while(id==micEpoch&&!health.expired(GetTickCount64())){
+  while(id==micEpoch&&!health.finished(GetTickCount64())){
    BYTE* bytes=nullptr;UINT32 frames=0;DWORD status=0;
    hr=capture->GetBuffer(&bytes,&frames,&status,nullptr,nullptr);
    if(hr==AUDCLNT_S_BUFFER_EMPTY)break;
@@ -163,7 +163,8 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  invalidate();
  client->Stop();
  SecureZeroMemory(frame,sizeof frame);
- if(id==micEpoch){
+ if(id==micEpoch&&ok&&health.timeUp(GetTickCount64()))post("timeout","",id);
+ else if(id==micEpoch){
   const char* error=hr==E_ACCESSDENIED?micAccess:
     !ok?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
   post("micError",error,id);
@@ -184,7 +185,6 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    return;
   }
  }
- const ULONGLONG start=GetTickCount64();
  if(language!="te"&&language!="hi"&&language!="en")language="auto";
  WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
  HWAVEIN input=nullptr;
@@ -194,10 +194,6 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  auto invalidate=[&](){if(engine)++engine->revision;};
  string pre,clip;int silence=0,voiced=0;unsigned index=0;bool previewed=false;
  auto consume=[&](const short* samples,DWORD length){
-  if(diagnostic&&GetTickCount64()-start>=30000){
-   if(id==micEpoch)post("timeout","",id);
-   return;
-  }
   int volume=0;
   for(DWORD j=0;j<length/2;j++)volume+=abs(int(samples[j]));
   index++;
@@ -242,7 +238,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   }
  };
  if(signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
-  auto result=communications(id,fmt,signal,consume,invalidate,choice);
+  auto result=communications(id,fmt,signal,consume,invalidate,choice,diagnostic);
   CoUninitialize();
   if(result!=VoiceCapture::Start::unavailable){
    CloseHandle(signal);
@@ -275,15 +271,15 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   if(waveInAddBuffer(input,&b,sizeof b)){prepared--;waveInUnprepareHeader(input,&b,sizeof b);break;}
  }
  bool running=id==micEpoch&&prepared==count&&!waveInStart(input);
- VoiceCapture::Watch health(GetTickCount64());
+ VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  int slot=0;
  short frame[160]{};unsigned used=0;
- while(running&&id==micEpoch&&!health.expired(GetTickCount64())){
+ while(running&&id==micEpoch&&!health.finished(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){running=false;break;}
   // Wakeups may coalesce. Drain ready buffers instead of adding 40 ms of
   // latency per queued 10 ms frame while the worker is catching up.
-  for(int drained=0;drained<count&&running&&id==micEpoch&&!health.expired(GetTickCount64());drained++){
+  for(int drained=0;drained<count&&running&&id==micEpoch&&!health.finished(GetTickCount64());drained++){
    auto& b=buffers[slot];
    if(!(b.dwFlags&WHDR_DONE))break;
    DWORD samples=min(b.dwBytesRecorded,DWORD(sizeof raw[slot]))/sizeof(short);
@@ -303,7 +299,8 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  waveInClose(input);CloseHandle(signal);
  SecureZeroMemory(raw,sizeof raw);
  SecureZeroMemory(frame,sizeof frame);
- if(id==micEpoch)post("micError",running?captureFailure(health):
+ if(id==micEpoch&&running&&health.timeUp(GetTickCount64()))post("timeout","",id);
+ else if(id==micEpoch)post("micError",running?captureFailure(health):
   "Could not start or continue recording from the default microphone. Test it in Windows Sound > Input, then retry.",id);
 }
 }

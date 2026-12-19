@@ -43,6 +43,8 @@ Neither interval includes capture, speech detection/decoding, WebView2 bridge ro
 
 Use the full Windows installer, not the portable ZIP, to check the bundled Whisper and planner. On the last setup screen, leave **Open SkyGlide** checked and click **Finish**. This opens the app once. **Open SkyGlide when I sign in to Windows** is a separate, optional setup task. On a fresh install the microphone starts off. In **Tools → Offline speech**, select your microphone, run **Test microphone**, then enable **Voice standby** and choose **Save and listen**.
 
+If the check fails, read its final message before changing settings. “Recognition did not start” means the recognizer never reported ready, not that your microphone is muted. “No signal” after readiness means the test saw neither a level rise nor speech. If the level moved but speech wasn’t detected, check the selected input and Windows input volume. If speech was detected without a recognized phrase, compare Base with Windows speech. The Windows speech test uses the Windows default speech input. No recording is needed.
+
 1. With a harmless browser page in front, say “Hey SkyGlide,” pause, then say “Open Calculator.” Check that the companion shows it heard the wake phrase, and that only the intended Calculator action is reviewed. Don’t confirm yet.
 2. Say “Stop.” The pending action must disappear and Calculator must stay closed. Then say “Stop listening” and check that the mic turns off.
 3. Turn standby back on and repeat with one combined sentence: “Hey SkyGlide, open Calculator.” Confirm only after reading the target and action shown in the review.

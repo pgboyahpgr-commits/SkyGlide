@@ -6,6 +6,7 @@ doc=read('index.html').replace('/*LOCAL_DRAFTS*/',read('local-drafts.js')).repla
 assert doc.count('@@TOKEN@@')==1
 pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
 pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+read('studio.html')+')WEB";',encoding='utf-8')
+pathlib.Path('windows/live_page.h').write_text('const char* liveVoicePage=R"LIVE('+read('live-voice.html')+')LIVE";',encoding='utf-8')
 out=root/'dist'/'Windows'
 out.mkdir(exist_ok=True,parents=True)
 (out/'panel.html').write_text(doc,encoding='utf-8')

@@ -187,6 +187,7 @@ body{background:#0e1117}
 #shell #planList [aria-current=step]{color:var(--reviewInk);font-weight:700;background:var(--reviewWash);border-left:2px solid var(--reviewLine);border-radius:0 6px 6px 0;padding-left:6px}
 #shell #planList [aria-current=step] small{color:inherit}
 #shell #planEditLabel{color:var(--label);font-size:11px;margin:4px 0 0}
+#shell #planDrop{margin-top:4px;padding:6px 8px;color:var(--label);font-size:12px}
 #shell #planEdit{font-size:12px;margin:4px 0 0;padding:7px}
 #shell #journey{margin:2px 0 9px;gap:4px}
 #shell #journey span{height:4px;border-radius:3px;background:var(--line)}
@@ -246,6 +247,7 @@ body{background:#0e1117}
 <button class="icon" id="commandsBtn" aria-label="Voice commands" title="Voice commands">?</button><button class="icon" id="audio" title="Spoken replies"></button><button class="icon" id="historyBtn" title="Session history"></button><button class="icon" id="prefs" title="Connections and settings · Ctrl Shift comma"></button><button class="icon" id="collapse" title="Compact view"></button><button class="icon" id="quit" title="Quit SkyGlide"></button></header>
 <div class="row" id="watchStrip" hidden><span class="fill" id="changes" aria-live="polite"></span><button id="watchStop">Stop watching</button></div>
 <div id="main">
+<button id="endCloudVoice" class="chip" hidden>End Live voice</button>
 <div id="tour" hidden>
 <div class="row"><strong id="tourTitle" class="fill"></strong><button id="tourSkip" class="chip">Dismiss</button></div>
 <p id="tourNote" class="small"></p><button id="tourNext" class="primary"></button></div>
@@ -262,7 +264,8 @@ body{background:#0e1117}
 <div id="downloads" hidden><div id="files"></div><button class="chip" id="dismissFiles">Close preview</button></div>
 <button id="endLesson" class="chip" hidden>Review teaching</button><div id="journey" hidden></div><div id="examples"><button>List windows</button><button>Show buttons</button><button>Show grid</button></div>
 <section id="planCard" hidden aria-label="Reviewed plan"><strong>YOUR PLAN</strong><ol id="planList"></ol>
-<label id="planEditLabel" hidden>Change this step<select id="planEdit" aria-label="Replace the current step"></select></label></section>
+<label id="planEditLabel" hidden>Change this step<select id="planEdit" aria-label="Replace the current step"></select></label>
+<button id="planDrop" type="button" hidden>Drop last step</button></section>
 <blockquote id="dictation" dir="auto" hidden aria-label="Exact text for Notepad"></blockquote>
 <div class="row" id="review" hidden><button id="cancel" class="chip">Cancel</button><button id="phoneReview" class="chip" hidden>Review on phone</button><button id="allow" class="primary">Allow once</button></div>
 <form id="composer"><button type="button" title="Start or stop listening" id="mic"></button><input id="text" autocomplete="off" maxlength="800" placeholder="Ask about your screen or give a task…" aria-label="Request"><button id="send" title="Run"></button></form>
@@ -279,6 +282,7 @@ body{background:#0e1117}
 </div>
 <div id="session" hidden>
 <div class="row"><h2 class="fill">On this PC</h2><button id="sessionBack" class="chip">Back</button></div>
+<details class="extras"><summary>Optional cloud voice · preview</summary><p>Talk with GPT-Live 1.2. Optionally preview and share one window. It cannot operate your desktop. Your OpenAI API project is billed only if you start a session. Offline voice needs no key.</p><button id="openLiveVoice" class="chip">Open Live voice</button><p id="liveVoiceNote" role="status"></p></details>
 <div class="row"><button class="chip" id="board">Whiteboard</button><button id="teach" class="chip">Teach a routine</button></div>
 <details id="speechChoices" class="extras"><summary>Offline speech</summary>
 <label>Recognition<select id="speechInput"><option value="embedded">Whisper · built into this PC</option><option value="windows">Windows · live hypotheses</option><option value="whisper">Whisper · external local server</option></select></label>
@@ -307,7 +311,7 @@ body{background:#0e1117}
 <div id="micLab" class="extras">
 <button class="chip" id="micCheck">Test microphone</button>
 <button class="primary" id="saveVoice">Save voice settings</button>
-<p class="small">Three English phrases · 30 seconds · no commands run. Tests the selected input before saving. External server users test Windows speech. Say “stop listening” to end early.</p>
+<p class="small">Three English phrases · 30 seconds once ready · no commands run. Tests the selected input before saving. External server users test Windows speech. Say “stop listening” to end early.</p>
 <meter id="micLevel" aria-label="Microphone level" min="0" max="100" value="0" hidden></meter>
 <div role="status" id="micPrompt"></div><div id="micScore" class="small"></div>
 </div>

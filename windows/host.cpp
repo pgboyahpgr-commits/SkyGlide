@@ -167,7 +167,6 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
 }
 void mic(int id,bool diagnostic){
- const auto started=GetTickCount64();
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
@@ -192,6 +191,7 @@ void mic(int id,bool diagnostic){
  }
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady","",id);
+ const auto started=GetTickCount64();
  while(ok&&id==micEpoch){
  if(diagnostic&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
  if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
@@ -501,6 +501,7 @@ void resizeBar(int height){
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
 string speakingTurn;
 void halt(){
+ revokeLiveVoice();
  speakingTurn.clear();Background::pending={};Notepad::clear();
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
  ++epoch;PlaySoundW(nullptr,nullptr,0);bound=nullptr;ticket++;unmark();if(voice)voice->Speak(nullptr,SPF_PURGEBEFORESPEAK|SPF_ASYNC,nullptr);
@@ -512,6 +513,16 @@ void bridge(const char* id,const char* raw,void*){
  string op=a[1];string arg=a[2];
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
  bad("Windows is locked.");return;
+ }
+ // An external audio-only peer can never call this embedded bridge. Pause all
+ // local command/capture paths while a Live invitation or call is open.
+ if(LiveVoice::active && op!="stop" && op!="quit" && op!="size" && op!="drag" && op!="dock" && op!="meter" && op!="config" && !(op=="mic"&&arg=="off")){
+  bad("End Live voice first, or use Stop.");return;
+ }
+ if(op=="openLiveVoice"){
+  if(providerKey("cloud").empty()){bad("Select OpenAI and save a project API key in Settings first. Offline voice does not need one.");return;}
+  endWatch();halt();++micEpoch;checkEpoch=-1;listening=false;meter={};
+  done(launchSettings(true)?"true":"false");return;
  }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
  if(op=="tour"){
@@ -970,6 +981,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==taskbar){registerTray();return 0;}
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
+ if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==8){Ink::tick();return 0;}

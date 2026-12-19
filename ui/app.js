@@ -427,16 +427,27 @@ function missedSpeech(){
 }
 const checkPhrases=['Open Pictures','Snap right','Show grid']
 let micTest=null
+function checkDeadline(t){
+ clearTimeout(t.timeout)
+ const id=setTimeout(()=>{if(micTest===t&&t.timeout===id)checkTimedOut(t)},30000)
+ t.timeout=id
+}
+function checkTimedOut(t){
+ if(!t.ready)return endCheck('Recognition did not start. Check the selected speech engine and input, then retry.')
+ if(!t.peak&&!t.sounded&&!t.index)return endCheck('No signal. Check mute, microphone access and your input device.')
+ if(!t.index)return endCheck(t.sounded?'Speech was detected but no phrase was recognized. Try again with Base or Windows speech.':'Input level moved, but no speech was detected. Check the selected microphone and its input volume.')
+ endCheck('Time’s up')
+}
 function endCheck(message='Check stopped'){
  if(!micTest)return
  clearTimeout(micTest.timeout)
- const {index,matches,peak}=micTest
+ const {index,matches}=micTest
  micTest=null
  call('mic','off')
  $('session').classList.remove('testing')
  $('micCheck').textContent='Test microphone';$('saveVoice').disabled=false
  $('micLevel').hidden=true
- $('micPrompt').textContent=message==='Time’s up'&&!peak?'No signal. Check mute, microphone access and your input device.':message
+ $('micPrompt').textContent=message
  $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check your default input.':''):''
  renderTimings()
 }
@@ -448,7 +459,8 @@ $('micCheck').onclick=()=>{
  }
  const builtIn=$('speechInput').value==='embedded',small=builtIn&&$('voiceModel').value==='small'
  if(small&&!hasSmall){$('micPrompt').textContent='Set up Whisper Small and choose Check file first, or use Base.';return}
- const test=micTest={index:0,matches:0,peak:0,timeout:setTimeout(()=>endCheck('Time’s up'),30000)}
+ const test=micTest={index:0,matches:0,peak:0,ready:false,sounded:false,timeout:0}
+ checkDeadline(test)
  $('session').classList.add('testing')
  $('micCheck').textContent='Stop microphone check';$('saveVoice').disabled=true
  $('micPrompt').textContent='Starting speech recognition…'
@@ -462,10 +474,10 @@ function checkEvent(name,data){
  if(!t)return
  const prompt=()=>{$('micPrompt').textContent=(t.index+1)+'/3 · Say “'+checkPhrases[t.index]+'”'}
  switch(name){
- case 'micReady':prompt();break
+ case 'micReady':if(!t.ready){t.ready=true;checkDeadline(t);prompt()}break
  case 'micError':endCheck(data);break
- case 'timeout':endCheck('Time’s up');break
- case 'soundStart':t.start=performance.now();t.end=0;t.partial=t.level=false;break
+ case 'timeout':checkTimedOut(t);break
+ case 'soundStart':t.sounded=true;t.start=performance.now();t.end=0;t.partial=t.level=false;break
  case 'soundEnd':t.end=performance.now();break
  case 'level':
   $('micLevel').value=Number(data)||0;t.peak=Math.max(t.peak,$('micLevel').value)
@@ -487,6 +499,15 @@ function checkEvent(name,data){
  }
  }
 }
+$('openLiveVoice').onclick=async()=>{
+ try{
+  watchOff();await stop(true);if(listening)setMic(false)
+  const opened=await call('openLiveVoice')
+  if(!opened)throw Error('Could not open the protected local voice page.')
+  $('endCloudVoice').hidden=false;compact=false;view('main');show('Live voice · Mic off here','Continue in your browser','Only its Start button connects your mic to OpenAI. Stop here to revoke access.')
+ }catch(e){const msg=String(e.message||e);$('sessionNote').textContent=msg;$('liveVoiceNote').textContent=msg}
+}
+$('endCloudVoice').onclick=()=>{stop();$('endCloudVoice').hidden=true;show('Stopped','Live voice ended.','Offline microphone off.')}
 $('sessionBtn').onclick=async()=>{
  stop(true);if(listening)setMic(false)
  view('session');fillPersonal();listInputs()
@@ -634,8 +655,9 @@ for(const step of Engine.planSteps){
 }
 let lastSheet=''
 function drawPlan(){
- const visible=!!reviewPlan,editable=visible&&!!pending&&!pending.phone
+ const visible=!!reviewPlan,editable=visible&&pending?.g===gen&&!pending.phone
  $('planCard').hidden=!visible;$('planEditLabel').hidden=!editable
+ $('planDrop').hidden=!(editable&&queue.length)
  const key=visible?JSON.stringify([reviewPlan.steps,stepsDone,editable]):''
  if(lastSheet===key)return
  lastSheet=key;$('planList').replaceChildren();$('planEdit').value=''
@@ -654,29 +676,42 @@ function approvalPhrase(){
  }
  throw Error('Could not create a fresh spoken approval. Please restart the plan.')
 }
-async function replaceStep(text){
- const plan=reviewPlan
- if(!plan||!pending||pending.phone)return
- const value=Engine.reviewedStep(text)
- if(!value){stop(true);return show('Plan stopped','That replacement is not a supported navigation step. No further input sent.')}
- // Invalidate the JS generation and revoke the native review ticket BEFORE
- // capturing a new target. Never transfer an approval to a corrected step.
- const index=stepsDone,version=targetVersion
- const revoked=stop(true)
- const g=gen
+// Only a final user command (never a draft/model) may shorten a plan.
+// Keep the current action; dropping an opener and then running its layout
+// step would unexpectedly retarget the previous app.
+const dropTailCommand=text=>Engine.norm(text)==='drop last step'
+function dropTail(){
+ if(!reviewPlan||!queue.length)return
+ return revisePlan({dropTail:true})
+}
+function replaceStep(text){return revisePlan({replace:text})}
+async function revisePlan(edit){
+ const plan=reviewPlan,p=pending,index=stepsDone
+ if(!plan||!p||p.g!==gen||p.phone||readOnly()||waitingForLaunch||drive||revisingPlan)return
+ const steps=plan.steps.slice()
+ if(edit.dropTail){
+  if(index>=steps.length-1||queue.length!==steps.length-index-1)return
+  steps.pop()
+ }else{
+  const value=Engine.reviewedStep(edit.replace)
+  if(!value){stop(true);return show('Plan stopped','That replacement is not a supported navigation step. No further input sent.')}
+  steps[index]=value
+ }
+ // Invalidate the JS generation and revoke the native ticket BEFORE
+ // capturing a new target. Never transfer approval across a revision.
+ const version=targetVersion,revoked=stop(true),g=gen
  revisingPlan=busy=true;show('Updating plan','Discarding the old approval…')
  try{
- await revoked
- if(g!==gen)return
- revisingPlan=false
- if(targetVersion!==version)throw Error('The foreground app changed during the correction. Start a new plan.')
- const steps=[...plan.steps];steps[index]=value
- reviewPlan={steps,used:plan.used,spoken:plan.spoken,localDraft:plan.localDraft}
- workflow=true;stepsDone=index;totalSteps=steps.length;queue=steps.slice(index+1)
- voiceRequest=plan.spoken
- await next(value,[],g)
- }catch(e){if(g===gen)reject(e)}
+  await revoked
+  if(g!==gen)return
+  if(version!==targetVersion||readOnly())throw Error('The foreground app changed. Start a new plan.')
+  revisingPlan=false;reviewPlan={...plan,steps}
+  workflow=true;stepsDone=index;totalSteps=steps.length;queue=steps.slice(index+1)
+  voiceRequest=plan.spoken
+  await next(steps[index],[],g,p.windowId)
+ }catch(e){if(g===gen){stop(true);reject(e)}}
 }
+$('planDrop').onclick=dropTail
 $('planEdit').onchange=()=>{const value=$('planEdit').value;$('planEdit').value='';if(value)replaceStep(value)}
 function draw(){
  drawPlan()
@@ -1099,7 +1134,7 @@ async function drawInk(marks,frame,g,note='',anchors=[],local=false){
  const summary=items.length===1?'One annotation':items.length+' annotations'
  finish('On screen',note||summary,'Say “Clear annotations” to erase. Nothing was typed.',local)
 }
-async function next(task,steps,g){
+async function next(task,steps,g,expectedWindowId){
  if(gen!==g)return
  if(steps.length>=6)return finish('Paused','Six steps reached.','Check the result before continuing.')
  show(steps.length?'Checking the result':'Working',task,steps.length?'Step '+(steps.length+1):'Looking at the active window…')
@@ -1220,6 +1255,7 @@ async function next(task,steps,g){
  frame=await call('look',viaModel?imageMode:d.invoke?'buttons':d.label?'labels':d.kind==='window'?'layout':'basic',mask,...(live?[config.provider]:[]))
  if(viaModel&&g===gen)record('Snapshot with privacy scan',captureStart)
  if(g!==gen)return
+ if(expectedWindowId&&frame.windowId!==expectedWindowId)throw Error('The foreground app changed. Start a new plan.')
  current=frame.title
  if(d?.label){
  // Resolve visible, unique controls on the PC even with a model connected.
@@ -1289,7 +1325,7 @@ async function next(task,steps,g){
  const words=['blue','red','green','orange','gold','silver','purple','white','yellow','brown','pink','black']
  const ids=crypto.getRandomValues(new Uint8Array(2))
  const code=reviewPlan&&listening?approvalPhrase():(config.challenge||hands)&&listening&&!voiceOK&&!manual?'glide '+words[ids[0]%words.length]+' '+words[ids[1]%words.length]:''
- pending={a,args,task,steps,g,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
+ pending={a,args,task,steps,g,windowId:frame.windowId,viaModel,desc,voiceOK:voiceOK&&!manual,code,automatic}
  if(automatic)return approve()
  if(compact){compact=false;view('main')}
  show('Review · '+(workflow?(stepsDone+1)+' of '+totalSteps:steps.length+1),desc,(a.note?a.note.slice(0,140)+' ':'')+(voiceOK&&!manual&&listening?'Say “Glide approve” or cancel.':code?'Say “'+code+'” to allow once.':'Check the target before allowing this step.'))
@@ -1430,7 +1466,7 @@ async function approve(fromPhone=false,spokenProof=''){
  waitingForLaunch=false
  return await next(queue.shift(),[],gen)
  }
- if(totalSteps>1&&p.a.kind==='window'&&['snap left','snap right','center','maximize','restore'].includes(p.a.value)){
+ if((reviewPlan||totalSteps>1)&&p.a.kind==='window'&&['snap left','snap right','center','maximize','restore'].includes(p.a.value)){
  waitingForLaunch=true
  show('Verifying',p.desc,'Waiting for Windows to finish arranging the window…')
  await settle(p,version)
@@ -1514,6 +1550,12 @@ async function submit(text,spoken=false,automaticScan=false){
  let literal
  try{literal=Engine.notepadDraft(text)}catch(e){stop(true);return reject(e)}
  if(literal!==null)return reviewDictation(literal,spoken)
+ if(dropTailCommand(text)){
+  $('text').value=''
+  if(reviewPlan)return dropTail()
+  if(!busy&&!pending)show('No plan','Start a reviewed plan before dropping its last step.')
+  return
+ }
  const replacement=text.match(/^change this step to (.+)$/i)
  if(reviewPlan&&pending&&replacement)return replaceStep(replacement[1])
  let requestedPlan
@@ -1578,7 +1620,10 @@ window.signal=(name,data)=>{
  case 'observation':observation(data);break
  case 'watchEnd':if(live){stop();show('Screen help ended','Window access removed.')}else{watchOff(false);draw()}break
  case 'soundStart':lastVoice=performance.now();interrupted=false;speechStart=performance.now();firstPartial=firstLevel=false;break
+ case 'cloudVoiceEnd':
+ if(!$('endCloudVoice').hidden){$('endCloudVoice').hidden=true;show('Stopped','Live voice ended.','Offline microphone off.')}break
  case 'locked':
+ $('endCloudVoice').hidden=true
  $('useLocalDraftModel').checked=false;$('localDraftPreset').value='compact';updateLocalDraftSettings()
  discardWorkspace()
  $('fixMic').hidden=true;$('inputDevice').replaceChildren()
@@ -1700,6 +1745,7 @@ window.signal=(name,data)=>{
  if(pending?.dictation)return
  if(approval==='glide approve'){if(pending?.voiceOK)approve();return}
  if(reviewPlan&&busy){
+  if(pending&&dropTailCommand(turn.body))return dropTail()
   const change=turn.body.match(/^change this step to (.+)$/i)
   if(change&&pending)return replaceStep(change[1])
   // A stale approval or unrelated speech must not start a different task.
@@ -1775,7 +1821,19 @@ $('closeCommands').onclick=()=>view('main')
 $('miniText').ondblclick=()=>{compact=false;view('main')}
 $('composer').onsubmit=e=>{e.preventDefault();const t=$('text').value;if(t.trim())submit(t);else if(busy)stop()}
 $('text').oninput=draw
-$('allow').onclick=approve;$('cancel').onclick=()=>stop()
+// A mouse or spacebar press started on an old review must not approve
+// a new ticket when released after a spoken correction.
+let pressedReview=null
+$('allow').onpointerdown=()=>{pressedReview=pending}
+$('allow').onkeydown=e=>{
+ if(e.key!==' '&&e.key!=='Enter')return
+ if(e.repeat)e.preventDefault();else pressedReview=pending
+}
+$('allow').onclick=()=>{
+ const seen=pressedReview;pressedReview=null
+ if(!seen||seen===pending)approve()
+}
+$('cancel').onclick=()=>stop()
 $('quit').onclick=()=>call('quit')
 $('mic').onclick=$('miniMic').onclick=toggleVoice
 $('miniStop').onclick=()=>stop()

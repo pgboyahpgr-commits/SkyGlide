@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live voice · SkyGlide</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;color:#f3f3ee;background:#151718}body{max-width:32rem;margin:14vh auto;padding:0 1.4rem}small{color:#ffb78b;letter-spacing:.06em}h1{font-size:2.4rem;line-height:1.15;margin:.4em 0}p{color:#caccc7}button{font:inherit;border:1px solid #9d765e;background:#ffc09a;color:#24201b;border-radius:1.2em;padding:.6rem 1rem;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid white;outline-offset:3px}#status{min-height:3em}video{display:block;max-width:100%;max-height:28vh;margin:.7rem 0;border-radius:.5rem}[hidden]{display:none!important}button{margin:.2em 0}#stop{background:transparent;color:#fff;margin-left:.35em}
+</style>
+<main><small>SKYGLIDE / OPTIONAL CLOUD PREVIEW</small><h1>Live voice</h1>
+<p>Talk to GPT-Live 1.2 using your microphone. OpenAI receives your audio and bills your API project, separately from ChatGPT. Opening this page does not start a call.</p>
+<p>Voice alone shares no images. You can preview one window, then separately choose to send it to OpenAI. No camera, system audio, or desktop commands. This preview ends after two minutes, when you stop, or when you leave this tab. Offline listening stays off.</p>
+<button id="choose">Preview one window</button>
+<video id="preview" autoplay muted playsinline hidden></video>
+<p id="viewstate" role="status">Window sharing off.</p><button id="discard" hidden>Discard preview</button>
+<button id="share" hidden>Start paid voice and share this window</button>
+<button id="start">Start paid voice only</button><button id="stop" disabled>Stop</button>
+<p id="status" role="status" aria-live="polite">Microphone off.</p><audio id="speaker" autoplay playsinline></audio></main>
+<script>
+'use strict'
+const el=id=>document.getElementById(id), start=el('start'), stop=el('stop'), status=el('status'), speaker=el('speaker')
+const secret=location.hash.slice(1); history.replaceState(null,'',location.pathname)
+const choose=el('choose'),preview=el('preview'),share=el('share'),discard=el('discard'),viewstate=el('viewstate')
+let session=null, used=false,display=null,picking=0,previewDeadline,previewBeat
+function dropWindow(){
+ ++picking;clearTimeout(previewDeadline);clearTimeout(previewBeat)
+ const stream=display;display=null
+ if(stream)stream.getTracks().forEach(t=>t.stop())
+ preview.pause();preview.srcObject=null;preview.hidden=share.hidden=discard.hidden=true
+ if(session?.videoSender)session.videoSender.replaceTrack(null).catch(()=>{})
+ viewstate.textContent='Window sharing off.';choose.disabled=used||!secret
+}
+async function watchPreview(ticket){
+ if(ticket!==picking||used)return
+ try{await post('status','',AbortSignal.timeout(1600));if(ticket===picking&&!used)previewBeat=setTimeout(()=>watchPreview(ticket),750)}
+ catch{if(ticket===picking&&!used){dropWindow();viewstate.textContent='Preview stopped. Reopen Live voice in SkyGlide.'}}
+}
+choose.onclick=async()=>{
+ if(!secret||used||choose.disabled)return
+ dropWindow();const ticket=picking;choose.disabled=true
+ let stream
+ try{
+  const controller=typeof CaptureController==='function'?new CaptureController():null
+  if(controller?.setFocusBehavior)controller.setFocusBehavior('no-focus-change')
+  stream=await navigator.mediaDevices.getDisplayMedia({...(controller?{controller}:{}),video:{displaySurface:'window',frameRate:{max:4},width:{max:1280},height:{max:720}},audio:false,monitorTypeSurfaces:'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'})
+  if(ticket!==picking||used){stream.getTracks().forEach(t=>t.stop());return}
+  const tr=stream.getVideoTracks()
+  if(tr.length!==1||stream.getAudioTracks().length||tr[0].getSettings().displaySurface!=='window')throw Error('Choose a single application window, not a monitor or browser tab.')
+  display=stream;preview.srcObject=stream;preview.hidden=false;share.hidden=discard.hidden=false
+  viewstate.textContent='Local preview only. Nothing is being sent. Check for private information before sharing.'
+  tr[0].onended=()=>{if(display===stream)dropWindow()}
+  previewDeadline=setTimeout(()=>{if(!used)dropWindow()},45000);watchPreview(ticket)
+ }catch(e){
+  stream?.getTracks().forEach(t=>t.stop());if(ticket!==picking)return
+  dropWindow();viewstate.textContent=e.name==='NotAllowedError'?'Window selection cancelled. Nothing was sent.':String(e.message||'Window preview unavailable.')
+ }
+}
+discard.onclick=()=>dropWindow()
+choose.hidden=!navigator.mediaDevices?.getDisplayMedia
+share.onclick=()=>run(true)
+if(!secret){choose.disabled=true;start.disabled=true;status.textContent='Open Live voice from SkyGlide Tools.'}
+function cleanup(s){
+ clearTimeout(s.deadline);clearTimeout(s.setup);clearTimeout(s.finalize);clearTimeout(s.heartbeat)
+ dropWindow();s.controller.abort();s.mic?.getTracks().forEach(t=>t.stop())
+ speaker.pause();speaker.srcObject=null
+ try{s.dc?.close()}catch{};try{s.pc?.close()}catch{}
+ if(session===s)session=null
+}
+async function post(path,body,signal){
+ const r=await fetch('/'+path,{method:'POST',headers:{'X-Glide':secret,'Content-Type':'text/plain'},body,signal,cache:'no-store',redirect:'error'})
+ const text=await r.text();if(!r.ok)throw Error(text||'This local session is no longer available.');return text
+}
+function finish(s,reason,immediate=false){
+ if(!s||s!==session)return
+ if(s.ending){if(immediate)cleanup(s);return}
+ s.ending=true;clearTimeout(s.setup);clearTimeout(s.deadline);clearTimeout(s.heartbeat)
+ dropWindow();s.controller.abort();s.mic?.getTracks().forEach(t=>t.stop())
+ speaker.pause();speaker.srcObject=null;stop.disabled=true;start.disabled=true
+ status.textContent=reason
+ // A non-secret, non-audio close command, followed by immediate microphone release.
+ if(s.dc?.readyState==='open'){try{s.dc.send(JSON.stringify({type:'session.close'}))}catch{}}
+ post('stop','',AbortSignal.timeout(1500)).catch(()=>{})
+ if(immediate||s.dc?.readyState!=='open'){cleanup(s);return}
+ s.finalize=setTimeout(()=>{status.textContent='Microphone and screen are off. OpenAI did not confirm session closure.';cleanup(s)},15000)
+}
+async function pulse(s){
+ if(s.ending||session!==s)return
+ try{await post('status','',AbortSignal.timeout(1600));if(!s.ending)s.heartbeat=setTimeout(()=>pulse(s),750)}
+ catch{finish(s,'Microphone off. SkyGlide stopped or closed.')}
+}
+const current=s=>session===s&&!s.ending
+async function run(withWindow=false){
+ if(!secret||used||session||(withWindow&&!display))return
+ if(!withWindow)dropWindow();else {clearTimeout(previewDeadline);clearTimeout(previewBeat);share.hidden=true;discard.textContent="Stop sharing"}
+ choose.disabled=true
+ used=true;start.disabled=true;stop.disabled=false
+ const s={controller:new AbortController(),ending:false};session=s
+ s.setup=setTimeout(()=>finish(s,'Microphone off. Setup timed out; reopen Live voice to try again.'),25000)
+ try{
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw Error('Open this local page in a current Edge or Chrome browser.')
+  if(await post('status','',s.controller.signal)!=='ready')throw Error('The local invitation has expired.')
+  if(!current(s))return
+  s.heartbeat=setTimeout(()=>pulse(s),750)
+  status.textContent='Allow microphone access in your browser. No audio has been sent yet.'
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true},video:false})
+  if(!current(s)){stream.getTracks().forEach(t=>t.stop());return}
+  s.mic=stream;const tracks=stream.getAudioTracks();if(tracks.length!==1||stream.getVideoTracks().length)throw Error('A single microphone is required.')
+  const pc=new RTCPeerConnection();s.pc=pc
+  tracks[0].onended=()=>finish(s,'Microphone off. The input device disconnected.')
+  pc.addTrack(tracks[0],stream);
+  if(withWindow){
+   const chosen=display?.getVideoTracks()[0]
+   if(!chosen||chosen.readyState!=='live')throw Error('The selected window was closed.')
+   const tx=pc.addTransceiver(chosen,{direction:'sendonly',streams:[display]})
+   const h264=RTCRtpSender.getCapabilities('video')?.codecs.filter(c=>c.mimeType.toLowerCase()==='video/h264')||[]
+   if(!h264.length||!tx.setCodecPreferences)throw Error('H.264 window sharing is unavailable. Reopen the page to use voice only.')
+   tx.setCodecPreferences(h264);s.videoSender=tx.sender
+  }
+  pc.ontrack=e=>{if(current(s)&&e.track.kind==='audio'){speaker.srcObject=new MediaStream([e.track]);speaker.play().catch(()=>finish(s,'Microphone off. Browser blocked speaker playback.'))}}
+  pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState))finish(s,'Microphone off. The connection ended.')}
+  const dc=pc.createDataChannel('oai-events');s.dc=dc
+  dc.onclose=()=>{
+   if(session!==s)return
+   if(s.ending){status.textContent='Microphone and screen are off. OpenAI did not confirm session closure.';cleanup(s)}
+   else finish(s,'Microphone off. The voice connection closed.')
+  }
+  dc.onerror=()=>finish(s,'Microphone off. The voice connection failed.')
+  dc.onmessage=e=>{
+   let b;try{b=JSON.parse(e.data)}catch{return}
+   if(b.type==='session.closed'){if(!s.ending)finish(s,'Microphone off. The session ended.',true);else cleanup(s);return}
+   if(!current(s))return
+   if(b.type==='session.started'){clearTimeout(s.setup);status.textContent='Live. Your microphone is connected to OpenAI.';if(withWindow&&display)viewstate.textContent='Sharing this window with OpenAI.'}
+   if(b.type==='error')finish(s,'Microphone off. OpenAI reported a session error.')
+  }
+  status.textContent=withWindow?'Connecting voice and your selected window…':'Connecting audio only…'
+  await pc.setLocalDescription(await pc.createOffer())
+  for(let i=0;i<70&&current(s)&&pc.iceGatheringState!=='complete';i++)await new Promise(r=>setTimeout(r,50))
+  if(!current(s))return
+  if(pc.iceGatheringState!=='complete')throw Error('The network could not prepare a voice connection.')
+  const answer=await post(withWindow?'share-offer':'offer',pc.localDescription.sdp,s.controller.signal)
+  if(!current(s))return
+  await pc.setRemoteDescription({type:'answer',sdp:answer});if(!current(s))return
+  s.deadline=setTimeout(()=>finish(s,'Microphone off. The two-minute preview ended.'),120000)
+ }catch(e){if(current(s))finish(s,e.name==='NotAllowedError'?'Microphone off. Browser microphone access was denied.':e.name==='NotFoundError'?'Microphone off. No input device was found.':'Microphone off. '+String(e.message||'Could not start voice.').slice(0,160))}
+}
+start.addEventListener('click',()=>run(false))
+stop.addEventListener('click',()=>finish(session,'Microphone off. Reopen Live voice in SkyGlide for a new session.'))
+document.addEventListener('visibilitychange',()=>{if(document.hidden){dropWindow();finish(session,'Microphone off. You left the voice tab.',true)}})
+window.addEventListener('pagehide',()=>{dropWindow();finish(session,'Microphone off.',true)})
+</script></html>
