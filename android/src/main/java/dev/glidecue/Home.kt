@@ -105,7 +105,9 @@ internal fun Home(host: Main) {
         pending = task
         reviewDeadline = SystemClock.elapsedRealtime() + 60_000L
     }
+    var needsVoiceSetup by remember { mutableStateOf(false) }
     fun clear() {
+        needsVoiceSetup = false
         voice.stop()
         command = ""
         feedback = ""
@@ -183,12 +185,19 @@ internal fun Home(host: Main) {
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) begin() else feedback = "Microphone blocked. Type a request or check Settings."
+        if (granted) begin() else {
+            needsVoiceSetup = true
+            feedback = "Microphone access is off. You can still type."
+        }
     }
     fun mic() {
         if (voice.running) { clear(); return }
+        needsVoiceSetup = false
         if (!GuideSpeech.LOCAL.available(host)) {
-            feedback = "No on-device recognizer. Type a command or check Voice setup in Talk on this phone."
+            needsVoiceSetup = true
+            feedback = if (android.os.Build.VERSION.SDK_INT < 31)
+                "On-device voice needs Android 12 or later. Type a request here."
+            else "On-device speech is unavailable. Check your language pack or type a request."
         } else if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -196,6 +205,7 @@ internal fun Home(host: Main) {
         if (text != command && text.length <= 200) {
             voice.stop()
             command = text
+            needsVoiceSetup = false
             feedback = ""
             pending = null
             selected = null
@@ -254,7 +264,7 @@ internal fun Home(host: Main) {
                     .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     key(page) {
                         if (page == Page.HOME) {
-                            Hero({ go(Page.SETTINGS) }, voice.phase)
+                            Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank())
                         } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
                             Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
@@ -278,14 +288,20 @@ internal fun Home(host: Main) {
                                                 Text(if (page == Page.TOOLS) "Local commands" else route.label, Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                 Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                             }
-                                            IconButton({ if (chat && !voice.running) talk(command) else mic() }) {
-                                                Icon(painterResource(R.drawable.sg_mic), when {
+                                            val micColor by animateColorAsState(
+                                                if (voice.running) Color(0xffb12a2e) else palette.primary,
+                                                tween(180), label = "Microphone state"
+                                            )
+                                            IconButton({ if (chat && !voice.running) talk(command) else mic() },
+                                                modifier = Modifier.background(micColor.copy(alpha = .10f), RoundedCornerShape(24.dp))) {
+                                                Icon(painterResource(if (voice.running) R.drawable.sg_stop else R.drawable.sg_mic), when {
                                                     chat -> "Open voice conversation"
                                                     voice.running -> "Stop listening"
                                                     else -> "Speak until stopped"
-                                                })
+                                                }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
                                             }
-                                            FilledIconButton({ submit(command) }, Modifier.size(48.dp)) {
+                                            Spacer(Modifier.width(6.dp))
+                                            FilledIconButton({ submit(command) }, Modifier.size(48.dp), enabled = command.isNotBlank()) {
                                                 Icon(painterResource(R.drawable.sg_send), "Run")
                                             }
                                         }
@@ -310,6 +326,9 @@ internal fun Home(host: Main) {
                                                 color = palette.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
                                         }
                                     }
+                                    if (needsVoiceSetup) {
+                                        TextButton({ go(Page.SETTINGS) }) { Text("Check voice settings") }
+                                    }
                                     pending?.let { task ->
                                         val reveal = remember { Animatable(0f) }
                                         LaunchedEffect(Unit) { reveal.animateTo(1f, tween(230)) }
@@ -318,7 +337,9 @@ internal fun Home(host: Main) {
                                             alpha = .65f + .35f*reveal.value
                                         }) {
                                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text(task.description, style = MaterialTheme.typography.titleMedium)
+                                                Text("Review before opening", color = palette.primary, style = MaterialTheme.typography.labelLarge)
+                                                Text(task.description, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                                    style = MaterialTheme.typography.titleMedium)
                                                 selected?.let { Text(it.component.packageName) }
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Button(::confirm) { Text("Confirm") }
@@ -338,7 +359,7 @@ internal fun Home(host: Main) {
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("Phone tools", Modifier.padding(start = 8.dp)) }
-                                        TextButton({ go(Page.SETTINGS) }) { Text("Screen access") }
+                                        TextButton({ show(Sheet.ACCESS) }) { Text("Screen access") }
                                     }
                                     TextButton({ talk() }, Modifier.align(Alignment.CenterHorizontally)) {
                                         Text("Talk on this phone")
@@ -448,12 +469,17 @@ private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit
 }
 
 @Composable
-private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase) {
+private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean) {
     val listening = phase == HomeVoice.Phase.READY
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val pictureHeight = (maxWidth * .71f).coerceIn(216.dp, 324.dp)
+        // Reserve space for the answer instead of pushing it below the keyboard.
+        val expanded = (maxWidth * .64f).coerceIn(190.dp, 282.dp)
+        val pictureHeight by animateDpAsState(
+            if (hasResult || phase != HomeVoice.Phase.IDLE) 136.dp else expanded,
+            tween(275, easing = FastOutSlowInEasing), label = "Make room for response"
+        )
         val lift by animateFloatAsState(if (listening) 1f else 0f, tween(340), label = "Voice lift")
         Box(Modifier.fillMaxWidth().height(pictureHeight).clipToBounds().background(
             Brush.verticalGradient(listOf(Color(0xff9ed5ff), Color(0xffffe6ce), paper)))) {
@@ -489,7 +515,12 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase) {
                         close()
                     }, fill)
                 }
-                drawCircle(Color.White.copy(alpha = .28f), h*(.24f + lift*.03f), Offset(w*.5f, h*.51f))
+                val center = Offset(w*.5f, h*.50f - 6.dp.toPx()*lift)
+                drawCircle(Color.White.copy(alpha = .28f), h*(.24f + lift*.03f), center)
+                if (lift > 0f) drawArc(Color(0xff2055d5).copy(alpha = lift), -90f, 360f*lift,
+                    false, center - Offset(h*.26f, h*.26f),
+                    androidx.compose.ui.geometry.Size(h*.52f, h*.52f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
             Image(painterResource(R.drawable.icon), "Glide", Modifier.align(Alignment.Center)
                 .size(pictureHeight * .40f).graphicsLayer {
@@ -502,17 +533,18 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase) {
                 })
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("SkyGlide", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.7).sp)
+                Text("SkyGlide", Modifier.weight(1f).padding(start = 2.dp), fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.7).sp)
                 FilledIconButton(settings, Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = paper, contentColor = ink)) {
                     Icon(painterResource(R.drawable.sg_tune), "Settings")
                 }
             }
         }
     }
+    if (hasResult && phase == HomeVoice.Phase.IDLE) return
     Text(phase.heading, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
     Text(when (phase) {
-        HomeVoice.Phase.IDLE -> "What can I do on your phone?"
+        HomeVoice.Phase.IDLE -> "Try “18 times 4” or “Open camera”."
         HomeVoice.Phase.READY -> "Say “Stop” when you’re done."
         HomeVoice.Phase.THINKING -> "Checking your request on this device."
         else -> "Wait for the listening signal."
@@ -540,10 +572,12 @@ private fun Tools(choices: List<String>, last: String?, quick: Boolean, direct: 
             }
         }
     }
-    Action("Browse commands") { show(Sheet.BROWSE) }
-    Action("My apps") { show(Sheet.APPS) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ show(Sheet.BROWSE) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Browse commands") }
+        OutlinedButton({ show(Sheet.APPS) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("My apps") }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Open Camera, Wi-Fi and Settings without review for typed requests and shortcuts.", Modifier.weight(1f))
+        Text("Skip review for Camera, Wi-Fi and Settings when typing or using shortcuts.", Modifier.weight(1f))
         Switch(quick, direct, Modifier.semantics { contentDescription = "Quick navigation" })
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

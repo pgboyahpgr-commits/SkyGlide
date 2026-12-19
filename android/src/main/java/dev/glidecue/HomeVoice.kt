@@ -52,6 +52,7 @@ internal class HomeVoice(private val context: Context) {
             val local = GuideSpeech.LOCAL.create(context)
             recognizer = local
             fun current() = running && session == ticket && recognizer === local && unlocked()
+            var stage = TalkMicStage.STARTING
             var timeoutMessage = ""
             val timeout = Runnable { if (current()) stop(timeoutMessage) }
             fun arm(ms: Long, message: String) {
@@ -77,15 +78,25 @@ internal class HomeVoice(private val context: Context) {
             }
             local.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    if (!current()) return
+                    if (!current() || stage != TalkMicStage.STARTING) return
+                    stage = stage.ready()
                     awaitSpeech()
                     phase = Phase.READY
                     caption = "Listening · say “Stop” to end"
                 }
-                override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
-                override fun onBeginningOfSpeech() { if (current()) { phase = Phase.READY; awaitSpeech() } }
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (current() && stage == TalkMicStage.LISTENING) meter.level(rmsdB)
+                }
+                override fun onBeginningOfSpeech() {
+                    if (!current() || stage == TalkMicStage.TRANSCRIBING) return
+                    stage = stage.ready()
+                    phase = Phase.READY
+                    caption = "Listening on this device…"
+                    awaitSpeech()
+                }
                 override fun onEndOfSpeech() {
-                    if (!current()) return
+                    if (!current() || stage == TalkMicStage.TRANSCRIBING) return
+                    stage = stage.speechEnded()
                     meter.reset()
                     phase = Phase.THINKING
                     caption = "Processing on this device…"
