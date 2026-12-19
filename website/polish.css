@@ -1,0 +1,133 @@
+/* Keep the cloud scene clear of the task controls. */
+.hero .pitch{padding-top:clamp(115px,15vh,185px)}
+.hero .sky{translate:var(--drift,0) var(--rise,0);inset:-6% -3% -2%}
+.hero .demo-link{display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:44px;padding:0 14px;color:#10294b;font-weight:bold;text-decoration:none}
+.hero .demo-link svg{transition:scale .3s}
+.hero .demo-link:hover svg{scale:1.25}
+.hero .fine{color:#213c5d;font-size:.875rem;margin-top:11px}
+.hero .fine a{color:inherit;text-underline-offset:3px}
+.hero .hero-ctas .ghost{background:#f6fcffd9}
+.short-label{display:none}
+.hero .hero-ctas .btn svg{flex:none;transition:transform .36s var(--ease)}
+.hero .hero-ctas .btn:hover svg{transform:rotate(-9deg) scale(1.12)}
+.hero .hero-ctas .btn:active{transform:scale(.97)}
+.hero .example-nav button{min-width:38px;min-height:42px}
+.hero .airspace{min-height:265px}
+.hero .airspace .examples{top:59%;gap:5px}
+.hero .airspace .arrival{translate:-142% -55%}
+#sky-motion[hidden]{display:none}
+:focus-visible{outline:3px solid #1964bc;outline-offset:4px;box-shadow:0 0 0 4px white}
+.recording.wrap{background:linear-gradient(122deg,#0e2242,#1a3862);padding:clamp(26px,4vw,60px);border-radius:24px;margin-top:clamp(60px,8vw,105px);gap:clamp(26px,4vw,64px)}
+.recording #film-title{color:white;font-size:clamp(2.45rem,4.6vw,4.6rem);max-width:10ch;line-height:1.04;margin:14px 0 22px}
+.recording #film-title em,.recording .film-copy .edition,.recording .film-copy a{color:#aedefe}
+.recording .film-copy p:not(.edition),.recording .film figcaption{color:#e0efff}
+.recording .film video{border:1px solid #b7d3ff75;border-radius:14px}
+.recording .film{border-radius:0}
+.recording .film figcaption{font:400 .875rem/1.5 Glide,sans-serif;margin-top:6px}
+.recording .film-copy a{text-underline-offset:5px}
+.recording :focus-visible{outline-color:white}
+.faq summary{padding-block:18px}
+.faq .questions a{color:#114d98}
+.finish.wrap{padding-block:clamp(48px,7vw,104px)}
+.platforms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:34px auto 0;width:min(100%,780px);color:var(--ink)}
+.platforms article{background:#fffffff2;border-radius:24px;padding:32px 14px;border:1px solid #c2daf5;box-shadow:0 16px 50px -34px #13366388}
+.platforms h3{display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.7rem;letter-spacing:-.04em;margin:0}
+.platforms h3 svg{width:25px;height:25px}
+.platforms article p{font-size:1rem;color:#304a69;line-height:1.55;margin:12px 0}
+.platforms article a:not(.btn){font-size:.94rem;font-weight:bold;color:#124c91;text-underline-offset:4px}
+.platforms article .btn{margin:8px 0}
+@media (min-width:741px) and (max-width:1250px){
+ .hero .airspace .arrival{translate:-60% -190%}
+ .hero .airspace{min-height:280px}
+}
+@media(max-width:840px){
+ .recording.wrap{grid-template-columns:1fr}
+ .recording #film-title{max-width:none}
+ .recording .film-copy p:not(.edition){max-width:60ch}
+}
+@media(max-width:740px){
+ .hero .pitch{padding:105px 4vw 0}
+ .hero .sky{inset:-4% -3% -2%}
+ .hero .airspace{min-height:260px}
+ .hero .airspace .examples{top:62%}
+ .hero .airspace .arrival{translate:-146% -62%}
+ .hero .intro{max-width:36ch}
+ .hero .fine{font-size:.83rem}
+ .hero .hero-ctas .btn{padding-inline:17px;min-height:50px}
+ .platforms{grid-template-columns:1fr;width:min(420px,100%);gap:16px}
+ .platforms article{padding-block:25px}
+ .features .cards .card{display:flex;flex-direction:column;align-items:stretch;gap:20px;padding:26px 0}
+ .features .card .feature-preview{width:100%;height:200px;min-height:0;border-radius:16px}
+ .features .card .card-body{padding:0 4px;text-align:left}
+ .features .card h3{font-size:1.6rem;line-height:1.15;margin:6px 0}
+ .features .card-body p:not(.eyelabel){line-height:1.55;font-size:1rem}
+ .features .card-body a{display:inline-flex;align-items:center;min-height:44px}
+ .features .cards{display:block}
+ .faq.wrap,.privacy.wrap{display:block}
+ .faq .questions{margin-top:20px}
+ .privacy .privacy-inner{grid-template-columns:1fr;padding:24px;gap:24px}
+ .recording.wrap{padding:25px 20px;width:92%;border-radius:18px}
+ .recording .film-copy p:not(.edition){font-size:1rem}
+ .recording .film figcaption{text-wrap:balance}
+ .demo.wrap{width:94%}
+ .demo .modes{gap:6px;padding:12px 8px}
+ .demo .modes button{min-height:48px;line-height:1.25;white-space:normal}
+ .demo .control{padding:18px 14px}
+ .demo .play-row button,.demo #review-controls button{min-height:44px}
+ .demo .status-guide{margin-top:22px}
+}
+@media(max-width:570px){
+ .long-label{display:none}
+ .short-label{display:inline}
+ .hero .hero-ctas .btn{min-width:0;padding:0 13px;font-size:.94rem}
+ .hero .hero-ctas{gap:9px}
+ .hero .hero-ctas .btn svg{width:17px}
+ .hero .fine{max-width:280px;margin-inline:auto}
+ .hero .fine a{display:inline-block}
+ .hero #sky-motion{bottom:3%;right:3%;width:40px;height:40px}
+ .hero .example-nav button{min-width:44px}
+ .demo .demo-body{display:flex;flex-direction:column}
+ .demo .stage{min-height:228px}
+ .demo .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .demo .modes button{font-size:.875rem;padding:8px 5px;justify-content:center;text-align:center}
+ .demo .mode-icon,.demo .panel-label,.demo .mode-note{display:none}
+ .demo .trace{padding:12px}
+ .demo .preview-tag{display:none}
+ .demo .console-top{padding:12px}
+ .demo .console-top h2{font-size:1rem}
+ .demo .control .command{font-size:1.15rem}
+ .demo .control .desc{line-height:1.5}
+}
+@media(max-width:365px){
+ .hero .hero-ctas .btn{font-size:.86rem;padding:0 9px}
+ .hero .hero-ctas{gap:6px}
+ .hero .utterance{padding:0 9px;gap:9px}
+ .hero .airspace .arrival{translate:-128% -62%}
+ .hero .fine{font-size:.81rem}
+ .platforms article .btn{padding-inline:14px}
+}
+@media(prefers-reduced-motion:no-preference){
+ html[data-motion=on] .hero .demo-link{animation:openSky .8s .26s both}
+ html[data-motion=on] .platforms article{transition:transform .45s var(--ease),box-shadow .45s}
+ html[data-motion=on] .platforms article:hover{transform:translateY(-5px);box-shadow:0 22px 50px -28px #13366366}
+ html[data-motion=on] .faq details[open] p{animation:openSky .4s both}
+}
+html[data-motion=off] *{transition:none!important;animation:none!important}
+@media(min-width:741px) and (max-height:850px){
+ .hero{min-height:100svh}
+ .hero .pitch{padding-top:clamp(101px,14svh,120px)}
+ .hero #headline{font-size:clamp(68px,11.6svh,96px)}
+ .hero .intro{margin-top:18px}
+ .hero .hero-ctas{margin-top:19px}
+ .hero .airspace{min-height:208px}
+ .hero .airspace .examples{top:56%}
+ .hero .airspace .arrival{translate:-148% -100%}
+}
+@media(min-width:741px) and (max-width:1250px) and (max-height:850px){
+ .hero .airspace .arrival{translate:-110% -135%}
+ .hero .airspace .examples{top:61%}
+}
+@media(max-width:350px){
+ .hero .hero-ctas .ghost svg{display:block}
+ .hero .hero-ctas .btn{gap:5px;padding-inline:8px}
+}
