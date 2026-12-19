@@ -26,6 +26,17 @@ class InstallerLaunchTest(unittest.TestCase):
         self.assertNotIn('parameters', launch)
         self.assertIn('PrivilegesRequired=lowest', SETUP.splitlines())
 
+    def test_setup_and_windows_shortcuts_use_the_packaged_app_mark(self):
+        self.assertIn('SetupIconFile=skyglide.ico', SETUP.splitlines())
+        self.assertIn(r'UninstallDisplayIcon={app}\SkyGlide.exe', SETUP.splitlines())
+        shortcuts = [item for item in entries('Icons') if item['name'].endswith(r'\SkyGlide')]
+        self.assertEqual({item['name'] for item in shortcuts}, {
+            r'{userdesktop}\SkyGlide', r'{userstartup}\SkyGlide', r'{group}\SkyGlide',
+        })
+        for item in shortcuts:
+            self.assertEqual(item['filename'], r'{app}\SkyGlide.exe')
+            self.assertEqual(item['iconfilename'], item['filename'])
+
     def test_sign_in_remains_a_separate_opt_in(self):
         startup, = [task for task in entries('Tasks') if task['name'] == 'signin']
         self.assertIn('unchecked', startup['flags'].split())

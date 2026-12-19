@@ -1,7 +1,8 @@
-"""Rebuild the checked-in Windows icon: python tools/make_windows_icon.py.
+"""Rebuild the Windows icon and inline panel emblem: python tools/make_windows_icon.py.
 Build-time artwork tooling only: Inkscape and Pillow. No app dependency.
 """
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -12,6 +13,22 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+
+
+def sync_panel(source):
+    # The panel is embedded in the native executable and must work without
+    # fetching the external SVG or resolving a file:// URL.
+    panel = ROOT / "ui/index.html"
+    inline = source.strip().replace("<svg ", '<svg class="logo" aria-hidden="true" ', 1)
+    before = panel.read_text(encoding="utf-8")
+    after, count = re.subn(
+        r'(<div id="brand">)<svg\b.*?</svg>(SkyGlide</div>)',
+        lambda match: match[1] + inline + match[2], before, flags=re.S,
+    )
+    if count != 1:
+        raise ValueError("expected one embedded SkyGlide brand mark")
+    if before != after:
+        panel.write_text(after, encoding="utf-8")
 
 
 def build():
@@ -50,6 +67,7 @@ def build():
         header.extend(struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset))
         offset += len(data)
     (ROOT / "windows/skyglide.ico").write_bytes(bytes(header) + b"".join(entries))
+    sync_panel((ROOT / "windows/skyglide.svg").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

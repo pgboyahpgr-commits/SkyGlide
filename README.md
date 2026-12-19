@@ -1,3 +1,5 @@
+<img src="windows/skyglide.svg" width="64" height="64" alt="">
+
 # SkyGlide
 
 **Your voice. Your desktop. Your control.**
@@ -38,7 +40,7 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 ## Check the microphone before your first request
 
-1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The latest Windows preview uses the orange companion as its app, tray, and shortcut icon. The older RC3 download uses earlier artwork.
+1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The linked RC5 installer still uses the orange cloud icon. Builds from current source use the swept orange wing for the app, tray and shortcuts; the cloud remains the animated microphone companion.
 2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
 3. Select the microphone you speak into. Use **Test microphone** before saving. This check waits for the first audio packets before timing three English phrases. It measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
 4. Focus an app, tap the microphone control once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.

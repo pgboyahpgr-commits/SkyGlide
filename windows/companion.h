@@ -29,7 +29,7 @@ void drawJoy(Gdiplus::Graphics& g,float x,float y,float size,bool closed=false,b
 }
 
 // Original compact and hovering voice mascot. Stage coordinates are 52 x 44.
-// Also used as the static application mark in windows/skyglide.svg.
+// The animated voice companion is a character, distinct from the launcher emblem.
 void drawEmber(Gdiplus::Graphics& g,bool active,bool closed,bool smile,float gaze=0.f){
  using namespace Gdiplus;
  GraphicsPath glyph;

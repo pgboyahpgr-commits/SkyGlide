@@ -61,6 +61,19 @@ def check_panel_icon():
     assert tuple(map(shape, packed)) == tuple(map(shape, inline)), "panel and app brand disagree"
 
 
+def check_taskbar_size(dib):
+    # At 100% UI scale the two wings must not blur together. Sample their
+    # crossing row from the bottom-up BGRA pixels, allowing anti-aliasing.
+    assert unpack_from("<Iii", dib) == (40, 16, 32)
+    def pixel(x, y):
+        return unpack_from("4B", dib, 40 + 4 * ((15 - y) * 16 + x))
+    for x in (5, 10):
+        blue, green, red, alpha = pixel(x, 8)
+        assert red > 180 and red - blue > 75 and alpha > 230, "wing lost at 16px"
+    assert max(pixel(8, 8)[:3]) < 85, "flight path closed at tray size"
+    assert pixel(0, 0)[3] < 16, "tile corners must composite on either taskbar"
+
+
 def main():
     check_panel_icon()
     ico = (ROOT / "windows/skyglide.ico").read_bytes()
@@ -70,8 +83,13 @@ def main():
         assert w == h and bits == 32
         source[w or 256] = ico[off:off+size]
     assert set(source) == {16, 20, 24, 32, 40, 48, 64, 128, 256}
+    check_taskbar_size(source[16])
     with zipfile.ZipFile(ROOT / "dist/SkyGlide-Windows-x64.zip") as archive:
-        assert source == packaged_icons(archive.read("Windows/SkyGlide.exe"))
+        exe = archive.read("Windows/SkyGlide.exe")
+        assert source == packaged_icons(exe)
+        packed_panel = re.search(r'<div id="brand">.*?SkyGlide</div>',
+                                 (ROOT / "ui/index.html").read_text(encoding="utf-8"), re.S)
+        assert packed_panel and packed_panel[0].encode("utf-8") in exe, "stale embedded UI emblem"
     print("PASS: the ZIP's actual Windows executable contains nine exact source icon images, 16–256 px.")
 
 
