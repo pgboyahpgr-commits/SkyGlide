@@ -222,8 +222,8 @@ class Cue : AccessibilityService() {
             } else if (root.packageName?.toString() != app || root.windowId != windowId ||
                     root.findFocus(Node.FOCUS_INPUT)?.isPassword == true) {
                 message("The app or focused field changed. Action cancelled.")
-            } else if (!perform(command, root)) {
-                message("No unique, available target. Try the exact label.")
+            } else {
+                reviewedActionFeedback(command.verb, perform(command, root))?.let(::message)
             }
         }
         handler.postDelayed({ resume() }, 150)

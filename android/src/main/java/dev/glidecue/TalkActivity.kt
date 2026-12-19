@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.genai.common.FeatureStatus
@@ -87,7 +90,8 @@ class TalkActivity : ComponentActivity() {
             Screen("Talk on this phone") {
                 Text("Gemini Nano · on device", style = MaterialTheme.typography.titleMedium)
                 Text("Ask follow-up questions for five minutes. Speech uses installed recognition and voices. The conversation clears when you leave. No desktop or accessibility actions.")
-                Text(status, color = MaterialTheme.colorScheme.primary)
+                Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.primary)
                 if (downloadable) Button({ checkModel(true) }) { Text("Download model with Android") }
                 if (!ready && !downloadable) OutlinedButton({ checkModel(false) }) { Text("Check again") }
                 Row {
@@ -212,37 +216,62 @@ class TalkActivity : ComponentActivity() {
 
     private fun listen(token: Int) {
         if (Build.VERSION.SDK_INT < 31 || !current(token)) return
-        status = "Listening · say “Stop” to end"
+        var stage = TalkMicStage.STARTING
+        status = stage.message
         question = ""
         try {
             val listener = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer = listener
+            fun ownsTurn() = current(token) && recognizer === listener
+            val startupTimeout = Runnable {
+                if (ownsTurn() && stage == TalkMicStage.STARTING) {
+                    stopTalk("Android didn’t get the microphone ready. Try Voice setup or type your question.")
+                }
+            }
             listener.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!ownsTurn()) return
+                    handler.removeCallbacks(startupTimeout)
+                    stage = stage.ready()
+                    status = stage.message
+                }
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) {
-                    if (recognizer === listener) meter.level(rmsdB)
+                    if (recognizer === listener && stage == TalkMicStage.LISTENING) meter.level(rmsdB)
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() { if (recognizer === listener) meter.reset() }
+                override fun onEndOfSpeech() {
+                    if (!ownsTurn()) return
+                    handler.removeCallbacks(startupTimeout)
+                    stage = stage.speechEnded()
+                    meter.reset()
+                    status = stage.message
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) {
-                    if (current(token) && recognizer === listener) stopTalk("Listening stopped. Check the language pack or start again.")
+                    if (ownsTurn()) stopTalk(talkMicFailure(error))
                 }
                 override fun onPartialResults(results: Bundle?) {
-                    if (current(token) && recognizer === listener)
+                    if (ownsTurn() && stage != TalkMicStage.STARTING)
                         question = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().take(400)
                 }
                 override fun onResults(results: Bundle?) {
-                    if (!current(token) || recognizer !== listener) return
+                    if (!ownsTurn()) return
+                    handler.removeCallbacks(startupTimeout)
                     recognizer = null
                     listener.destroy()
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                    if (text.isEmpty() || endConversation(text)) stopTalk() else ask(text.take(400), token)
+                    when {
+                        text.isEmpty() -> stopTalk(talkMicFailure(SpeechRecognizer.ERROR_NO_MATCH))
+                        endConversation(text) -> stopTalk()
+                        else -> ask(text.take(400), token)
+                    }
                 }
             })
+            handler.postDelayed(startupTimeout, 8_000L)
             listener.startListening(localSpeechRequest(language, true))
-        } catch (_: RuntimeException) { stopTalk("Local microphone unavailable.") }
+        } catch (_: SecurityException) { stopTalk(talkMicFailure(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) }
+        catch (_: RuntimeException) { stopTalk("Android couldn’t start local recognition. Check Voice setup or type your question.") }
     }
 
     private fun ask(text: String, token: Int) {
