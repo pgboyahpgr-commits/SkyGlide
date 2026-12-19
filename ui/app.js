@@ -426,7 +426,13 @@ function missedSpeech(){
   retries<3?'Try “Show grid”. I’m still listening.':'I’m still listening. Choose the mic and language you use, then test them without running commands.')
 }
 const checkPhrases=['Open Pictures','Snap right','Show grid']
-let micTest=null
+let micTest=null, micRequest=0
+function showCheckProgress(done){
+ for(const [index,bar] of Array.from($('micSteps').children).entries()){
+  bar.classList.toggle('complete',index<done)
+  bar.classList.toggle('current',index===done)
+ }
+}
 function checkDeadline(t){
  clearTimeout(t.timeout)
  const id=setTimeout(()=>{if(micTest===t&&t.timeout===id)checkTimedOut(t)},30000)
@@ -446,6 +452,7 @@ function endCheck(message='Check stopped'){
  call('mic','off')
  $('session').classList.remove('testing')
  $('micCheck').textContent='Test microphone';$('saveVoice').disabled=false
+ $('micSteps').hidden=true
  $('micLevel').hidden=true
  $('micPrompt').textContent=message
  $('micScore').textContent=index?matches+' of '+index+' matched'+(matches<index?' · Try a quieter room or check the selected input.':''):''
@@ -465,6 +472,8 @@ $('micCheck').onclick=()=>{
  $('micCheck').textContent='Stop microphone check';$('saveVoice').disabled=true
  $('micPrompt').textContent='Starting speech recognition…'
  $('micScore').textContent=''
+ $('micSteps').hidden=false
+ showCheckProgress(-1)
  $('micLevel').value=0
  $('micLevel').hidden=false
  call('mic','test',builtIn?'embedded':'windows','en',builtIn?$('inputDevice').value:'',...(small?['small']:[])).catch(()=>{if(micTest===test)endCheck('Microphone unavailable')})
@@ -472,7 +481,7 @@ $('micCheck').onclick=()=>{
 function checkEvent(name,data){
  const t=micTest
  if(!t)return
- const prompt=()=>{$('micPrompt').textContent=(t.index+1)+'/3 · Say “'+checkPhrases[t.index]+'”'}
+ const prompt=()=>{showCheckProgress(t.index);$('micPrompt').textContent=(t.index+1)+'/3 · Say “'+checkPhrases[t.index]+'”'}
  switch(name){
  case 'micReady':if(!t.ready){t.ready=true;checkDeadline(t);prompt()}break
  case 'micError':endCheck(data);break
@@ -489,6 +498,7 @@ function checkEvent(name,data){
  case 'heard':case 'uncertain':case 'unclear':{
   const words=String(data||'').trim().toLowerCase().replace(/[.!?]+$/,'')
   if(['stop','stop listening','cancel'].includes(words))return endCheck()
+  if(!t.ready)return // Late input from a previous session must not advance the new test.
   if(name==='heard'&&t.end)record('Check · sound end to final',t.end)
   t.start=t.end=0
   const match=name==='heard'&&words===checkPhrases[t.index].toLowerCase()
@@ -719,7 +729,12 @@ $('planEdit').onchange=()=>{const value=$('planEdit').value;$('planEdit').value=
 function draw(){
  drawPlan()
  $('shell').classList.toggle('active',listening||busy)
- for(const id of ['mic','miniMic']){icon(id,'mic');$(id).classList.toggle('live',listening)}
+ for(const id of ['mic','miniMic']){
+  icon(id,listening?'stop':'mic')
+  $(id).setAttribute('aria-pressed',String(listening))
+  $(id).setAttribute('aria-label','Microphone')
+  $(id).classList.toggle('live',listening)
+ }
  $('audio').classList.toggle('on',config.speak);icon('audio',config.speak?'audio':'mute')
  $('review').hidden=!pending
  $('phoneReview').hidden=!canReviewOnPhone(pending)
@@ -1099,7 +1114,12 @@ function setMic(on){
  listening=on
  const endpoint=on&&speechRoute()==='embedded'?saved.inputDevice:''
  const small=on&&speechRoute()==='embedded'&&saved.voiceModel==='small'
- call('mic',on?'on':'off',speechRoute(),speechLanguage(),...(small?[endpoint||'','small']:endpoint?[endpoint]:[]))
+ const request=++micRequest
+ call('mic',on?'on':'off',speechRoute(),speechLanguage(),...(small?[endpoint||'','small']:endpoint?[endpoint]:[])).catch(()=>{
+  if(request!==micRequest)return
+  if(on&&listening)window.signal('micError','Could not start the microphone. Check your input and try again.')
+  else if(!on)show('Check microphone','Could not confirm mute. Quit SkyGlide to end capture.')
+ })
  if(!busy)show(on?'Starting microphone':'Mic off',on?'One moment…':'What can I do for you?',on?'':'Type a request or tap the microphone.')
  draw()
 }

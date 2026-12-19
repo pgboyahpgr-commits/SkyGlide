@@ -680,6 +680,13 @@ with sync_playwright() as pw:
  assert p.evaluate("calls.filter(x=>x[0]==='mic').at(-1)[1]")=='off'
  # A missing or mismatched device must never silently fall back to the default.
  p.goto((root/'dist/Windows/panel.html').as_uri()+'#pinned')
+ p.evaluate('''() => {const bridge=window.hostBridge;window.hostBridge=async msg=>{
+  if(msg.includes('|mic|on|')){window.hostBridge=bridge;throw Error('input unavailable')}
+  return bridge(msg)
+ }}''')
+ fire('dockMic')
+ eventually("document.getElementById('mic').getAttribute('aria-pressed')==='false' && !document.getElementById('fixMic').hidden")
+ assert 'Could not start' in p.inner_text('#message')
  fire('dockMic');fire('micError','Selected mic unavailable.')
  assert p.is_visible('#fixMic') and not count('act')
  p.click('#fixMic')
@@ -718,8 +725,14 @@ with sync_playwright() as pw:
  assert '0 of 3' in p.inner_text('#micScore') and p.is_hidden('#micLevel')
  fire('check:micReady');fire('check:heard','Show grid') # a late event cannot restart testing
  assert p.is_hidden('#micLevel') and '0 of 3' in p.inner_text('#micScore')
- p.click('#micCheck');fire('check:micReady')
- for phrase in ('Open Pictures','Snap right','Show grid'):fire('check:heard',phrase)
+ p.click('#micCheck')
+ fire('check:heard','Open Pictures')
+ assert 'Starting' in p.inner_text('#micPrompt')
+ fire('check:micReady')
+ for i,phrase in enumerate(('Open Pictures','Snap right','Show grid')):
+  assert p.locator('#micSteps .complete').count()==i
+  fire('check:heard',phrase)
+ assert p.is_hidden('#micSteps')
  assert 'All test phrases matched' in p.inner_text('#micPrompt')
  assert '3 of 3' in p.inner_text('#micScore')
  assert p.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]")== 'off'

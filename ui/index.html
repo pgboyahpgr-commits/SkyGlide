@@ -256,6 +256,17 @@ body{background:#0e1117}
  @keyframes arrive {from {opacity:0;transform:translate(-8px,6px) rotate(-22deg)}}
  @keyframes glideVoice {to {transform:translateY(-2px) rotate(8deg)}}
 }
+#micSteps:not([hidden]){display:flex;gap:5px;margin-block:8px}
+#micSteps i{flex:1;height:4px;border-radius:2px;background:currentColor;opacity:.19;position:relative}
+#micSteps i.current{opacity:.65}
+#micSteps i.complete{background:var(--accent);opacity:1}
+#shell #mic.live svg,#shell #miniMic.live svg{fill:currentColor;stroke-width:1}
+@media(prefers-reduced-motion:no-preference){
+ #micSteps i{transition:opacity .2s ease-out,background .24s ease}
+ #micSteps i.current{animation:promptReady .35s ease-out;transform-origin:left}
+ @keyframes promptReady{from{transform:scaleX(.25)}}
+ #shell #mic.live svg,#shell #miniMic.live svg{animation:appear .18s ease-out}
+}
 </style></head>
 <body><div id="shell">
 <div id="mini" class="row" hidden><button id="miniMic" title="Toggle microphone"></button><div id="miniCopy"><span id="miniStatus">Ready</span><div id="miniText" aria-live="polite">SkyGlide</div></div><div id="miniWave" class="wave"></div><button id="miniStop" class="icon" title="Stop"></button><button id="expand" class="icon" title="Expand"></button></div>
@@ -346,6 +357,7 @@ body{background:#0e1117}
 <button class="chip" id="micCheck">Test microphone</button>
 <button class="primary" id="saveVoice">Save voice settings</button>
 <p class="small">Three English phrases · 30 seconds once ready · no commands run. Tests the selected input before saving. External server users test Windows speech. Say “stop listening” to end early.</p>
+<div hidden aria-hidden="true" id="micSteps"><i></i><i></i><i></i></div>
 <meter id="micLevel" aria-label="Microphone level" min="0" max="100" value="0" hidden></meter>
 <div role="status" id="micPrompt"></div><div id="micScore" class="small"></div>
 </div>
