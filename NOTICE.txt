@@ -52,3 +52,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The full Windows installer redistributes Qwen Team's Qwen2.5-0.5B-Instruct Q4_K_M model under Apache License 2.0 (Qwen2.5-LICENSE.txt) and llama.cpp under the MIT license (llama.cpp-LICENSE.txt). The upstream model weights are not modified.
+
+DM Sans and Fraunces are distributed with the website under the SIL Open Font License 1.1. The copyright notices and license are in website/FONT-LICENSE.txt.
