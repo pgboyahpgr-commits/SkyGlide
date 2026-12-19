@@ -34,6 +34,26 @@
     }
   };
   let scene = 'arrange', phase = 'ready', timer = null, token = 0;
+  const anime = window.anime;
+  const blips = frame.querySelectorAll('.wave i');
+  let pulse = null, stageMotion = null;
+  function stopMotion() {
+    pulse?.revert();
+    stageMotion?.revert();
+    pulse = stageMotion = null;
+  }
+  function showMotion() {
+    stopMotion();
+    if (!anime?.animate || motion?.matches || document.hidden) return;
+    if (phase === 'playing' && blips.length) {
+      pulse = anime.animate(blips, {
+        scaleY: [.4, 1, .4], duration: 350, delay: anime.stagger(52), loop: 2, ease: 'inOutSine'
+      });
+    } else if (phase === 'done' && scene === 'find') {
+      const target = frame.querySelector?.('.faux-main em');
+      if (target) stageMotion = anime.animate(target, {scale:[1,1.1,1],duration:480,ease:'inOutSine'});
+    }
+  }
   function invalidate() {
     token++;
     if (timer !== null) { clearTimeout(timer); timer = null; }
@@ -58,6 +78,7 @@
     playLabel.textContent = ({playing:'Pause demo', paused:'Resume demo', awaiting:'Awaiting choice', done:'Replay demo', cancelled:'Replay demo'})[phase] || 'Play demo';
     if (glyph) glyph.textContent = phase === 'playing' ? 'Ⅱ' : '▶';
     state.textContent = ({playing:config.busy, paused:'Demo paused', awaiting:config.busy, done:config.done, cancelled:'Step cancelled'})[phase] || 'Ready for your command';
+    showMotion();
     feedback.textContent = ({playing:config.progress, paused:'Animation paused. Resume or reset the demo.', awaiting:config.progress, done:config.result, cancelled:'Cancelled. The sample window stayed where it was.'})[phase] || 'No microphone or screen access in this demo.';
   }
   function reset(next = scene) {
@@ -98,8 +119,34 @@
     choices.find(btn => btn.dataset.mode === scene)?.focus({preventScroll:true});
     // The native fragment link still navigates to #demo.
   });
-  motion?.addEventListener?.('change', event => { if (event.matches) finish(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'playing') pause(); });
+  motion?.addEventListener?.('change', event => { if (event.matches) { stopMotion(); finish(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopMotion(); if (phase === 'playing') pause(); }
+  });
   if (window.addEventListener) window.addEventListener('pagehide', () => reset());
   draw();
+
+  // Style-only progressive enhancement. The previews are visible before JS and never loop.
+  if (anime?.animate && !motion?.matches && 'IntersectionObserver' in window) {
+    const visibleMotion = new Set();
+    const observer = new window.IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        if (motion?.matches || document.hidden) continue;
+        const run = anime.animate(entry.target,{translateY:[9,0],duration:420,ease:'outCubic',
+          onComplete: animation => visibleMotion.delete(animation)});
+        visibleMotion.add(run);
+      }
+    }, {threshold:.32});
+    function clearDecorativeMotion() {
+      observer.disconnect();
+      for (const run of visibleMotion) run.revert();
+      visibleMotion.clear();
+    }
+    for (const graphic of document.querySelectorAll('.mini-voice,.mini-window,.mini-review')) observer.observe(graphic);
+    motion?.addEventListener?.('change', event => { if (event.matches) clearDecorativeMotion(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearDecorativeMotion(); });
+    window.addEventListener('pagehide', clearDecorativeMotion);
+  }
 })();

@@ -14,18 +14,24 @@ class Element extends EventTarget {
   focus() { this.focused=true; }
   click() { if(!this.disabled)this.dispatchEvent(new Event('click')); }
 }
-function page(reduce=false) {
+function page(reduce=false, withAnime=false) {
   const el=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new Element()]));
   const buttons=[...html.matchAll(/data-mode="([^"]+)"/g)].map(([,mode])=>Object.assign(new Element(),{dataset:{mode}}));
   const links=[...html.matchAll(/data-example="([^"]+)"/g)].map(([,example])=>Object.assign(new Element(),{dataset:{example}}));
-  const frame=new Element(); frame.querySelectorAll=()=>buttons;
+  const frame=new Element(), blips=Array.from({length:4},()=>new Element()), target=new Element();
+ frame.querySelectorAll=selector=>selector === '.wave i' ? blips : buttons;
+ frame.querySelector=selector=>selector === '.faux-main em' ? target : null;
   const glyph=new Element(); el.play.querySelector=()=>glyph;
   const document=Object.assign(new EventTarget(), {hidden:false,querySelector:()=>frame,getElementById:id=>el[id],querySelectorAll:()=>links});
   const motion=Object.assign(new EventTarget(),{matches:reduce});
   const window=Object.assign(new EventTarget(),{matchMedia:()=>motion});
-  const timers=[];
+  const timers=[], animations=[];
+ if(withAnime)window.anime={stagger:ms=>ms,animate(target, options){
+   const call={target,options,reverted:false,revert(){this.reverted=true;}};
+   animations.push(call);return call;
+ }};
   vm.runInNewContext(js,{document,window,setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){}});
-  return {el,buttons,links,frame,timers,motion,document,window};
+  return {el,buttons,links,frame,timers,motion,document,window,animations,blips,target};
 }
 test('ready, play, pause, resume, reset, replay are deterministic even if a cancelled callback runs',()=>{
  const {el,frame,timers}=page();
@@ -87,12 +93,28 @@ test('motion preference skips transit, not the decision, and status remains read
  assert.equal(el['trace-outcome-label'].textContent,'Outcome');assert.equal(timers.length,0);
  el.allow.click();assert.equal(el['trace-outcome'].attrs['aria-current'],'step');
 });
-test('the feature drawing is decorative, static without motion support, and never grabs scroll',()=>{
+test('the landing assets are same-origin and previews do not hijack scroll or focus',()=>{
  const css=readFileSync(join(root,'site.css'),'utf8');
- assert.match(html,/<svg class="signal-map"[^>]*aria-hidden="true"[^>]*focusable="false"/);
- assert.match(html,/<path id="signal-route" pathLength="1"/);
- assert.match(css,/@supports \(animation-timeline:view\(\)\)\{\s*@media \(prefers-reduced-motion:no-preference\)\{/);
- assert.match(css,/\.signal-ink\{stroke-dasharray:1;animation:ink-route linear both;animation-timeline:--field-map;/);
  assert.doesNotMatch(js,/addEventListener\(['"](?:wheel|scroll|touchmove)['"]/);
- assert.equal((html.match(/<ol class="trace-steps" aria-label="Demo stages">/g)||[]).length,1);
+ assert.match(html,/<script defer src="vendor\/anime-4\.2\.2\.umd\.min\.js">/);
+ assert.match(css,/@media \(prefers-reduced-motion:reduce\)/);
+ assert.match(html,/<ol class="trace-steps" aria-label="Demo stages">/);
+ assert.equal((html.match(/class="feature-preview [^"]+" aria-hidden="true"/g)||[]).length,3);
+ for(const [,url] of html.matchAll(/\bsrc="([^"]+)"/g)) assert.doesNotThrow(()=>readFileSync(join(root,url)));
+});
+test('animations are optional, cease on pause, hide or preference change and never advance review',()=>{
+ const {el,frame,buttons,timers,motion,document,animations,blips,target}=page(false,true);
+ assert.equal(animations.length,0);
+ el.play.click();assert.equal(animations[0].target,blips);
+ el.play.click();assert.equal(animations[0].reverted,true);
+ buttons[1].click();el.play.click();timers.at(-1)();
+ assert.equal(animations[1].reverted,true);assert.equal(animations[2].target,target);
+ document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+ assert.equal(animations[2].reverted,true);
+ document.hidden=false;
+ buttons[2].click();el.play.click();assert.equal(animations.length,3);assert.equal(frame.dataset.progress,'1');
+ el.cancel.click();buttons[0].click();el.play.click();motion.matches=true;
+ motion.dispatchEvent(Object.assign(new Event('change'),{matches:true}));
+ assert.equal(animations[3].reverted,true);assert.equal(frame.dataset.progress,'2');
+ el.play.click();assert.equal(animations.length,4);
 });

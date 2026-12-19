@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 430" preserveAspectRatio="xMidYMid slice">
+ <defs>
+  <linearGradient id="ground" x2=".27" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#11182e"/><stop offset="1" stop-color="#332343"/></linearGradient>
+  <linearGradient id="indigo" x2="1" y2=".9" gradientUnits="objectBoundingBox"><stop stop-color="#6d78aa"/><stop offset=".44" stop-color="#243b6b"/><stop offset="1" stop-color="#131e37"/></linearGradient>
+  <linearGradient id="blue" x2=".7" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#a9b9ea"/><stop offset=".31" stop-color="#5c73ad"/><stop offset=".78" stop-color="#334169"/><stop offset="1" stop-color="#1e263f"/></linearGradient>
+  <linearGradient id="warm" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ffe4cd"/><stop offset=".36" stop-color="#ec9c7e"/><stop offset=".77" stop-color="#864d63"/><stop offset="1" stop-color="#442843"/></linearGradient>
+  <radialGradient id="faint"><stop stop-color="#f1a397" stop-opacity=".7"/><stop offset="1" stop-color="#a45977" stop-opacity="0"/></radialGradient>
+ </defs>
+ <path fill="url(#ground)" d="M0 0h750v430H0z"/>
+ <ellipse cx="271" cy="405" rx="446" ry="214" fill="url(#faint)"/>
+ <path fill="url(#indigo)" d="M-70 408C151 53 354 238 858-7l41 373c-236-110-447 84-706 111H-70z"/>
+ <path fill="url(#blue)" d="M-100 433C114 41 333 350 812 83l-28 72c-346 215-607-43-751 322z"/>
+ <path fill="url(#indigo)" d="M-57 459C97 146 418 341 804 141l33 94C364 556 288 285 87 479z"/>
+ <path fill="url(#warm)" d="M-84 474C176 193 362 451 793 214l26 76C336 555 199 352 2 515z"/>
+ <path fill="url(#blue)" d="M-100 512C89 255 310 521 793 279l13 69c-230 118-406 117-538 108-197-15-247 25-304 92z"/>
+ <path fill="none" stroke="#ffcab0" stroke-opacity=".35" d="M-84 474C176 193 362 451 793 214M-82 491C126 234 366 477 801 238"/>
+ <path fill="none" stroke="#c4d3ff" stroke-opacity=".25" d="M-100 433C114 41 333 350 812 83M-57 459C97 146 418 341 804 141"/>
+</svg>
