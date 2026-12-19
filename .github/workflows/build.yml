@@ -152,6 +152,13 @@ jobs:
           script: |
             bash android/check-candidate.sh
             gradle -p android connectedDebugAndroidTest
+            if [ "${{ matrix.api }}" = "35" ]; then bash android/render-gallery.sh; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.api == 35
+        with:
+          name: Android-gallery
+          path: gallery/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -260,7 +267,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.6
+      TAG: v0.12.0-rc.7
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -278,6 +285,11 @@ jobs:
         with:
           name: SkyGlide-Android-candidate
           path: downloads
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.version.outputs.published != 'true'
+        with:
+          name: Android-gallery
+          path: downloads/gallery
       - name: Check the Windows and Android downloads
         if: steps.version.outputs.published != 'true'
         working-directory: downloads
@@ -308,6 +320,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 6" \
-            --notes "New in RC6 — logo-led Android home, automatic on-device routing, microphone recovery and a compact Windows request bar. Quit the older app from its tray menu before installing. For shortcut-free navigation, choose Open SkyGlide when I sign in during setup, then Tools → Offline speech → Voice standby → Save and listen. Say Hey SkyGlide, scroll down. Standby uses your mic locally. Say Go to sleep to wait or Stop listening to mute. The x64 installer includes local Whisper for AVX2 PCs. Select and test your mic in Tools. Clicks and typing still require approval. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
-            SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt
+            --title "SkyGlide 0.12.0 release candidate 7" \
+            --notes "New in RC7 — Android microphone readiness, animated results, practice selection and review cards. The four gallery images show the app on a clean Android 15 test emulator. Quit the older app from its tray menu before installing. For shortcut-free navigation, choose Open SkyGlide when I sign in during setup, then Tools → Offline speech → Voice standby → Save and listen. Say Hey SkyGlide, scroll down. Standby uses your mic locally. Say Go to sleep to wait or Stop listening to mute. The x64 installer includes local Whisper for AVX2 PCs. Select and test your mic in Tools. Clicks and typing still require approval. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
+            SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png
