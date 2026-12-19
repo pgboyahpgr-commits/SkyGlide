@@ -135,3 +135,16 @@ test('hero leads to the actual simulator, preserves the blue icon, and does not 
  assert.doesNotMatch(html,/class="story-canvas"/);
  assert.match(js,/Only a fictional, non-mutating search example autoplays once/);
 });
+
+test('the selected demo and feature cards are linked without starting a decision',()=>{
+ const {el, frame, links}=page();
+ assert.equal(el['example-detail'].attrs.href,'#feature-arrange');
+ links[2].click();
+ assert.equal(frame.dataset.scene,'review');
+ assert.equal(frame.dataset.phase,'ready');
+ assert.equal(frame.dataset.handoff,'1');
+ assert.equal(el['example-detail'].attrs.href,'#feature-review');
+ assert.equal(el['review-controls'].hidden,true);
+ el.play.click();
+ assert.equal(frame.dataset.phase,'awaiting');
+});

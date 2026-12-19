@@ -1,0 +1,28 @@
+/* State-led motion only: no automatic scrolling or repeating illustration. */
+.demo-mast{min-height:33px;gap:8px}
+.motion-toggle{display:inline-flex;align-items:center;gap:5px;border:1px solid #cbd8e8;background:#fff;color:#354e70;border-radius:5px;padding:4px 7px;font:650 .66rem/1.2 var(--mono);letter-spacing:.025em;min-height:28px;white-space:nowrap}
+.motion-toggle svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}.motion-toggle:hover{background:#eef4ff}.motion-toggle[aria-pressed=true]{color:#1e4e9d;border-color:#a6bee6}.motion-toggle:disabled{color:#506481;border-style:dashed}.example-detail{font-size:.69rem;font-weight:650;color:#294f91;text-underline-offset:3px;white-space:nowrap;justify-self:end;min-height:24px;display:flex;align-items:center;gap:3px}
+.trace{grid-template-columns:auto minmax(0,1fr) auto}.trace-steps li{position:relative;isolation:isolate}.trace-steps li::before{content:'';position:absolute;z-index:-1;inset:-2px 0;transform:scaleX(0);transform-origin:left;background:#deeafb;border-radius:5px;pointer-events:none}.console .trace-steps li[aria-current="step"]{background:transparent}.trace-steps li[aria-current="step"]::before{transform:scaleX(1)}
+.card[id]{scroll-margin-top:18px}.card[id]:target{outline:2px solid #3772ce;outline-offset:3px}.feature-preview{isolation:isolate}.scene-index{position:absolute;top:10px;left:12px;font:650 .63rem/1.4 var(--mono);letter-spacing:.085em;color:#405672;background:#f9fbffe7;border:1px solid #aebdd0;border-radius:4px;padding:2px 5px;z-index:2;pointer-events:none}
+@media (max-width:700px){.trace{grid-template-columns:minmax(0,1fr) auto}.trace-title{display:none}.example-detail{font-size:.62rem}}
+@media (max-width:500px){.trace{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding-inline:7px}.trace-steps li{font-size:.68rem;padding-inline:3px}.trace-steps li:not(:first-child)::after{max-width:6px}.example-detail{font-size:.59rem;white-space:normal;line-height:1.08}}
+@media (prefers-reduced-motion:no-preference) {
+ html[data-motion="on"] .trace-steps li::before{transition:transform .37s cubic-bezier(.19,.75,.22,1)}
+ html[data-motion="on"] .console[data-scene="review"][data-phase="awaiting"] #review-controls{animation:waiting 460ms cubic-bezier(.2,.74,.24,1) both}
+ html[data-motion="on"] [data-motion-playing] .scene-index{animation:mark-index .48s ease-out both}
+ html[data-motion="on"] [data-motion-playing] .mini-voice{animation:lift-dock .83s cubic-bezier(.19,.78,.31,1) both}
+ html[data-motion="on"] [data-motion-playing] .mini-wave i{animation:wave-pass .65s ease-in-out .33s both}
+ html[data-motion="on"] [data-motion-playing] .mini-wave i:nth-child(2n){animation-delay:.40s}
+ html[data-motion="on"] [data-motion-playing] .mini-wave i:nth-child(3n){animation-delay:.48s}
+ html[data-motion="on"] [data-motion-playing] .mini-pointer{animation:point-to-search .86s cubic-bezier(.19,.75,.25,1) both}
+ html[data-motion="on"] [data-motion-playing] .mini-window b{animation:target-mark .34s ease-out .58s both}
+ html[data-motion="on"] [data-motion-playing] .mini-review{animation:lay-down-review .73s cubic-bezier(.21,.74,.28,1) both}
+}
+html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@keyframes mark-index{from{transform:translateX(-5px);opacity:.75}to{transform:none;opacity:1}}
+@keyframes waiting{from{opacity:.72;translate:0 4px}to{opacity:1;translate:none}}
+@keyframes lift-dock{from{translate:0 13px;rotate:-3deg;opacity:.76}to{translate:none;rotate:none;opacity:1}}
+@keyframes wave-pass{0%,100%{scale:1 .65}45%{scale:1 1.25}}
+@keyframes point-to-search{from{translate:25px 21px;rotate:12deg;opacity:.58}to{translate:none;rotate:none;opacity:1}}
+@keyframes target-mark{from{outline:2px solid transparent;outline-offset:3px}to{outline:2px solid #975d38;outline-offset:1px}}
+@keyframes lay-down-review{from{translate:0 14px;rotate:-5deg;opacity:.68}to{translate:none;rotate:none;opacity:1}}

@@ -10,6 +10,7 @@
   const allow = get('allow'), cancel = get('cancel');
   const feedback = get('feedback'), state = get('bar-state');
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const motionAllowed = () => !motion?.matches && document.documentElement?.dataset.motion !== 'off';
   const stops = ['trace-request','trace-action','trace-outcome'].map(get);
   const actionLabel = get('trace-action-label'), outcomeLabel = get('trace-outcome-label');
   const traceVerb = {arrange:'Snap',find:'Locate',review:'Review'};
@@ -44,7 +45,7 @@
   }
   function showMotion() {
     stopMotion();
-    if (!anime?.animate || motion?.matches || document.hidden) return;
+    if (!anime?.animate || !motionAllowed() || document.hidden) return;
     if (phase === 'playing' && blips.length) {
       pulse = anime.animate(blips, {
         scaleY: [.4, 1, .4], duration: 350, delay: anime.stagger(52), loop: 2, ease: 'inOutSine'
@@ -65,6 +66,7 @@
     frame.dataset.scene = scene;
     frame.dataset.progress = String(p);
     frame.dataset.phase = phase;
+    get('example-detail')?.setAttribute('href', '#feature-'+scene);
     frame.dataset.paused = String(phase === 'paused');
     // A display of the existing state, not a second animation clock.
     stops.forEach((stop,index) => stop?.setAttribute('aria-current', index === Math.min(p,2) ? 'step' : 'false'));
@@ -99,7 +101,7 @@
       return;
     }
     phase = 'playing'; draw();
-    if (motion?.matches) { finish(); return; }
+    if (!motionAllowed()) { finish(); return; }
     const current = token;
     timer = setTimeout(() => { if (current === token) finish(); }, 950);
   }
@@ -120,10 +122,19 @@
   for (const btn of choices) btn.addEventListener('click', () => reset(btn.dataset.mode));
   for (const a of shortcuts) a.addEventListener('click', () => {
     reset(a.dataset.example);
-    choices.find(btn => btn.dataset.mode === scene)?.focus({preventScroll:true});
-    // The native fragment link still navigates to #demo.
+    const handoff = frame.dataset.handoff = String((Number(frame.dataset.handoff) || 0) + 1);
+    const selected = choices.find(btn => btn.dataset.mode === scene);
+    selected?.focus({preventScroll:true});
+    // Native fragment navigation finishes after this handler. Refocus the
+    // selected example after it without overriding the browser's scroll.
+    window.requestAnimationFrame?.(() => {
+      if (frame.dataset.handoff === handoff && scene === a.dataset.example && phase === 'ready') {
+        selected?.focus({preventScroll:true});
+      }
+    });
   });
   motion?.addEventListener?.('change', event => { if (event.matches) { stopMotion(); finish(); } });
+  document.addEventListener('skyglide:motionchange',()=>{if(!motionAllowed()){stopMotion();if(phase==='playing')pause();}});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopMotion(); if (phase === 'playing') pause(); }
   });
@@ -144,7 +155,7 @@
   if ('IntersectionObserver' in window) {
     const firstView = new window.IntersectionObserver(entries=>{
       for(const entry of entries){
-        if(!entry.isIntersecting || demoSeen || document.hidden || motion?.matches)continue;
+        if(!entry.isIntersecting || demoSeen || document.hidden || !motionAllowed())continue;
         demoSeen=true;
         firstView.disconnect();
         // Only a fictional, non-mutating search example autoplays once.
@@ -157,27 +168,4 @@
     window.addEventListener('pagehide',()=>firstView.disconnect());
   }
 
-  // Style-only progressive enhancement. The previews are visible before JS and never loop.
-  if (anime?.animate && !motion?.matches && 'IntersectionObserver' in window) {
-    const visibleMotion = new Set();
-    const observer = new window.IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        if (motion?.matches || document.hidden) continue;
-        const run = anime.animate(entry.target,{translateY:[9,0],duration:420,ease:'outCubic',
-          onComplete: animation => visibleMotion.delete(animation)});
-        visibleMotion.add(run);
-      }
-    }, {threshold:.32});
-    function clearDecorativeMotion() {
-      observer.disconnect();
-      for (const run of visibleMotion) run.revert();
-      visibleMotion.clear();
-    }
-    for (const graphic of document.querySelectorAll('.mini-voice,.mini-window,.mini-review')) observer.observe(graphic);
-    motion?.addEventListener?.('change', event => { if (event.matches) clearDecorativeMotion(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) clearDecorativeMotion(); });
-    window.addEventListener('pagehide', clearDecorativeMotion);
-  }
 })();
