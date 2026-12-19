@@ -32,7 +32,7 @@ internal object PhoneCommands {
     }
 
     fun parse(raw: String, choices: List<String>, last: String?): PhoneResult {
-        if (raw.length > 200 || raw.any { it.isISOControl() }) return PhoneResult.Unknown
+        if (raw.length > 200 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return PhoneResult.Unknown
         val input = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
         val q = input.lowercase().removePrefix("please ")
         val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))

@@ -35,6 +35,25 @@ class GuideDeviceTest {
         }
     }
 
+    @Test fun phoneToolsAndCompanionStayLocal() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        ActivityScenario.launch(Main::class.java).use {
+            ui.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Sky").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Phone tools").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Where is Tide?").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Tide").assertIsSelected()
+            ui.onNodeWithText("Open it").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("You opened Tide.", substring = true).assertExists()
+            ui.onNodeWithText("Close").performClick()
+            ui.onNodeWithText("Change list").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Dawn").assertExists()
+            ui.onNodeWithText("Tide").assertDoesNotExist()
+        }
+        assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+    }
+
     @Test fun launchAndReviewDoNotOpenTheMicrophone() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)

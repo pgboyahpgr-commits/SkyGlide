@@ -78,9 +78,22 @@ class Cue : AccessibilityService() {
         PixelFormat.TRANSLUCENT
     )
 
+    // Keep the overlay touch target the same size for vector and photographic artwork.
+    private fun ImageButton.bindAvatar(avatar: Avatar) {
+        if (avatar == Avatar.SKY) {
+            val art = android.graphics.BitmapFactory.decodeResource(resources, avatar.drawable,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return setImageResource(R.drawable.icon)
+            val side = minOf(art.width, art.height) * 5 / 8
+            val crop = android.graphics.Bitmap.createBitmap(art, (art.width - side) / 2,
+                (art.height - side) / 2, side, side)
+            setImageDrawable(androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(resources, crop)
+                .apply { isCircular = true })
+        } else setImageResource(avatar.drawable)
+    }
+
     internal fun refreshAvatar() {
         val icon = button as? ImageButton ?: return
-        icon.setImageResource(avatar().drawable)
+        icon.bindAvatar(avatar())
         icon.scaleX = .84f
         icon.scaleY = .84f
         icon.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
@@ -131,9 +144,12 @@ class Cue : AccessibilityService() {
     override fun onServiceConnected() {
         service = WeakReference(this)
         if (button != null) return
-        val placement = layout(-2, -2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        val size = (56 * resources.displayMetrics.density).toInt()
+        val placement = layout(size, size).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
         button = CompanionButton(placement).apply {
-            setImageResource(avatar().drawable)
+            setPadding(0, 0, 0, 0)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            bindAvatar(this@Cue.avatar())
             contentDescription = getString(R.string.review_voice)
             setBackgroundColor(0)
             setOnClickListener { if (stopVoice != null || followingUntil != 0L) cancel() else begin() }

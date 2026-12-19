@@ -19,7 +19,7 @@ class PhoneCommandsTest {
         assertEquals(Destination.CAMERA, (parse("Open Camera") as PhoneResult.Preview).target)
         assertEquals(Destination.WIFI, (parse("Open Wi-Fi settings") as PhoneResult.Preview).target)
         assertEquals(Destination.APP, (parse("Open intent://bad") as PhoneResult.Preview).target)
-        for (s in listOf("don't open camera", "tap Pay", "Confirm", "1+2;open camera", "open\nSettings", "5 minutes then send")) {
+        for (s in listOf("don't open camera", "tap Pay", "Confirm", "1+2;open camera", "open\nSettings", "search for \u202ebad", "map \u2066private", "5 minutes then send")) {
             assertEquals(PhoneResult.Unknown, parse(s))
         }
     }

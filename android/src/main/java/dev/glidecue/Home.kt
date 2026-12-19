@@ -74,7 +74,7 @@ internal fun Home(host: Main) {
     var last by remember { mutableStateOf<String?>(null) }
     var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
     var avatar by remember { mutableStateOf(host.avatar()) }
-    var nano by remember { mutableStateOf(false) }
+    var nano by remember { mutableStateOf(prefs.getBoolean("nano", false)) }
     var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
     val scroll = rememberScrollState()
     val resultView = remember { BringIntoViewRequester() }
@@ -140,6 +140,7 @@ internal fun Home(host: Main) {
             }
             is PhoneResult.Preview -> {
                 if (result.target == Destination.APP) {
+                    command = "Open ${result.value}"
                     show(Sheet.APPS)
                 } else {
                     review(result)
@@ -315,7 +316,7 @@ internal fun Home(host: Main) {
                                 }
                                 Page.SETTINGS -> {
                                     Heading("Model and privacy")
-                                    Action(if (nano) "Gemini Nano" else "Local commands") { show(Sheet.MODEL) }
+                                    Action(if (nano) "Model · Gemini Nano" else "Model · Local commands") { show(Sheet.MODEL) }
                                     Text("Screen images stay private. SkyGlide uses visible labels for approved guidance. It never sends your screen to a model.")
                                     Action("Accessibility · " + if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
                                     Action("Microphone · " + if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
@@ -358,6 +359,7 @@ internal fun Home(host: Main) {
                 sheet = null
                 if (it) go(Page.HOME) else clear()
                 nano = it
+                prefs.edit { putBoolean("nano", it) }
             }, {
                 sheet = null
                 submit(it)

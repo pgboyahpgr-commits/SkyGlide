@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.Context
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import android.os.Bundle
 import android.provider.Settings
@@ -48,7 +51,7 @@ internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit
 }
 
 internal enum class Avatar(val title: String, val drawable: Int) {
-    PLANE("Joy", R.drawable.icon), FOX("Ember", R.drawable.fox),
+    SKY("Sky", R.drawable.sky), PLANE("Joy", R.drawable.icon), FOX("Ember", R.drawable.fox),
     SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon),
     ROBOT("Bolt", R.drawable.robot), CAT("Iris", R.drawable.cat),
     ASTRONAUT("Astro", R.drawable.astronaut), ORB("Halo", R.drawable.orb)
@@ -56,22 +59,27 @@ internal enum class Avatar(val title: String, val drawable: Int) {
 
 internal fun Context.avatar(): Avatar {
     val name = getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("avatar", null)
-    return Avatar.entries.firstOrNull { it.name == name } ?: Avatar.PLANE
+    return Avatar.entries.firstOrNull { it.name == name } ?: Avatar.SKY
 }
 
 @Composable
 internal fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
     Text("Floating companion", style = MaterialTheme.typography.titleMedium)
-    for (row in Avatar.entries.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val palette = MaterialTheme.colorScheme
+    for (row in Avatar.entries.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (item in row) {
             val active = item == selected
             Surface(
                 modifier = Modifier.weight(1f).selectable(active, role = Role.RadioButton) { choose(item) },
-                color = if (active) colors.primaryContainer else colors.surfaceVariant,
+                color = if (active) palette.primaryContainer else palette.surfaceVariant,
+                contentColor = if (active) palette.onPrimaryContainer else palette.onSurfaceVariant,
+                border = if (active) androidx.compose.foundation.BorderStroke(2.dp, palette.primary) else null,
                 shape = MaterialTheme.shapes.large
             ) {
                 Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painterResource(item.drawable), null, Modifier.size(46.dp))
+                    val icon = Modifier.size(46.dp)
+                    Image(painterResource(item.drawable), null,
+                        if (item == Avatar.SKY) icon.clip(CircleShape).scale(1.6f) else icon)
                     Text(item.title, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -102,7 +110,7 @@ class Main : ComponentActivity() {
 }
 
 @Composable
-private fun ReviewSheet(content: @Composable ColumnScope.() -> Unit) {
+private fun ReviewSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     MaterialTheme(colorScheme = colors) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
             Surface(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(.85f),
@@ -113,8 +121,7 @@ private fun ReviewSheet(content: @Composable ColumnScope.() -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Image(painterResource(R.drawable.icon), null, Modifier.size(40.dp))
                         Text("Ask SkyGlide", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                        val activity = androidx.compose.ui.platform.LocalContext.current as? Request
-                        if (activity != null) TextButton({ activity.finish() }) { Text("Close") }
+                        TextButton(onClose) { Text("Close") }
                     }
                     content()
                 }
@@ -174,7 +181,7 @@ class Request : ComponentActivity() {
             val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
             var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
             val action = Natural().resolve(command, 0L)
-            ReviewSheet {
+            ReviewSheet(onClose = { finish() }) {
                 Text(app, color = colors.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
