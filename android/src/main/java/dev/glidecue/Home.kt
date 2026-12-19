@@ -144,6 +144,7 @@ internal fun Home(host: Main) {
     }
     fun submit(text: String, spoken: Boolean = false) {
         focus.clearFocus()
+        if (!spoken) voice.stop()
         if (text.isBlank()) { feedback = "Try “18 times 4” or “Open camera”."; return }
         if (endConversation(text)) { clear(); return }
         if (spoken && pending != null) return
@@ -253,7 +254,7 @@ internal fun Home(host: Main) {
                     .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     key(page) {
                         if (page == Page.HOME) {
-                            Hero({ go(Page.SETTINGS) }, voice.running)
+                            Hero({ go(Page.SETTINGS) }, voice.phase)
                         } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
                             Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
@@ -290,15 +291,32 @@ internal fun Home(host: Main) {
                                         }
                                     }
                                 }
-                                if (!voice.running && voice.caption.isNotBlank()) Text(voice.caption)
+                                if (!voice.running && voice.caption.isNotBlank()) {
+                                    Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                    TextButton({ talk() }) { Text("Voice setup and speech test") }
+                                }
                                 if (pending != null || feedback.isNotBlank()) Column(
                                     Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (feedback.isNotBlank()) Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                        color = palette.primary, style = MaterialTheme.typography.titleMedium)
+                                    if (feedback.isNotBlank()) key(feedback) {
+                                        val arrive = remember { Animatable(0f) }
+                                        LaunchedEffect(Unit) { arrive.animateTo(1f, tween(240)) }
+                                        Surface(Modifier.fillMaxWidth().graphicsLayer {
+                                            translationY = 8.dp.toPx()*(1f-arrive.value)
+                                            alpha = .55f + .45f*arrive.value
+                                        }, shape = RoundedCornerShape(18.dp), color = palette.secondaryContainer) {
+                                            Text(feedback, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                                color = palette.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+                                        }
+                                    }
                                     pending?.let { task ->
-                                        ElevatedCard {
+                                        val reveal = remember { Animatable(0f) }
+                                        LaunchedEffect(Unit) { reveal.animateTo(1f, tween(230)) }
+                                        ElevatedCard(Modifier.fillMaxWidth().graphicsLayer {
+                                            translationY = 12.dp.toPx()*(1f-reveal.value)
+                                            alpha = .65f + .35f*reveal.value
+                                        }) {
                                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(task.description, style = MaterialTheme.typography.titleMedium)
                                                 selected?.let { Text(it.component.packageName) }
@@ -319,7 +337,7 @@ internal fun Home(host: Main) {
                                         Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("  Phone tools") }
+                                        TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("Phone tools", Modifier.padding(start = 8.dp)) }
                                         TextButton({ go(Page.SETTINGS) }) { Text("Screen access") }
                                     }
                                     TextButton({ talk() }, Modifier.align(Alignment.CenterHorizontally)) {
@@ -430,7 +448,8 @@ private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit
 }
 
 @Composable
-private fun Hero(settings: () -> Unit, listening: Boolean) {
+private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase) {
+    val listening = phase == HomeVoice.Phase.READY
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -441,11 +460,27 @@ private fun Hero(settings: () -> Unit, listening: Boolean) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                drawCircle(Color(0xfffff4cf), h * .105f, Offset(.76f*w, .395f*h))
+                val sun = Offset(.76f*w, (.395f + .13f*(1f-flight.value))*h)
+                drawCircle(Color(0x36fff4cf), h * .15f, sun)
+                drawCircle(Color(0xfffff4cf), h * .105f, sun)
+                // The line follows the entrance and brightens only when recognition is ready.
+                val arc = Path().apply {
+                    moveTo(-.03f*w, .48f*h)
+                    cubicTo(.18f*w, .26f*h, .18f*w, .65f*h, w*.48f, h*.50f)
+                }
+                drawPath(arc, Color.White.copy(alpha = flight.value*(.58f + lift*.38f)),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()))
+                for (i in 0..2) {
+                    val x = (.17f + .035f*i) * w
+                    val y = (.328f - .025f*i + .012f*(i%2)) * h
+                    drawCircle(Color.White.copy(alpha = flight.value), (1.5f + i*.3f).dp.toPx(), Offset(x,y))
+                }
                 // Three overlapping ridges leave a clear horizon around the mark.
                 listOf(Color(0xffa6c3e1), Color(0xff718ec6), paper).forEachIndexed { i, fill ->
-                    val y = h * (.58f + .14f*i)
-                    val bend = if (i == 1) .30f*h else -.31f*h
+                    val y = h * (.58f + .14f*i + .035f*(1f-flight.value)*(i+1))
+                    val drift = 1f - flight.value
+                    val bend = (if (i == 1) .30f*h else -.31f*h) * (1f + drift*(i+1)*.25f)
+
                     drawPath(Path().apply {
                         moveTo(0f, y)
                         cubicTo(.32f*w, y+bend, .61f*w, y-bend, w, y-.06f*h)
@@ -474,9 +509,14 @@ private fun Hero(settings: () -> Unit, listening: Boolean) {
             }
         }
     }
-    Text(if (listening) "I’m listening." else "Hi, I’m Glide.", fontWeight = FontWeight.SemiBold,
+    Text(phase.heading, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
-    Text(if (listening) "Say “Stop” when you’re done." else "What can I do on your phone?",
+    Text(when (phase) {
+        HomeVoice.Phase.IDLE -> "What can I do on your phone?"
+        HomeVoice.Phase.READY -> "Say “Stop” when you’re done."
+        HomeVoice.Phase.THINKING -> "Checking your request on this device."
+        else -> "Wait for the listening signal."
+    },
         Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
         textAlign = TextAlign.Center, color = Color(0xff525965), fontSize = 17.sp)
 }
@@ -513,8 +553,9 @@ private fun Tools(choices: List<String>, last: String?, quick: Boolean, direct: 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         choices.forEachIndexed { i, label ->
             val chosen = label == last
+            val elevation by animateFloatAsState(if (chosen) -4f else 0f, tween(240), label = "Practice lift")
             val outline by animateColorAsState(if (chosen) colors.primary else Color.Transparent, label = "Practice selection")
-            Surface(onClick = { run("Open $label") }, modifier = Modifier.weight(1f).semantics { selected = chosen },
+            Surface(onClick = { run("Open $label") }, modifier = Modifier.weight(1f).graphicsLayer { translationY = elevation.dp.toPx() }.semantics { selected = chosen },
                 color = colors.surface, shape = RoundedCornerShape(20.dp), border = BorderStroke(3.dp, outline)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Landscape(i == 0, label == "Dawn" || label == "Cove")

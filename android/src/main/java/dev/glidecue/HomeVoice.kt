@@ -11,6 +11,13 @@ import androidx.compose.runtime.*
 
 /** One foreground session. Identity checks drop late callbacks after cancellation. */
 internal class HomeVoice(private val context: Context) {
+    enum class Phase(val heading: String) {
+        IDLE("Hi, I’m Glide."), STARTING("Starting voice…"),
+        READY("I’m listening."), THINKING("Processing…"),
+        RETRY("Trying again…"), BETWEEN("Next request…")
+    }
+    var phase by mutableStateOf(Phase.IDLE)
+        private set
     var running by mutableStateOf(false)
         private set
     var caption by mutableStateOf("")
@@ -39,6 +46,7 @@ internal class HomeVoice(private val context: Context) {
     private fun listen(ticket: Int, onCommand: (String) -> Unit) {
         if (!running || session != ticket) return
         if (!unlocked()) return stop()
+        phase = Phase.STARTING
         caption = "Starting local speech…"
         try {
             val local = GuideSpeech.LOCAL.create(context)
@@ -63,6 +71,7 @@ internal class HomeVoice(private val context: Context) {
                     onCommand(words)
                 } else misses++
                 if (!running) return
+                phase = Phase.BETWEEN
                 caption = "Waiting for speech…"
                 handler.postDelayed({ listen(ticket, onCommand) }, silenceDelay(misses))
             }
@@ -70,13 +79,15 @@ internal class HomeVoice(private val context: Context) {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (!current()) return
                     awaitSpeech()
+                    phase = Phase.READY
                     caption = "Listening · say “Stop” to end"
                 }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
-                override fun onBeginningOfSpeech() { if (current()) awaitSpeech() }
+                override fun onBeginningOfSpeech() { if (current()) { phase = Phase.READY; awaitSpeech() } }
                 override fun onEndOfSpeech() {
                     if (!current()) return
                     meter.reset()
+                    phase = Phase.THINKING
                     caption = "Processing on this device…"
                     arm(8000, "No result from the speech service. Tap the mic to retry.")
                 }
@@ -88,6 +99,7 @@ internal class HomeVoice(private val context: Context) {
                         handler.removeCallbacks(timeout)
                         release()
                         busyRetries++
+                        phase = Phase.RETRY
                         caption = "Microphone busy. Retrying…"
                         handler.postDelayed({ listen(ticket, onCommand) }, 500L * busyRetries)
                         return
@@ -97,6 +109,7 @@ internal class HomeVoice(private val context: Context) {
                 }
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
+                    if (phase != Phase.READY) return
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
                     if (endConversation(words)) { onCommand(words); stop() } else if (words.isNotBlank()) caption = words.take(70)
                 }
@@ -119,6 +132,7 @@ internal class HomeVoice(private val context: Context) {
     }
 
     fun stop(detail: String = "") {
+        phase = Phase.IDLE
         running = false
         session++
         handler.removeCallbacksAndMessages(null)
