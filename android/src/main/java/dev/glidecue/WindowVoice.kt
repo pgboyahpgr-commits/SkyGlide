@@ -49,8 +49,8 @@ class WindowVoice : Service() {
                 .setContentText("${route.description} · tap to stop").setContentIntent(stop)
                 .setOngoing(true).build())
             ticket = intent.getLongExtra("session", -1)
-            deadline = now() + route.duration
-            handler.postDelayed({ end() }, route.duration)
+            deadline = if (route == GuideSpeech.CONTINUOUS) Long.MAX_VALUE else now() + route.duration
+            if (route != GuideSpeech.CONTINUOUS) handler.postDelayed({ end() }, route.duration)
             cue = Cue.active
             if (cue == null || !route.available(this)) {
                 end()
@@ -76,7 +76,15 @@ class WindowVoice : Service() {
                 text = "${route.description} · tap to stop"
             }
             panel.addView(meter, dp(36), dp(26))
+            caption.maxWidth = (resources.displayMetrics.widthPixels - dp(178)).coerceAtLeast(dp(60))
             panel.addView(caption, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            panel.addView(TextView(this).apply {
+                text = "■  Stop"
+                textSize = 15f
+                setTextColor(0xffffccbf.toInt())
+                setPadding(dp(12), 0, 0, 0)
+            })
+            panel.minimumHeight = dp(52)
             awaitWindow(now() + 2000)
         } catch (_: RuntimeException) { end() }
         return START_NOT_STICKY
@@ -120,6 +128,7 @@ class WindowVoice : Service() {
                     if (!current() || ready) return
                     ready = true
                     VoiceTimings[route].ready.add(now() - requestedAt)
+                    caption.text = "Listening · ${route.description}"
                 }
                 override fun onBeginningOfSpeech() { if (current()) { onset = now(); caption.text = "Listening…" } }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
@@ -176,14 +185,15 @@ class WindowVoice : Service() {
         if (success) VoiceTimings[route].action.add(now() - finalAt)
         context.remember(if (success) command else null, now())
         misses = if (options.isEmpty()) misses + 1 else 0
-        if (misses >= 2) return end()
+        if (route != GuideSpeech.CONTINUOUS && misses >= 2) return end()
         caption.text = when {
+            options.isEmpty() -> "Waiting for speech…"
             success -> "Listening · say “Stop” to end"
             command == null -> "Try “Show me more”"
             else -> "No unique match · try the exact label"
         }
         meter.reset()
-        handler.postDelayed({ listen() }, 260)
+        handler.postDelayed({ listen() }, silenceDelay(misses))
     }
 
     private fun release() {

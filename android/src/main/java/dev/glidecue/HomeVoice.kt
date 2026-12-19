@@ -1,0 +1,106 @@
+package dev.glidecue
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.*
+
+/** One foreground session. Identity checks drop late callbacks after cancellation. */
+internal class HomeVoice(private val context: Context) {
+    var running by mutableStateOf(false)
+        private set
+    var caption by mutableStateOf("")
+        private set
+    val meter = SpeechMeter(context)
+    private val handler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var misses = 0
+    private var session = 0
+    private fun unlocked() = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+
+    fun start(onCommand: (String) -> Unit) {
+        if (running || !unlocked()) return
+        running = true
+        val ticket = ++session
+        fun checkLock() {
+            if (!running || ticket != session) return
+            if (!unlocked()) return stop()
+            handler.postDelayed({ checkLock() }, 500)
+        }
+        checkLock()
+        listen(ticket, onCommand)
+    }
+
+    private fun listen(ticket: Int, onCommand: (String) -> Unit) {
+        if (!running || session != ticket) return
+        if (!unlocked()) return stop()
+        caption = "Starting local speech…"
+        try {
+            val local = GuideSpeech.LOCAL.create(context)
+            recognizer = local
+            fun current() = running && session == ticket && recognizer === local && unlocked()
+            val timeout = Runnable { if (current()) stop("Speech didn’t start. Check the installed language pack.") }
+            fun next(words: String) {
+                if (!current()) return
+                handler.removeCallbacks(timeout)
+                release()
+                if (endConversation(words)) return stop()
+                if (words.isNotBlank()) {
+                    misses = 0
+                    onCommand(words)
+                } else misses++
+                if (!running) return
+                caption = "Waiting for speech…"
+                handler.postDelayed({ listen(ticket, onCommand) }, silenceDelay(misses))
+            }
+            local.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!current()) return
+                    handler.removeCallbacks(timeout)
+                    caption = "Listening · say “Stop” to end"
+                }
+                override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onEndOfSpeech() { if (current()) meter.reset() }
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                override fun onError(error: Int) {
+                    if (!current()) return
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) next("")
+                    else stop(talkMicFailure(error))
+                }
+                override fun onPartialResults(results: Bundle?) {
+                    if (!current()) return
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    if (endConversation(words)) stop() else if (words.isNotBlank()) caption = words.take(70)
+                }
+                override fun onResults(results: Bundle?) {
+                    next(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim())
+                }
+            })
+            handler.postDelayed(timeout, 8000)
+            local.startListening(localSpeechRequest(context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                .getString("language", "en-IN") ?: "en-IN", true))
+        } catch (_: RuntimeException) { stop("Local speech unavailable. Type a request or check Voice setup.") }
+    }
+
+    private fun release() {
+        val previous = recognizer
+        recognizer = null
+        runCatching { previous?.destroy() }
+        meter.reset()
+    }
+
+    fun stop(detail: String = "") {
+        running = false
+        session++
+        handler.removeCallbacksAndMessages(null)
+        release()
+        caption = detail
+        misses = 0
+    }
+}

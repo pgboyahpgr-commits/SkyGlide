@@ -8,17 +8,18 @@ import android.speech.SpeechRecognizer
 // local recognizer must never silently switch the microphone to a provider.
 internal enum class GuideSpeech(val duration: Long, val description: String) {
     LOCAL(60_000L, "On device"),
+    CONTINUOUS(0L, "Continuous on device"),
     SYSTEM(30_000L, "Phone speech service");
 
     fun available(context: Context) = when (this) {
-        LOCAL -> Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        LOCAL, CONTINUOUS -> Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         SYSTEM -> SpeechRecognizer.isRecognitionAvailable(context)
     }
 
     fun create(context: Context): SpeechRecognizer {
         check(available(context))
         return when (this) {
-            LOCAL -> if (Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            LOCAL, CONTINUOUS -> if (Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
                 else error("On-device speech is unavailable")
             SYSTEM -> SpeechRecognizer.createSpeechRecognizer(context)
         }

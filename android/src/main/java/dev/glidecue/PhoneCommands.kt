@@ -1,0 +1,100 @@
+package dev.glidecue
+
+import java.math.BigDecimal
+import java.math.MathContext
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** No arbitrary intents, code evaluation, URL handlers or model-generated actions. */
+internal sealed interface PhoneResult {
+    data class Answer(val text: String) : PhoneResult
+    data class Preview(val target: Destination, val value: String, val description: String) : PhoneResult
+    data class Practice(val name: String, val open: Boolean) : PhoneResult
+    data object Unknown : PhoneResult
+}
+internal enum class Destination { CAMERA, WIFI, SETTINGS, TIMER, PLACE, SEARCH, CALENDAR, APP }
+
+internal object PhoneCommands {
+    private val arithmetic = Regex("""(-?\d{1,12}(?:\.\d{1,6})?)\s*(plus|minus|times|multiplied by|divided by|[+*/×÷x-])\s*(-?\d{1,12}(?:\.\d{1,6})?)""")
+    private val timer = Regex("""(?:(?:set|start) (?:a )?)?(?:timer (?:for )?)?(\d{1,5}) (second|minute|hour)s?(?: timer)?""")
+    private val numbers = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ")
+    private val numberWord = Regex("""\b(${numbers.joinToString("|")}|thirty|forty|fifty|sixty)\b""")
+    private fun digits(text: String) = numberWord.replace(text) {
+        when (it.value) {
+            "thirty" -> "30"
+            "forty" -> "40"
+            "fifty" -> "50"
+            "sixty" -> "60"
+            else -> numbers.indexOf(it.value).toString()
+        }
+    }
+
+    fun parse(raw: String, choices: List<String>, last: String?): PhoneResult {
+        if (raw.length > 200 || raw.any { it.isISOControl() }) return PhoneResult.Unknown
+        val input = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
+        val q = input.lowercase().removePrefix("please ")
+        val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))
+        arithmetic.matchEntire(numeric)?.let {
+            val (a, op, b) = it.destructured
+            val left = a.toBigDecimal()
+            val right = b.toBigDecimal()
+            val result = when (op) {
+                "plus", "+" -> left + right
+                "minus", "-" -> left - right
+                "times", "multiplied by", "*", "×", "x" -> left * right
+                else -> if (right.signum() == 0) return PhoneResult.Answer("You can’t divide by zero.")
+                    else left.divide(right, MathContext.DECIMAL64)
+            }
+            return PhoneResult.Answer("$a $op $b = ${result.stripTrailingZeros().toPlainString()}")
+        }
+        Regex("""(\d{1,8}(?:\.\d{1,4})?) (miles?|km) (?:in|to) (km|miles?)""").matchEntire(numeric)?.let {
+            val (amount, from, to) = it.destructured
+            if ((from == "km") != (to == "km")) {
+                val km = BigDecimal("1.609344")
+                val value = if (from == "km") amount.toBigDecimal().divide(km, MathContext.DECIMAL64) else amount.toBigDecimal() * km
+                return PhoneResult.Answer("$amount $from = ${value.setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} $to")
+            }
+        }
+        if (q in listOf("what time is it", "time", "current time"))
+            return PhoneResult.Answer(LocalTime.now().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+        if (q in listOf("date", "today", "what is the date", "what day is it"))
+            return PhoneResult.Answer(LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
+        timer.matchEntire(numeric)?.let {
+            val (n, unit) = it.destructured
+            val seconds = n.toInt() * when (unit) { "hour" -> 3600; "minute" -> 60; else -> 1 }
+            if (seconds !in 1..86400) return PhoneResult.Answer("Choose a timer from 1 second to 24 hours.")
+            return PhoneResult.Preview(Destination.TIMER, seconds.toString(), "Set a $n-$unit timer in Clock")
+        }
+        val item = choices.firstOrNull { q == "where is ${it.lowercase()}" || q == "circle ${it.lowercase()}" || q == "open ${it.lowercase()}" }
+        if (item != null) return PhoneResult.Practice(item, q.startsWith("open "))
+        if (q == "open it") return if (last != null && last in choices) PhoneResult.Practice(last, true)
+            else PhoneResult.Answer("Find a practice card first.")
+        when (q) {
+            "open camera", "open the camera" -> return PhoneResult.Preview(Destination.CAMERA, "", "Open Camera")
+            "open settings", "open phone settings" -> return PhoneResult.Preview(Destination.SETTINGS, "", "Open Android settings")
+            "open wifi", "open wi-fi", "open wi-fi settings", "open wifi settings", "open wi fi" ->
+                return PhoneResult.Preview(Destination.WIFI, "", "Open Wi-Fi settings")
+        }
+        for ((prefix, type) in listOf("find a place " to Destination.PLACE, "map " to Destination.PLACE,
+            "search for " to Destination.SEARCH, "open " to Destination.APP)) {
+            if (!q.startsWith(prefix)) continue
+            val value = input.drop((if (input.startsWith("please ", true)) 7 else 0) + prefix.length).trim()
+            if (value.isBlank() || value.length > 100) return PhoneResult.Unknown
+            val title = when (type) {
+                Destination.PLACE -> "Look up “$value” in a map app"
+                Destination.SEARCH -> "Send “$value” to your search app"
+                else -> "Open the app “$value”"
+            }
+            return PhoneResult.Preview(type, value, title)
+        }
+        return PhoneResult.Unknown
+    }
+}
+
+internal fun silenceDelay(misses: Int) = when {
+    misses <= 0 -> 300L
+    misses <= 2 -> 600L
+    else -> 1_500L
+}

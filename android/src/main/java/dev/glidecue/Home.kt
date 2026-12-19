@@ -1,0 +1,520 @@
+package dev.glidecue
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val paper = Color(0xfffffaf3)
+private val ink = Color(0xff171e32)
+private val cobalt = Color(0xff2055d5)
+private val daylight = lightColorScheme(primary = cobalt, background = paper, surface = paper,
+    onBackground = ink, onSurface = ink, secondaryContainer = Color(0xffe6ecff), onSecondaryContainer = ink)
+private enum class Page { HOME, TOOLS, SETTINGS }
+private enum class Sheet { MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
+
+@Composable
+internal fun Home(host: Main) {
+    val prefs = remember { host.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
+    val voice = host.voice
+    val focus = LocalFocusManager.current
+    var page by remember { mutableStateOf(Page.HOME) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var command by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<PhoneResult.Preview?>(null) }
+    var selected by remember { mutableStateOf<LauncherApp?>(null) }
+    var alternate by remember { mutableStateOf(false) }
+    val choices = if (alternate) listOf("Dawn","Cove") else listOf("Tide","Reef")
+    var last by remember { mutableStateOf<String?>(null) }
+    var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
+    var avatar by remember { mutableStateOf(host.avatar()) }
+    var nano by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
+    val scroll = rememberScrollState()
+    fun clear() {
+        voice.stop()
+        command = ""
+        feedback = ""
+        pending = null
+        last = null
+        selected = null
+        focus.clearFocus()
+    }
+    fun go(to: Page) {
+        clear()
+        page = to
+        sheet = null
+    }
+    fun show(to: Sheet) {
+        voice.stop()
+        focus.clearFocus()
+        pending = null
+        selected = null
+        sheet = to
+    }
+    fun talk(draft: String = "") {
+        clear()
+        sheet = null
+        host.startActivity(Intent(host, TalkActivity::class.java).putExtra("draft", draft))
+    }
+    fun confirm() {
+        val one = pending ?: return
+        val app = selected
+        clear()
+        feedback = host.executePhoneAction(one, app)
+    }
+    fun submit(text: String, spoken: Boolean = false) {
+        focus.clearFocus()
+        if (text.isBlank()) { feedback = "Try “18 times 4” or “Open camera”."; return }
+        if (endConversation(text)) { clear(); return }
+        if (spoken && pending != null) return
+        pending = null
+        selected = null
+        feedback = ""
+        command = text.take(200)
+        if (nano && page == Page.HOME && !spoken) return talk(command)
+        when (val result = PhoneCommands.parse(text, choices, last)) {
+            is PhoneResult.Answer -> feedback = result.text
+            is PhoneResult.Practice -> {
+                last = result.name
+                page = Page.TOOLS
+                if (result.open) show(Sheet.PRACTICE)
+                feedback = "${result.name} is highlighted below."
+            }
+            is PhoneResult.Preview -> {
+                if (result.target == Destination.APP) {
+                    show(Sheet.APPS)
+                } else {
+                    pending = result
+                    if (!spoken && quick && result.target in setOf(Destination.SETTINGS, Destination.WIFI, Destination.CAMERA))
+                        confirm()
+                }
+            }
+            PhoneResult.Unknown -> feedback = "Try a command in Phone tools, or choose Gemini Nano for questions."
+        }
+    }
+    fun begin() {
+        if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            clear()
+            voice.start { submit(it, true) }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) begin() else feedback = "Microphone blocked. Type a request or check Settings."
+    }
+    fun mic() {
+        if (voice.running) { clear(); return }
+        if (!GuideSpeech.LOCAL.available(host)) {
+            feedback = "No on-device recognizer. Type a command or check Voice setup in Talk on this phone."
+        } else if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
+        else permission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun edit(text: String) {
+        if (text.length <= 200) {
+            voice.stop()
+            command = text
+            feedback = ""
+            pending = null
+            selected = null
+        }
+    }
+    BackHandler(enabled = page != Page.HOME || voice.running || pending != null) {
+        if (voice.running || pending != null) clear() else go(Page.HOME)
+    }
+    LaunchedEffect(page) { scroll.scrollTo(0) }
+    LaunchedEffect(voice.running) { if (voice.running) scroll.animateScrollTo(0) }
+    MaterialTheme(colorScheme = if (page == Page.TOOLS) colors else daylight) {
+        val palette = MaterialTheme.colorScheme
+        Surface(Modifier.fillMaxSize(), color = palette.background) {
+            Column(Modifier.safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (voice.running) Surface(color = ink, contentColor = Color.White) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AndroidView({ voice.meter }, Modifier.size(44.dp, 26.dp))
+                        Text(voice.caption, Modifier.weight(1f), maxLines = 2)
+                        Button({ clear() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb12a2e))) { Text("Stop") }
+                    }
+                }
+                Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll)
+                    .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    key(page) {
+                        if (page == Page.HOME) {
+                            Hero({ go(Page.SETTINGS) }, voice.running)
+                        } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
+                            Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (page != Page.SETTINGS) {
+                                val chat = nano && page == Page.HOME
+                                Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
+                                    color = if (page == Page.HOME) Color.White else colors.surface) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        TextField(command, ::edit, Modifier.fillMaxWidth(),
+                                            placeholder = { Text(if (chat) "Draft a question…" else "Ask me to do something…") },
+                                            singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                            keyboardActions = KeyboardActions(onSend = { submit(command) }),
+                                            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent,
+                                                unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
+                                                Icon(painterResource(R.drawable.sg_layers), null)
+                                                Text(if (chat) "Gemini Nano" else "Local commands", Modifier.padding(horizontal = 6.dp))
+                                                Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
+                                            }
+                                            IconButton({ if (chat) talk(command) else mic() }) {
+                                                Icon(painterResource(R.drawable.sg_mic), when {
+                                                    chat -> "Open voice conversation"
+                                                    voice.running -> "Stop listening"
+                                                    else -> "Speak until stopped"
+                                                })
+                                            }
+                                            FilledIconButton({ submit(command) }, Modifier.size(48.dp)) {
+                                                Icon(painterResource(R.drawable.sg_send), "Run")
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!voice.running && voice.caption.isNotBlank()) Text(voice.caption)
+                                if (feedback.isNotBlank()) Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = palette.primary, style = MaterialTheme.typography.titleMedium)
+                                pending?.let { task ->
+                                    ElevatedCard {
+                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(task.description, style = MaterialTheme.typography.titleMedium)
+                                            selected?.let { Text(it.component.packageName) }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(::confirm) { Text("Confirm") }
+                                                TextButton(::clear) { Text("Cancel") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            when (page) {
+                                Page.HOME -> {
+                                    Button({ if (host.connected) host.moveTaskToBack(true) else show(Sheet.ACCESS) },
+                                        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ink)) {
+                                        Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("  Phone tools") }
+                                        TextButton({ go(Page.SETTINGS) }) { Text("Screen access") }
+                                    }
+                                    HorizontalDivider()
+                                    Action("Talk on this phone") { talk() }
+                                    Action("Plan a focus session") { host.startActivity(Intent(host, FocusActivity::class.java)) }
+                                    Action("Connect to Windows") { host.startActivity(Intent(host, CompanionActivity::class.java)) }
+                                }
+                                Page.TOOLS -> {
+                                    Tools(choices, last, quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
+                                        { show(it) }, { submit(it) }, { clear(); alternate = !alternate }, {
+                                            val today = LocalDate.now()
+                                            clear()
+                                            DatePickerDialog(host, { _, y, m, d ->
+                                                val date = LocalDate.of(y, m + 1, d)
+                                                pending = PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM")
+                                            }, today.year, today.monthValue - 1, today.dayOfMonth).show()
+                                        })
+                                    Action("Assistant setup") { go(Page.SETTINGS) }
+                                }
+                                Page.SETTINGS -> {
+                                    Heading("Model and privacy")
+                                    Action(if (nano) "Gemini Nano" else "Local commands") { show(Sheet.MODEL) }
+                                    Text("Screen images stay private. SkyGlide uses visible labels for approved guidance. It never sends your screen to a model.")
+                                    Action("Accessibility · " + if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
+                                    Action("Microphone · " + if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                        PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
+                                        host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
+                                    }
+                                    Heading("Speech")
+                                    Text(if (GuideSpeech.LOCAL.available(host)) "On-device engine detected. Tap the mic to listen until stopped."
+                                        else "Local speech unavailable. You can still type.")
+                                    for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
+                                        Row(Modifier.fillMaxWidth().clickable {
+                                            language = code
+                                            prefs.edit { putString("language", code) }
+                                        }, verticalAlignment = Alignment.CenterVertically) {
+                                            RadioButton(language == code, { language = code; prefs.edit { putString("language", code) } })
+                                            Text(label)
+                                        }
+                                    }
+                                    Action("Voice setup and speech test") { talk() }
+                                    AvatarPicker(avatar) {
+                                        prefs.edit { putString("avatar", it.name) }
+                                        avatar = it
+                                        Cue.active?.refreshAvatar()
+                                    }
+                                    Action("Phone tools") { go(Page.TOOLS) }
+                                    if (host.timings.isNotEmpty()) {
+                                        Heading("Voice timings")
+                                        host.timings.forEach { Text(it) }
+                                        TextButton({ VoiceTimings.clear(); host.timings = emptyList() }) { Text("Clear timings") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        sheet?.let { dialog ->
+            HomeDialog(dialog, host, last, command, { sheet = null }, {
+                sheet = null
+                if (it) go(Page.HOME) else clear()
+                nano = it
+            }, {
+                sheet = null
+                submit(it)
+            }, { app ->
+                sheet = null
+                selected = app
+                command = "Open ${app.title}"
+                pending = PhoneResult.Preview(Destination.APP, app.title, command)
+            }, { go(Page.SETTINGS) })
+        }
+    }
+}
+
+@Composable
+private fun Action(label: String, click: () -> Unit) {
+    FilledTonalButton(click, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
+        Text(label, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text, Modifier.padding(top = 10.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Hero(settings: () -> Unit, listening: Boolean) {
+    val flight = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val pictureHeight = (maxWidth * .90f).coerceAtMost(405.dp)
+        Box(Modifier.fillMaxWidth().height(pictureHeight).clipToBounds()) {
+            Image(painterResource(R.drawable.sky), "Sky gliding above the clouds",
+                Modifier.fillMaxSize().graphicsLayer {
+                    val offset = 1f - flight.value
+                    scaleX = 1f + .08f * offset
+                    scaleY = scaleX
+                    translationY = -12.dp.toPx() * offset
+                }, contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxWidth().height(78.dp).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, paper))))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
+                Text("SkyGlide", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.7).sp)
+                FilledIconButton(settings, Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = paper, contentColor = ink)) {
+                    Icon(painterResource(R.drawable.sg_tune), "Settings")
+                }
+            }
+        }
+    }
+    Text(if (listening) "I’m listening." else "Hi, I’m Sky.", fontWeight = FontWeight.SemiBold,
+        fontSize = 35.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
+    Text(if (listening) "Say “Stop” when you’re done." else "What can I do on your phone?",
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
+        textAlign = TextAlign.Center, color = Color(0xff525965), fontSize = 17.sp)
+}
+
+@Composable
+private fun Tools(choices: List<String>, last: String?, quick: Boolean, direct: (Boolean) -> Unit,
+                  show: (Sheet) -> Unit, run: (String) -> Unit, change: () -> Unit, calendar: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((name, icon) in listOf("Timer" to R.drawable.sg_clock, "Find a place" to R.drawable.sg_place, "Pick a date" to R.drawable.sg_day)) {
+            Surface(onClick = {
+                when (icon) {
+                    R.drawable.sg_clock -> show(Sheet.TIMER)
+                    R.drawable.sg_place -> show(Sheet.PLACE)
+                    else -> calendar()
+                }
+            }, modifier = Modifier.weight(1f), color = colors.surface, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(icon), null, tint = colors.primary)
+                    Text(name, Modifier.padding(top = 6.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+    Action("Browse commands") { show(Sheet.BROWSE) }
+    Action("My apps") { show(Sheet.APPS) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Open Camera, Wi-Fi and Settings without review for typed requests and shortcuts.", Modifier.weight(1f))
+        Switch(quick, direct, Modifier.semantics { contentDescription = "Quick navigation" })
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Practice list", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        TextButton(change) { Text("Change list") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        choices.forEachIndexed { i, label ->
+            val chosen = label == last
+            val outline by animateColorAsState(if (chosen) colors.primary else Color.Transparent, label = "Practice selection")
+            Surface(onClick = { run("Open $label") }, modifier = Modifier.weight(1f).semantics { selected = chosen },
+                color = colors.surface, shape = RoundedCornerShape(20.dp), border = BorderStroke(3.dp, outline)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Landscape(i == 0, label == "Dawn" || label == "Cove")
+                    Text(label, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (phrase in listOf("Where is ${choices.first()}?", "Open it", "Open ${choices.last()}")) {
+            FilledTonalButton({ run(phrase) }, Modifier.weight(1f).heightIn(min = 52.dp),
+                contentPadding = PaddingValues(6.dp), shape = RoundedCornerShape(14.dp)) {
+                Text(phrase, textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Heading("Android shortcuts")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (label in listOf("Camera","Wi-Fi","Settings")) {
+            FilledTonalButton({ run("Open $label") }, Modifier.weight(1f).heightIn(min = 50.dp),
+                contentPadding = PaddingValues(6.dp), shape = RoundedCornerShape(14.dp)) { Text(label) }
+        }
+    }
+}
+
+@Composable
+private fun Landscape(sun: Boolean, evening: Boolean) {
+    Canvas(Modifier.fillMaxWidth().height(90.dp)) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(if (evening) listOf(Color(0xff9082df), Color(0xffffb398))
+            else listOf(Color(0xff63e5c6), Color(0xffdaf6ca))))
+        if (sun) drawCircle(Color(0xffffe59d), h * .22f, androidx.compose.ui.geometry.Offset(w * .72f, h * .37f))
+        listOf(0xff31bdb7, 0xff087f93, 0xff083d64).forEachIndexed { i, shade ->
+            val y = h * ((if (sun) .56f else .12f) + .17f * i)
+            val wave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, y)
+                cubicTo(.38f*w, y - .47f*h, .58f*w, y + .49f*h, w, y - .09f*h)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(wave, Color(shade))
+        }
+        if (!sun) for (i in 0..2) {
+            val x = w * (.27f + .24f * i)
+            val y = h * (if (i == 1) .65f else .42f)
+            drawOval(Color(0xffffbe67), androidx.compose.ui.geometry.Offset(x,y), androidx.compose.ui.geometry.Size(w*.13f,h*.12f))
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(x + 1, y + h*.06f); lineTo(x - w*.06f,y); lineTo(x - w*.06f,y+h*.12f); close()
+            }, Color(0xffffbe67))
+        }
+    }
+}
+
+@Composable
+private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit, model: (Boolean) -> Unit,
+                       run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit) {
+    var field by remember(sheet) { mutableStateOf(if (sheet == Sheet.APPS && command.startsWith("open ", true))
+        command.drop(5) else "") }
+    val title = when (sheet) {
+        Sheet.MODEL -> "Choose a model"
+        Sheet.APPS -> "My apps"
+        Sheet.PLACE -> "Find a place"
+        Sheet.TIMER -> "Set a timer"
+        Sheet.ACCESS -> "Floating companion"
+        Sheet.BROWSE -> "Browse commands"
+        Sheet.PRACTICE -> last.orEmpty()
+    }
+    AlertDialog(onDismissRequest = close, title = { Text(title) }, confirmButton = { TextButton(close) { Text("Close") } },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (sheet) {
+                    Sheet.MODEL -> {
+                        Text("No account or API key needed. Commands work offline on every supported phone.")
+                        Action("Local commands · default") { model(false) }
+                        Text("For questions, open a draft in Talk and tap Ask. Gemini Nano requires a supported device and may need a download.")
+                        Action("Gemini Nano · on device") { model(true) }
+                    }
+                    Sheet.APPS -> {
+                        val apps by produceState<List<LauncherApp>?>(null) {
+                            value = withContext(Dispatchers.IO) { runCatching { host.launchers() }.getOrDefault(emptyList()) }
+                        }
+                        OutlinedTextField(field, { field = it.take(80) }, label = { Text("Filter apps") }, singleLine = true)
+                        val results = apps.orEmpty().filter { it.title.contains(field.trim(), true) }
+                        if (apps == null) LinearProgressIndicator() else if (results.isEmpty()) Text("No matching launcher apps.")
+                        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                            items(results) { app ->
+                                Column(Modifier.fillMaxWidth().clickable { choose(app) }.padding(vertical = 12.dp)) {
+                                    Text(app.title, fontWeight = FontWeight.SemiBold)
+                                    Text(app.component.packageName, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    Sheet.ACCESS -> {
+                        Text("Enable SkyGlide in Accessibility to show the movable companion. It can read visible labels, scroll, and tap a control after approval. No screenshots are sent.")
+                        Text("Open another app and tap the companion. Drag to move it, tap while listening to stop, or long-press to disable.")
+                        Action("Open accessibility settings") { close(); host.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        TextButton(settings) { Text("Choose a companion") }
+                    }
+                    Sheet.PLACE, Sheet.TIMER -> {
+                        val timer = sheet == Sheet.TIMER
+                        OutlinedTextField(field, { field = it.take(90) }, singleLine = true, label = { Text(if (timer) "Minutes" else "Place or address") })
+                        Button({ run(if (timer) "Timer for $field minutes" else "Map $field") },
+                            enabled = if (timer) (field.toIntOrNull() ?: 0) in 1..1440 && field.length <= 4 else field.isNotBlank()) { Text("Preview") }
+                        if (timer) Text("Choose 1 to 1,440 minutes.")
+                    }
+                    Sheet.BROWSE -> for (sample in listOf("18 times 4","5 miles to km","What time is it?", "Timer for 5 minutes",
+                        "Map Hyderabad", "Search for red pandas", "Open camera")) {
+                        Action(sample) { run(sample) }
+                    }
+                    Sheet.PRACTICE -> {
+                        Landscape(last == "Tide" || last == "Dawn", last == "Dawn" || last == "Cove")
+                        Text("You opened $last. This practice card stays inside SkyGlide.")
+                    }
+                }
+            }
+        })
+}

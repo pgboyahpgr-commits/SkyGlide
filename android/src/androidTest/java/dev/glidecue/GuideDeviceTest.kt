@@ -17,6 +17,20 @@ import org.junit.Test
 class GuideDeviceTest {
     @get:Rule val ui = createEmptyComposeRule()
 
+    @Test fun homeRunsLocalMathAndInvalidatesEditedPreviews() {
+        ActivityScenario.launch(Main::class.java).use {
+            val field = ui.onNode(hasSetTextAction())
+            field.performScrollTo().performTextReplacement("18 times 4")
+            ui.onNodeWithContentDescription("Run").performScrollTo().performClick()
+            ui.onNodeWithText("18 times 4 = 72").assertExists()
+            field.performScrollTo().performTextReplacement("Open Camera")
+            ui.onNodeWithContentDescription("Run").performScrollTo().performClick()
+            ui.onNodeWithText("Confirm").assertExists()
+            field.performTextReplacement("Open Settings")
+            ui.onNodeWithText("Confirm").assertDoesNotExist()
+        }
+    }
+
     @Test fun launchAndReviewDoNotOpenTheMicrophone() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -64,6 +78,8 @@ class VoiceChoiceTest {
         ui.setContent { VoiceChoice(true, true) { calls.add(it) } }
         ui.onNodeWithText("Listen on device · 1 min").performClick()
         assertEquals(listOf(GuideSpeech.LOCAL),calls)
+        ui.onNodeWithText("Listen on device until I stop").performClick()
+        assertEquals(listOf(GuideSpeech.LOCAL, GuideSpeech.CONTINUOUS), calls)
     }
 
     @Test fun missingRecognizerKeepsTypingAvailable() {

@@ -86,10 +86,11 @@ class TalkActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        question = intent.getStringExtra("draft").orEmpty().take(400)
         setContent {
             Screen("Talk on this phone") {
                 Text("Gemini Nano · on device", style = MaterialTheme.typography.titleMedium)
-                Text("Ask follow-up questions for five minutes. Speech uses installed recognition and voices. The conversation clears when you leave. No desktop or accessibility actions.")
+                Text("Keep talking until you say “Stop” or end the session. Speech uses installed recognition and voices. The conversation clears when you leave. No desktop or accessibility actions.")
                 Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.primary)
                 if (downloadable) Button({ checkModel(true) }) { Text("Download model with Android") }
@@ -206,15 +207,20 @@ class TalkActivity : ComponentActivity() {
         stopTalk()
         active = true
         val token = ++version
-        deadline = SystemClock.elapsedRealtime() + 300_000
-        handler.postDelayed({ if (token == version) stopTalk() }, 300_000)
+        deadline = Long.MAX_VALUE
+        fun guard() {
+            if (version != token || !active) return
+            if (!current(token)) return stopTalk()
+            handler.postDelayed({ guard() }, 500)
+        }
+        guard()
         listen(token)
     }
 
     private fun current(token: Int): Boolean = started && active && token == version &&
         SystemClock.elapsedRealtime() < deadline && getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
 
-    private fun listen(token: Int) {
+    private fun listen(token: Int, misses: Int = 0) {
         if (Build.VERSION.SDK_INT < 31 || !current(token)) return
         var stage = TalkMicStage.STARTING
         status = stage.message
@@ -249,11 +255,21 @@ class TalkActivity : ComponentActivity() {
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) {
-                    if (ownsTurn()) stopTalk(talkMicFailure(error))
+                    if (!ownsTurn()) return
+                    if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        return stopTalk(talkMicFailure(error))
+                    handler.removeCallbacks(startupTimeout)
+                    recognizer = null
+                    listener.destroy()
+                    meter.reset()
+                    status = "Waiting for speech…"
+                    handler.postDelayed({ listen(token, misses + 1) }, silenceDelay(misses + 1))
                 }
                 override fun onPartialResults(results: Bundle?) {
-                    if (ownsTurn() && stage != TalkMicStage.STARTING)
+                    if (ownsTurn() && stage != TalkMicStage.STARTING) {
                         question = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().take(400)
+                        if (endConversation(question)) stopTalk()
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     if (!ownsTurn()) return
@@ -262,7 +278,7 @@ class TalkActivity : ComponentActivity() {
                     listener.destroy()
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
                     when {
-                        text.isEmpty() -> stopTalk(talkMicFailure(SpeechRecognizer.ERROR_NO_MATCH))
+                        text.isEmpty() -> handler.postDelayed({ listen(token, misses + 1) }, silenceDelay(misses + 1))
                         endConversation(text) -> stopTalk()
                         else -> ask(text.take(400), token)
                     }

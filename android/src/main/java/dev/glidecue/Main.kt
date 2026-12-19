@@ -26,7 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-private val colors = darkColorScheme(
+internal val colors = darkColorScheme(
     primary = Color(0xff92efd5), secondary = Color(0xffaccaff),
     background = Color(0xff101620), surface = Color(0xff1c2736)
 )
@@ -60,7 +60,7 @@ internal fun Context.avatar(): Avatar {
 }
 
 @Composable
-private fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
+internal fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
     Text("Floating companion", style = MaterialTheme.typography.titleMedium)
     for (row in Avatar.entries.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (item in row) {
@@ -80,62 +80,24 @@ private fun AvatarPicker(selected: Avatar, choose: (Avatar) -> Unit) {
 }
 
 class Main : ComponentActivity() {
-    private var timings by mutableStateOf(emptyList<String>())
-    private var connected by mutableStateOf(false)
+    internal var timings by mutableStateOf(emptyList<String>())
+    internal var connected by mutableStateOf(false)
     override fun onResume() {
         super.onResume()
         connected = Cue.active != null
         timings = VoiceTimings.report()
     }
 
+    internal val voice by lazy { HomeVoice(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            Screen("SkyGlide") {
-                Text(if (connected) "Voice button active" else "Set up voice control", color = colors.primary)
-                var selected by remember { mutableStateOf(avatar()) }
-                Button({ startActivity(Intent(this@Main, TalkActivity::class.java)) }, Modifier.fillMaxWidth()) {
-                    Text("Talk on this phone")
-                }
-                Text("Includes a local speech check. No Accessibility access needed.", style = MaterialTheme.typography.bodySmall)
-                FilledTonalButton({ startActivity(Intent(this@Main, FocusActivity::class.java)) }, Modifier.fillMaxWidth()) {
-                    Text("Plan a focus session")
-                }
-                AvatarPicker(selected) { choice ->
-                    getSharedPreferences("appearance", MODE_PRIVATE).edit { putString("avatar", choice.name) }
-                    selected = choice
-                    Cue.active?.refreshAvatar()
-                }
-                FilledTonalButton({ startActivity(Intent(this@Main, CompanionActivity::class.java)) }, Modifier.fillMaxWidth()) {
-                    Text("Connect to Windows")
-                }
-                ElevatedCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Try speaking naturally", style = MaterialTheme.typography.titleLarge)
-                        Text("1   Enable SkyGlide in Accessibility, then open another app.")
-                        Text("2   Tap the companion and choose a speech option. Try “Where is Search?” and “Circle it”.")
-                        Text("3   Say “Show me more”, “A little further” or “The other way”. Say “Stop” or tap the companion to end.")
-                        Text("4   On Android 9+, “Follow headings” refreshes visible headings after scrolling. Tap the glowing companion to stop.")
-                    }
-                }
-                Text("SkyGlide reads visible accessibility labels in the selected app to find controls and perform approved actions. It does not save screens or commands. Your speech provider may send audio online.")
-                if (timings.isNotEmpty()) {
-                    ElevatedCard {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Voice timings", style = MaterialTheme.typography.titleMedium)
-                            for (line in timings) Text(line)
-                            Text("Up to 64 samples per measure on this phone. Excludes audio capture and display time.",
-                                style = MaterialTheme.typography.bodySmall)
-                            TextButton({ VoiceTimings.clear(); timings = emptyList() }) { Text("Clear timings") }
-                        }
-                    }
-                }
-                Text("Drag your companion to move it. Long-press to disable the service.", color = colors.secondary)
-                Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open accessibility settings")
-                }
-            }
-        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        window.decorView.filterTouchesWhenObscured = true
+        setContent { Home(this) }
+    }
+    override fun onStop() {
+        voice.stop()
+        super.onStop()
     }
 }
 
@@ -282,7 +244,13 @@ internal fun VoiceChoice(local: Boolean, system: Boolean, requestVoice: (GuideSp
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Hands-free", style = MaterialTheme.typography.titleLarge)
             Text("Scroll, show notes or highlight a label. Say “Stop” or tap the meter to end. Taps still require review.")
-            if (local) Button({ requestVoice(GuideSpeech.LOCAL) }, Modifier.fillMaxWidth()) {
+            if (local) {
+                Text("Stays in this window. Locking, changing windows or focusing a password stops listening.")
+                Button({ requestVoice(GuideSpeech.CONTINUOUS) }, Modifier.fillMaxWidth()) {
+                    Text("Listen on device until I stop")
+                }
+            }
+            if (local) FilledTonalButton({ requestVoice(GuideSpeech.LOCAL) }, Modifier.fillMaxWidth()) {
                 Text("Listen on device · 1 min")
             }
             if (system) OutlinedButton({ reviewSystem = true }, Modifier.fillMaxWidth()) {

@@ -1,0 +1,54 @@
+package dev.glidecue
+
+import android.app.Activity
+import android.app.SearchManager
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.MediaStore
+import android.provider.Settings
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal data class LauncherApp(val title: String, val component: ComponentName)
+
+@Suppress("DEPRECATION")
+internal fun Activity.launchers(): List<LauncherApp> {
+    val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return packageManager.queryIntentActivities(query, 0).mapNotNull { entry ->
+        val info = entry.activityInfo
+        if (info.packageName == packageName || !info.exported || !info.enabled) null
+        else LauncherApp(entry.loadLabel(packageManager).toString().filterNot { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }.take(80),
+            ComponentName(info.packageName, info.name))
+    }.distinctBy { it.component }.sortedBy { it.title.lowercase() }
+}
+
+internal fun Activity.executePhoneAction(task: PhoneResult.Preview, selected: LauncherApp?): String {
+    return try {
+        val launch = when (task.target) {
+            Destination.CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            Destination.WIFI -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            Destination.SETTINGS -> Intent(Settings.ACTION_SETTINGS)
+            Destination.SEARCH -> Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, task.value)
+            Destination.PLACE -> Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(task.value)))
+            Destination.TIMER -> Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, task.value.toInt()).putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            Destination.CALENDAR -> {
+                val date = LocalDate.parse(task.value).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, date)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, date + 3600000L)
+            }
+            Destination.APP -> {
+                if (selected == null || selected !in launchers()) return "The app changed. Choose it again."
+                Intent.makeMainActivity(selected.component)
+            }
+        }
+        startActivity(launch)
+        "Handed off to Android."
+    } catch (_: RuntimeException) {
+        "No compatible app opened. Check your installed apps and try again."
+    }
+}
