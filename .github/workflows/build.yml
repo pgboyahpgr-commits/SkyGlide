@@ -260,7 +260,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.3
+      TAG: v0.12.0-rc.6
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -308,6 +308,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 3" \
-            --notes "Quit the older app from its tray menu before installing. For shortcut-free navigation, choose Open SkyGlide when I sign in during setup, then Tools → Offline speech → Voice standby → Save and listen. Say Hey SkyGlide, scroll down. Standby uses your mic locally. Say Go to sleep to wait or Stop listening to mute. The x64 installer includes local Whisper for AVX2 PCs. Select and test your mic in Tools. Clicks and typing still require approval. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
+            --title "SkyGlide 0.12.0 release candidate 6" \
+            --notes "New in RC6 — logo-led Android home, automatic on-device routing, microphone recovery and a compact Windows request bar. Quit the older app from its tray menu before installing. For shortcut-free navigation, choose Open SkyGlide when I sign in during setup, then Tools → Offline speech → Voice standby → Save and listen. Say Hey SkyGlide, scroll down. Standby uses your mic locally. Say Go to sleep to wait or Stop listening to mute. The x64 installer includes local Whisper for AVX2 PCs. Select and test your mic in Tools. Clicks and typing still require approval. Both Android 8 and 15 emulators check the candidate before publication. Physical microphone and Bluetooth tests remain open. Use test devices. The Windows 10/11 x64 installer is unsigned. The non-debuggable APK uses a temporary development key, so existing installs may conflict. Use a separate device profile or test device with no earlier installation. GitHub attestations and SHA256SUMS.txt verify build provenance and integrity, not a trusted publisher. Review PRIVACY.md before granting access." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt
