@@ -2,15 +2,17 @@ package dev.glidecue
 
 import android.Manifest
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -52,8 +54,30 @@ class TalkActivity : ComponentActivity() {
     private var ready by mutableStateOf(false)
     private var downloadable by mutableStateOf(false)
 
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it && started) startTalk() else status = "Microphone unavailable. Type a question instead."
+    private var localVoiceInput by mutableStateOf(LocalVoiceInput.from(Build.VERSION.SDK_INT, false, false))
+    private var checkingSpeech by mutableStateOf(false)
+    private var speechCheckDetail by mutableStateOf("")
+    private var startAfterGrant = false
+    private val speechCheck by lazy {
+        LocalSpeechCheck(this, handler) { running, detail ->
+            checkingSpeech = running
+            speechCheckDetail = detail
+        }
+    }
+
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val resumeConversation = startAfterGrant
+        startAfterGrant = false
+        updateSpeechSetup()
+        if (granted && resumeConversation && started) {
+            startTalk()
+        } else if (!granted && resumeConversation) {
+            status = "Microphone unavailable. Type a question instead."
+        } else if (!granted) {
+            speechCheckDetail = "Microphone permission was not granted. You can change it in app permissions."
+        } else {
+            speechCheckDetail = "Microphone permission granted. Tap Test local speech when you’re ready."
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,18 +92,27 @@ class TalkActivity : ComponentActivity() {
                 if (!ready && !downloadable) OutlinedButton({ checkModel(false) }) { Text("Check again") }
                 Row {
                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
-                        FilterChip(language == code, { language = code }, { Text(label) }, enabled = !active && ready && !thinking)
+                        FilterChip(language == code, { language = code; speechCheckDetail = "" }, { Text(label) },
+                            enabled = !active && !thinking && !checkingSpeech)
                     }
+                }
+                if (!active && !thinking) {
+                    VoiceSetupCard(localVoiceInput, checkingSpeech, speechCheckDetail, {
+                        startAfterGrant = false
+                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, ::openAppPermissions, ::startSpeechCheck, {
+                        speechCheck.stop("Speech check stopped. No words were saved.")
+                    })
                 }
                 if (active) {
                     androidx.compose.ui.viewinterop.AndroidView({ meter }, Modifier.size(70.dp, 32.dp))
                     Button({ stopTalk() }, Modifier.fillMaxWidth()) { Text("End conversation") }
                     if (question.isNotEmpty()) Text(question)
                 } else if (ready) {
-                    Button({ startTalk() }, Modifier.fillMaxWidth(), enabled = !thinking) { Text("Start voice conversation") }
+                    Button({ startTalk() }, Modifier.fillMaxWidth(), enabled = !thinking && !checkingSpeech) { Text("Start voice conversation") }
                     OutlinedTextField(question, { if (it.length <= 400) question = it },
-                        enabled = !thinking, label = { Text("Type a question") }, modifier = Modifier.fillMaxWidth())
-                    FilledTonalButton({ ask(question, version) }, enabled = question.isNotBlank() && !thinking) { Text("Ask") }
+                        enabled = !thinking && !checkingSpeech, label = { Text("Type a question") }, modifier = Modifier.fillMaxWidth())
+                    FilledTonalButton({ ask(question, version) }, enabled = question.isNotBlank() && !thinking && !checkingSpeech) { Text("Ask") }
                 }
                 if (!active && (answer.isNotBlank() || thinking)) TextButton({ stopTalk() }) { Text("Clear conversation") }
                 if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
@@ -98,6 +131,30 @@ class TalkActivity : ComponentActivity() {
         super.onStart()
         started = true
         checkModel(false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateSpeechSetup()
+    }
+
+    private fun updateSpeechSetup() {
+        localVoiceInput = LocalVoiceInput.from(Build.VERSION.SDK_INT, GuideSpeech.LOCAL.available(this),
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun openAppPermissions() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (_: ActivityNotFoundException) {
+            speechCheckDetail = "Open Android Settings → Apps → SkyGlide → Permissions."
+        }
+    }
+
+    private fun startSpeechCheck() {
+        updateSpeechSetup()
+        if (!started || active || thinking || checkingSpeech || localVoiceInput != LocalVoiceInput.CAN_TEST) return
+        speechCheck.start(language)
     }
 
     private fun checkModel(download: Boolean) {
@@ -123,12 +180,13 @@ class TalkActivity : ComponentActivity() {
     }
 
     private fun startTalk() {
-        if (!started || active || !ready || job?.isActive == true) return
+        if (!started || active || !ready || checkingSpeech || job?.isActive == true) return
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             status = "On-device speech recognition is unavailable. You can still type."
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startAfterGrant = true
             permission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
@@ -150,7 +208,7 @@ class TalkActivity : ComponentActivity() {
     }
 
     private fun current(token: Int): Boolean = started && active && token == version &&
-        SystemClock.elapsedRealtime() < deadline && !getSystemService(KeyguardManager::class.java).isDeviceLocked
+        SystemClock.elapsedRealtime() < deadline && getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
 
     private fun listen(token: Int) {
         if (Build.VERSION.SDK_INT < 31 || !current(token)) return
@@ -183,17 +241,12 @@ class TalkActivity : ComponentActivity() {
                     if (text.isEmpty() || endConversation(text)) stopTalk() else ask(text.take(400), token)
                 }
             })
-            listener.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            })
+            listener.startListening(localSpeechRequest(language, true))
         } catch (_: RuntimeException) { stopTalk("Local microphone unavailable.") }
     }
 
     private fun ask(text: String, token: Int) {
-        if (!started || text.isBlank() || job?.isActive == true) return
+        if (!started || text.isBlank() || checkingSpeech || job?.isActive == true) return
         if (!active && deadline == 0L) {
             deadline = SystemClock.elapsedRealtime() + 300_000
             handler.postDelayed({ if (token == version) stopTalk() }, 300_000)
@@ -224,6 +277,7 @@ class TalkActivity : ComponentActivity() {
     }
 
     private fun stopTalk(message: String = "Conversation ended.") {
+        if (checkingSpeech) speechCheck.stop("Speech check stopped. No words were saved.")
         ++version
         if (active) meter.reset()
         active = false
@@ -243,6 +297,7 @@ class TalkActivity : ComponentActivity() {
 
     override fun onStop() {
         started = false
+        speechCheck.stop()
         stopTalk()
         super.onStop()
     }

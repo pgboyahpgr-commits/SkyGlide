@@ -97,6 +97,7 @@ class Main : ComponentActivity() {
                 Button({ startActivity(Intent(this@Main, TalkActivity::class.java)) }, Modifier.fillMaxWidth()) {
                     Text("Talk on this phone")
                 }
+                Text("Includes a local speech check. No Accessibility access needed.", style = MaterialTheme.typography.bodySmall)
                 FilledTonalButton({ startActivity(Intent(this@Main, FocusActivity::class.java)) }, Modifier.fillMaxWidth()) {
                     Text("Plan a focus session")
                 }
