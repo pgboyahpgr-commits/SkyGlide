@@ -10,26 +10,30 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 ## Download SkyGlide
 
-[Watch the 1:56 tour](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC7 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7)
+[Watch the 1:56 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC8 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.8)
 
-| Platform | Direct RC7 download | Before installing |
+| Platform | Direct RC8 download | Before installing |
 | --- | --- | --- |
-| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-Setup-x64-unsigned.exe) (536.9 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
-| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SkyGlide-Setup-x64-unsigned.exe) (536.9 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.7/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50522086462) · [Privacy and permissions](PRIVACY.md)
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50526731391) · [Privacy and permissions](PRIVACY.md)
 
 ### Watch SkyGlide in action
 
-[![SkyGlide product tour. Two devices. One voice.](website/flight-poster.jpg)](https://skyglide.pages.dev/#film)
+[![SkyGlide product tour. Two devices. One voice.](website/flight-poster.jpg)](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4)
 
 [Widescreen MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Vertical MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/media/SkyGlide-vertical.mp4) · [Remotion source and rendering guide](tools/FILM.md)
 
 The 15-scene tour covers Android commands, voice setup, the Windows microphone check, window placement, review and privacy. It combines RC7 emulator captures with illustrated examples, synthetic English narration, open captions and original music. The site also has a transcript.
 
+### What changed in RC8
+
+On Android, the glider moves up to make room for answers and review controls. The mic becomes a stop button during capture. A late recognition event can no longer switch the screen from processing back to listening. Windows shows your progress through three microphone test phrases and offers a way back to settings if the input fails to start.
+
 ### Android in four screens
 
-These are [RC7](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.7) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
+These are [RC8](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.8) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
 
 | Home | Review | Phone tools | Settings |
 | --- | --- | --- | --- |

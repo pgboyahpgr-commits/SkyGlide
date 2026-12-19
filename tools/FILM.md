@@ -1,6 +1,6 @@
 # SkyGlide product tour
 
-[Watch the film](https://skyglide.pages.dev/#film) · [Widescreen MP4](../website/SkyGlide.mp4) · [Vertical MP4](../media/SkyGlide-vertical.mp4)
+[Watch the film](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Widescreen MP4](../website/SkyGlide.mp4) · [Vertical MP4](../media/SkyGlide-vertical.mp4)
 
 The tour follows a cooking task from a phone to a PC. The phone images are actual Android 15 emulator captures from RC7. The enlarged callouts, pointer, Windows desktop and audio meters are illustrations. The film uses the SkyGlide glider, DM Sans, Fraunces, a locally synthesized Kokoro voice (af_heart) and an original piano and pad score. Both edits have open captions. The site includes a transcript and chapter buttons.
 
