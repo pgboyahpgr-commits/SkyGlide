@@ -51,7 +51,7 @@ internal fun Screen(heading: String, content: @Composable ColumnScope.() -> Unit
 }
 
 internal enum class Avatar(val title: String, val drawable: Int) {
-    SKY("Sky", R.drawable.sky), PLANE("Joy", R.drawable.icon), FOX("Ember", R.drawable.fox),
+    SKY("Sky", R.drawable.sky), PLANE("Glide", R.drawable.icon), FOX("Ember", R.drawable.fox),
     SPROUT("Pip", R.drawable.sprout), MOON("Luna", R.drawable.moon),
     ROBOT("Bolt", R.drawable.robot), CAT("Iris", R.drawable.cat),
     ASTRONAUT("Astro", R.drawable.astronaut), ORB("Halo", R.drawable.orb)
@@ -59,7 +59,7 @@ internal enum class Avatar(val title: String, val drawable: Int) {
 
 internal fun Context.avatar(): Avatar {
     val name = getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("avatar", null)
-    return Avatar.entries.firstOrNull { it.name == name } ?: Avatar.SKY
+    return Avatar.entries.firstOrNull { it.name == name } ?: Avatar.PLANE
 }
 
 @Composable

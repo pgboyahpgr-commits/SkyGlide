@@ -1,6 +1,10 @@
 package dev.glidecue
 
 import android.Manifest
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
 import android.os.SystemClock
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
@@ -54,6 +58,7 @@ private val ink = Color(0xff171e32)
 private val cobalt = Color(0xff2055d5)
 private val daylight = lightColorScheme(primary = cobalt, background = paper, surface = paper,
     onBackground = ink, onSurface = ink, secondaryContainer = Color(0xffe6ecff), onSecondaryContainer = ink)
+private enum class Route(val label: String) { AUTO("Auto"), LOCAL("Local commands"), NANO("Gemini Nano") }
 private enum class Page { HOME, TOOLS, SETTINGS }
 private enum class Sheet { MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
 
@@ -74,12 +79,29 @@ internal fun Home(host: Main) {
     var last by remember { mutableStateOf<String?>(null) }
     var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
     var avatar by remember { mutableStateOf(host.avatar()) }
-    var nano by remember { mutableStateOf(prefs.getBoolean("nano", false)) }
+    var route by remember { mutableStateOf(when {
+        !prefs.contains("nano") -> Route.AUTO
+        prefs.getBoolean("nano", false) -> Route.NANO
+        else -> Route.LOCAL
+    }) }
+    var nanoReady by remember { mutableStateOf(false) }
+    var check by remember { mutableIntStateOf(0) }
+    LaunchedEffect(route, check) {
+        nanoReady = false
+        if (route == Route.AUTO && android.os.Build.VERSION.SDK_INT >= 31) {
+            nanoReady = try {
+                Generation.getClient().checkStatus() == FeatureStatus.AVAILABLE
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { false }
+        }
+    }
     var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
     val scroll = rememberScrollState()
     val resultView = remember { BringIntoViewRequester() }
     var reviewDeadline by remember { mutableLongStateOf(0L) }
     fun review(task: PhoneResult.Preview) {
+        voice.stop()
         pending = task
         reviewDeadline = SystemClock.elapsedRealtime() + 60_000L
     }
@@ -129,7 +151,7 @@ internal fun Home(host: Main) {
         selected = null
         feedback = ""
         command = text.take(200)
-        if (nano && page == Page.HOME && !spoken) return talk(command)
+        if (route == Route.NANO && page == Page.HOME && !spoken) return talk(command)
         when (val result = PhoneCommands.parse(text, choices, last)) {
             is PhoneResult.Answer -> feedback = result.text
             is PhoneResult.Practice -> {
@@ -148,7 +170,9 @@ internal fun Home(host: Main) {
                         confirm()
                 }
             }
-            PhoneResult.Unknown -> feedback = "Try a command in Phone tools, or choose Gemini Nano for questions."
+            PhoneResult.Unknown -> if (page == Page.HOME && !spoken && route == Route.AUTO && nanoReady)
+                talk(command)
+            else feedback = "Try a command in Phone tools or open Talk for questions."
         }
     }
     fun begin() {
@@ -186,6 +210,7 @@ internal fun Home(host: Main) {
                 selected = null
                 sheet = null
             } else if (event == Lifecycle.Event.ON_RESUME) {
+                check++
                 language = prefs.getString("language", "en-IN") ?: "en-IN"
             }
         }
@@ -236,7 +261,7 @@ internal fun Home(host: Main) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (page != Page.SETTINGS) {
-                                val chat = nano && page == Page.HOME
+                                val chat = route == Route.NANO && page == Page.HOME
                                 Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
                                     color = if (page == Page.HOME) Color.White else colors.surface) {
                                     Column(Modifier.padding(10.dp)) {
@@ -249,10 +274,10 @@ internal fun Home(host: Main) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
                                                 Icon(painterResource(R.drawable.sg_layers), null)
-                                                Text(if (chat) "Gemini Nano" else "Local commands", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                                                Text(if (page == Page.TOOLS) "Local commands" else route.label, Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                 Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                             }
-                                            IconButton({ if (chat) talk(command) else mic() }) {
+                                            IconButton({ if (chat && !voice.running) talk(command) else mic() }) {
                                                 Icon(painterResource(R.drawable.sg_mic), when {
                                                     chat -> "Open voice conversation"
                                                     voice.running -> "Stop listening"
@@ -297,10 +322,9 @@ internal fun Home(host: Main) {
                                         TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("  Phone tools") }
                                         TextButton({ go(Page.SETTINGS) }) { Text("Screen access") }
                                     }
-                                    HorizontalDivider()
-                                    Action("Talk on this phone") { talk() }
-                                    Action("Plan a focus session") { host.startActivity(Intent(host, FocusActivity::class.java)) }
-                                    Action("Connect to Windows") { host.startActivity(Intent(host, CompanionActivity::class.java)) }
+                                    TextButton({ talk() }, Modifier.align(Alignment.CenterHorizontally)) {
+                                        Text("Talk on this phone")
+                                    }
                                 }
                                 Page.TOOLS -> {
                                     Tools(choices, last, quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
@@ -312,18 +336,22 @@ internal fun Home(host: Main) {
                                                 review(PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM"))
                                             }, today.year, today.monthValue - 1, today.dayOfMonth).show()
                                         })
+                                    Action("Plan a focus session") { host.startActivity(Intent(host, FocusActivity::class.java)) }
+                                    Action("Connect to Windows") { host.startActivity(Intent(host, CompanionActivity::class.java)) }
                                     Action("Assistant setup") { go(Page.SETTINGS) }
                                 }
                                 Page.SETTINGS -> {
-                                    Heading("Model and privacy")
-                                    Action(if (nano) "Model · Gemini Nano" else "Model · Local commands") { show(Sheet.MODEL) }
-                                    Text("Screen images stay private. SkyGlide uses visible labels for approved guidance. It never sends your screen to a model.")
-                                    Action("Accessibility · " + if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
-                                    Action("Microphone · " + if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                    Heading("Assistant")
+                                    Setting(R.drawable.sg_layers, "Model", route.label) { show(Sheet.MODEL) }
+                                    Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
+                                    Text("Guidance uses visible labels with your approval. Screen images stay private.",
+                                        style = MaterialTheme.typography.bodyMedium)
+                                    Setting(R.drawable.sg_grid, "Phone tools", "Shortcuts, practice and pairing") { go(Page.TOOLS) }
+                                    Heading("Voice")
+                                    Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                                         PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
                                         host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
                                     }
-                                    Heading("Speech")
                                     Text(if (GuideSpeech.LOCAL.available(host)) "On-device engine detected. Tap the mic to listen until stopped."
                                         else "Local speech unavailable. You can still type.")
                                     for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
@@ -341,7 +369,6 @@ internal fun Home(host: Main) {
                                         avatar = it
                                         Cue.active?.refreshAvatar()
                                     }
-                                    Action("Phone tools") { go(Page.TOOLS) }
                                     if (host.timings.isNotEmpty()) {
                                         Heading("Voice timings")
                                         host.timings.forEach { Text(it) }
@@ -357,9 +384,11 @@ internal fun Home(host: Main) {
         sheet?.let { dialog ->
             HomeDialog(dialog, host, last, command, { sheet = null }, {
                 sheet = null
-                if (it) go(Page.HOME) else clear()
-                nano = it
-                prefs.edit { putBoolean("nano", it) }
+                go(Page.HOME)
+                route = it
+                prefs.edit {
+                    if (route == Route.AUTO) remove("nano") else putBoolean("nano", route == Route.NANO)
+                }
             }, {
                 sheet = null
                 submit(it)
@@ -387,24 +416,57 @@ private fun Heading(text: String) {
 }
 
 @Composable
+private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = action)
+        .heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(18.dp).graphicsLayer { rotationZ = -90f })
+    }
+}
+
+@Composable
 private fun Hero(settings: () -> Unit, listening: Boolean) {
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val pictureHeight = (maxWidth * .90f).coerceAtMost(405.dp)
-        Box(Modifier.fillMaxWidth().height(pictureHeight).clipToBounds()) {
-            Image(painterResource(R.drawable.sky), "Sky gliding above the clouds",
-                Modifier.fillMaxSize().graphicsLayer {
-                    val offset = 1f - flight.value
-                    scaleX = 1f + .08f * offset
+        val pictureHeight = (maxWidth * .71f).coerceIn(216.dp, 324.dp)
+        val lift by animateFloatAsState(if (listening) 1f else 0f, tween(340), label = "Voice lift")
+        Box(Modifier.fillMaxWidth().height(pictureHeight).clipToBounds().background(
+            Brush.verticalGradient(listOf(Color(0xff9ed5ff), Color(0xffffe6ce), paper)))) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                drawCircle(Color(0xfffff4cf), h * .105f, Offset(.76f*w, .395f*h))
+                // Three overlapping ridges leave a clear horizon around the mark.
+                listOf(Color(0xffa6c3e1), Color(0xff718ec6), paper).forEachIndexed { i, fill ->
+                    val y = h * (.58f + .14f*i)
+                    val bend = if (i == 1) .30f*h else -.31f*h
+                    drawPath(Path().apply {
+                        moveTo(0f, y)
+                        cubicTo(.32f*w, y+bend, .61f*w, y-bend, w, y-.06f*h)
+                        lineTo(w,h)
+                        lineTo(0f,h)
+                        close()
+                    }, fill)
+                }
+                drawCircle(Color.White.copy(alpha = .28f), h*(.24f + lift*.03f), Offset(w*.5f, h*.51f))
+            }
+            Image(painterResource(R.drawable.icon), "Glide", Modifier.align(Alignment.Center)
+                .size(pictureHeight * .40f).graphicsLayer {
+                    val progress = flight.value
+                    scaleX = .78f + .22f*progress + .06f*lift
                     scaleY = scaleX
-                    translationY = -12.dp.toPx() * offset
-                }, contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxWidth().height(78.dp).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, paper))))
+                    translationX = -96.dp.toPx()*(1f-progress)
+                    translationY = 32.dp.toPx()*(1f-progress) - 6.dp.toPx()*lift
+                    rotationZ = -22f*(1f-progress) + 8f*lift
+                })
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
                 Text("SkyGlide", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.7).sp)
                 FilledIconButton(settings, Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = paper, contentColor = ink)) {
                     Icon(painterResource(R.drawable.sg_tune), "Settings")
@@ -412,8 +474,8 @@ private fun Hero(settings: () -> Unit, listening: Boolean) {
             }
         }
     }
-    Text(if (listening) "I’m listening." else "Hi, I’m Sky.", fontWeight = FontWeight.SemiBold,
-        fontSize = 35.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
+    Text(if (listening) "I’m listening." else "Hi, I’m Glide.", fontWeight = FontWeight.SemiBold,
+        fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
     Text(if (listening) "Say “Stop” when you’re done." else "What can I do on your phone?",
         Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
         textAlign = TextAlign.Center, color = Color(0xff525965), fontSize = 17.sp)
@@ -509,7 +571,7 @@ private fun Landscape(sun: Boolean, evening: Boolean) {
 }
 
 @Composable
-private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit, model: (Boolean) -> Unit,
+private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit, model: (Route) -> Unit,
                        run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit) {
     var field by remember(sheet) { mutableStateOf(if (sheet == Sheet.APPS && command.startsWith("open ", true))
         command.drop(5) else "") }
@@ -527,10 +589,10 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (sheet) {
                     Sheet.MODEL -> {
-                        Text("No account or API key needed. Commands work offline on every supported phone.")
-                        Action("Local commands · default") { model(false) }
-                        Text("For questions, open a draft in Talk and tap Ask. Gemini Nano requires a supported device and may need a download.")
-                        Action("Gemini Nano · on device") { model(true) }
+                        Setting(R.drawable.sg_layers, "Auto · recommended", "Run commands first. Draft other typed requests in Talk when Nano is ready.") { model(Route.AUTO) }
+                        Setting(R.drawable.sg_grid, "Local commands", "Use shortcuts and calculations only.") { model(Route.LOCAL) }
+                        Setting(R.drawable.sg_mic, "Gemini Nano", "Draft questions in Talk. Tap Ask to run on a supported device.") { model(Route.NANO) }
+                        Text("No account required. Model downloads are optional.")
                     }
                     Sheet.APPS -> {
                         val apps by produceState<List<LauncherApp>?>(null) {
