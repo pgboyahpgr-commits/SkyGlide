@@ -5,7 +5,7 @@
   const get = id => document.getElementById(id);
   const choices = Array.from(frame.querySelectorAll('[data-mode]'));
   const shortcuts = document.querySelectorAll('a[data-example]');
-  const play = get('play'), reviewBox = get('review-controls');
+  const play = get('play'), playBox = get('play-controls'), reviewBox = get('review-controls');
   const playLabel = get('play-text'), glyph = play.querySelector('[aria-hidden]');
   const allow = get('allow'), cancel = get('cancel');
   const feedback = get('feedback'), state = get('bar-state');
@@ -30,7 +30,7 @@
     review: {
       command:'“Walk me through snapping it left.”',
       description:'Preview a step in a sample plan. Nothing moves until you approve; cancel to leave the window where it is.',
-      busy:'Waiting for your approval', progress:'Proposed step: snap this sample window left. Allow once or cancel.',
+      busy:'Waiting for your approval', progress:'Snap this window left? Choose Allow once to move it.',
       done:'Approved step completed', result:'Approved once. Only the sample window moved.'
     }
   };
@@ -85,6 +85,7 @@
     get('command').textContent = config.command;
     get('scene-desc').textContent = config.description;
     reviewBox.hidden = !pending;
+    if (playBox) playBox.hidden = pending;
     allow.disabled = cancel.disabled = !pending;
     play.disabled = pending;
     playLabel.textContent = ({playing:'Pause demo', paused:'Resume demo', awaiting:'Awaiting choice', done:'Replay demo', cancelled:'Replay demo'})[phase] || 'Play demo';
@@ -106,7 +107,7 @@
   function start() {
     invalidate();
     if (scene === 'review') {
-      phase = 'awaiting'; draw(); allow.focus({preventScroll:true});
+      phase = 'awaiting'; draw(); cancel.focus({preventScroll:true});
       return;
     }
     phase = 'playing'; draw();
@@ -130,6 +131,12 @@
   }
   allow.addEventListener('click', () => decide(true));
   cancel.addEventListener('click', () => decide(false));
+  frame.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && phase === 'awaiting' && scene === 'review') {
+      event.preventDefault();
+      decide(false);
+    }
+  });
   get('reset').addEventListener('click', () => reset());
   for (const btn of choices) btn.addEventListener('click', () => reset(btn.dataset.mode));
   for (const a of shortcuts) a.addEventListener('click', () => {

@@ -66,3 +66,14 @@ body{background:var(--paper)}.wrap{width:min(1184px,calc(100% - clamp(28px,7vw,1
 @keyframes active-dot{0%{box-shadow:0 0 0 0 #77a9f3}100%{box-shadow:0 0 0 8px #77a9f300}}
 
 @media(max-width:500px){.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.modes button{justify-content:center;padding-inline:2px;min-height:42px;text-wrap:balance}}
+
+/* Both decisions and playback use one stable location. The keyboard hint's
+   space stays reserved so entering review doesn't move the desk or trace. */
+.demo-actions{order:4;width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:4px;margin-top:auto;padding-top:10px}
+.demo-actions>.play-row,.demo-actions>#review-controls{grid-row:1;display:grid;grid-template-columns:min(7.1rem,55%) max-content;align-items:center;gap:6px;min-height:34px;margin:0;padding:0}.demo-actions button{min-height:36px;justify-content:center;white-space:nowrap}
+.demo-actions .review-hint{visibility:hidden;grid-row:2;color:#526984;font-size:.69rem;line-height:1.2;min-height:1rem}
+.console[data-phase="awaiting"] .review-hint{visibility:visible}
+.review-hint kbd{font:650 .65rem/1 var(--mono);padding:1px 3px;border:1px solid #adbfda;border-radius:3px;color:#264f8c;background:#f5f8fd}
+.action-log{width:100%;min-height:67px}
+@media(max-width:940px) and (min-width:501px){.action-log{min-height:77px}}
+@media(max-width:500px){.action-log{min-height:54px}}

@@ -48,9 +48,12 @@
      <p class="prompt-label">COMMAND LOG</p>
      <p class="command" id="command">“Where’s the Search button?”</p>
      <p class="desc" id="scene-desc">The guide can point without moving your mouse.</p>
-     <div id="review-controls" hidden><button type="button" class="allow" id="allow">Allow once</button><button type="button" class="cancel" id="cancel">Cancel</button></div>
-     <div class="play-row"><button type="button" id="play" class="play"><span aria-hidden="true">▶︎</span><span id="play-text">Play demo</span></button><button type="button" id="reset" class="reset">Reset</button></div>
      <div class="action-log"><img src="glide.svg" alt="" width="20" height="20"><p id="feedback" class="feedback" role="status">No microphone or screen access in this demo.</p></div>
+     <div class="demo-actions">
+      <div class="play-row" id="play-controls"><button type="button" id="play" class="play"><span aria-hidden="true">▶︎</span><span id="play-text">Play demo</span></button><button type="button" id="reset" class="reset">Reset</button></div>
+      <div id="review-controls" role="group" aria-label="Review the proposed step" aria-describedby="review-hint" hidden><button type="button" class="cancel" id="cancel">Cancel</button><button type="button" class="allow" id="allow">Allow once</button></div>
+      <p class="review-hint" id="review-hint"><kbd>Esc</kbd> cancels the step.</p>
+     </div>
     </div>
    </div>
    <div class="trace">

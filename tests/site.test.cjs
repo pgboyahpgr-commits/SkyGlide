@@ -148,3 +148,23 @@ test('the selected demo and feature cards are linked without starting a decision
  el.play.click();
  assert.equal(frame.dataset.phase,'awaiting');
 });
+
+test('review swaps the play controls for a safe cancellation decision in the same action area',()=>{
+ const {el,frame,buttons}=page();
+ buttons[2].click();el.play.click();
+ assert.equal(el.cancel.focused,true);
+ assert.equal(el.allow.focused,undefined);
+ assert.equal(el['play-controls'].hidden,true);
+ assert.equal(el['review-controls'].hidden,false);
+ const e=new Event('keydown',{cancelable:true});
+ Object.defineProperty(e,'key',{value:'Escape'});
+ frame.dispatchEvent(e);
+ assert.equal(e.defaultPrevented,true);
+ assert.equal(frame.dataset.phase,'cancelled');
+ assert.equal(el['play-controls'].hidden,false);
+ assert.equal(el.play.focused,true);
+ const ordinary=new Event('keydown',{cancelable:true});
+ Object.defineProperty(ordinary,'key',{value:'Escape'});
+ frame.dispatchEvent(ordinary);
+ assert.equal(ordinary.defaultPrevented,false);
+});
