@@ -1,0 +1,287 @@
+[
+  {
+    "key": "intro",
+    "a": "Two devices.",
+    "b": "One voice.",
+    "start": 0,
+    "end": 173,
+    "cues": [
+      {
+        "text": "Your hands are full, and the recipe is on your screen.",
+        "start": 26,
+        "end": 96
+      },
+      {
+        "text": "With SkyGlide, you can keep cooking.",
+        "start": 104,
+        "end": 155
+      }
+    ]
+  },
+  {
+    "key": "math",
+    "a": "Scale the",
+    "b": "recipe.",
+    "start": 173,
+    "end": 367,
+    "cues": [
+      {
+        "text": "On Android, type eighteen times four.",
+        "start": 188,
+        "end": 245
+      },
+      {
+        "text": "Seventy-two. Calculations and unit conversions work offline.",
+        "start": 253,
+        "end": 349
+      }
+    ]
+  },
+  {
+    "key": "timer",
+    "a": "Five minutes",
+    "b": "on the clock.",
+    "start": 367,
+    "end": 528,
+    "cues": [
+      {
+        "text": "Ask for a five minute timer.",
+        "start": 382,
+        "end": 422
+      },
+      {
+        "text": "Check the duration, then confirm to hand it over to Clock.",
+        "start": 430,
+        "end": 510
+      }
+    ]
+  },
+  {
+    "key": "voice",
+    "a": "Watch for",
+    "b": "the signal.",
+    "start": 528,
+    "end": 723,
+    "cues": [
+      {
+        "text": "On supported phones, tap the mic and wait for the listening signal.",
+        "start": 543,
+        "end": 634
+      },
+      {
+        "text": "Say your next command, or say stop to finish.",
+        "start": 642,
+        "end": 705
+      }
+    ]
+  },
+  {
+    "key": "camera",
+    "a": "Keep the",
+    "b": "final say.",
+    "start": 723,
+    "end": 891,
+    "cues": [
+      {
+        "text": "Ready for a photo? Ask to open the camera.",
+        "start": 738,
+        "end": 801
+      },
+      {
+        "text": "With previews on, you can always change your mind.",
+        "start": 809,
+        "end": 873
+      }
+    ]
+  },
+  {
+    "key": "tools",
+    "a": "A few useful",
+    "b": "shortcuts.",
+    "start": 891,
+    "end": 1091,
+    "cues": [
+      {
+        "text": "In Phone tools, find a place, pick a date, or plan a focus session.",
+        "start": 906,
+        "end": 995
+      },
+      {
+        "text": "Try the practice list before turning on screen access.",
+        "start": 1003,
+        "end": 1073
+      }
+    ]
+  },
+  {
+    "key": "auto",
+    "a": "Start with",
+    "b": "Auto.",
+    "start": 1091,
+    "end": 1308,
+    "cues": [
+      {
+        "text": "Auto checks local commands first.",
+        "start": 1106,
+        "end": 1153
+      },
+      {
+        "text": "On supported phones with Gemini Nano ready, other typed questions open as drafts.",
+        "start": 1161,
+        "end": 1290
+      }
+    ]
+  },
+  {
+    "key": "input",
+    "a": "Check your",
+    "b": "microphone.",
+    "start": 1308,
+    "end": 1494,
+    "cues": [
+      {
+        "text": "On Windows, pick your microphone and test it with three phrases.",
+        "start": 1323,
+        "end": 1406
+      },
+      {
+        "text": "The test listens without running any commands.",
+        "start": 1414,
+        "end": 1476
+      }
+    ]
+  },
+  {
+    "key": "snap",
+    "a": "Make room",
+    "b": "for notes.",
+    "start": 1494,
+    "end": 1639,
+    "cues": [
+      {
+        "text": "Say, snap this window left.",
+        "start": 1509,
+        "end": 1549
+      },
+      {
+        "text": "Then say, the other side, to move it back across.",
+        "start": 1557,
+        "end": 1621
+      }
+    ]
+  },
+  {
+    "key": "find",
+    "a": "Find the",
+    "b": "right control.",
+    "start": 1639,
+    "end": 1810,
+    "cues": [
+      {
+        "text": "Where’s the search button?",
+        "start": 1654,
+        "end": 1688
+      },
+      {
+        "text": "A separate guide points it out, leaving your mouse exactly where it was.",
+        "start": 1696,
+        "end": 1792
+      }
+    ]
+  },
+  {
+    "key": "ink",
+    "a": "Draw their",
+    "b": "attention.",
+    "start": 1810,
+    "end": 1956,
+    "cues": [
+      {
+        "text": "While you explain, mark a detail right on the window.",
+        "start": 1825,
+        "end": 1896
+      },
+      {
+        "text": "Clear the marks when you’re done.",
+        "start": 1904,
+        "end": 1938
+      }
+    ]
+  },
+  {
+    "key": "plan",
+    "a": "One step",
+    "b": "at a time.",
+    "start": 1956,
+    "end": 2122,
+    "cues": [
+      {
+        "text": "For a longer task, ask for a walkthrough.",
+        "start": 1971,
+        "end": 2028
+      },
+      {
+        "text": "Review each step, change it, or drop a later step.",
+        "start": 2036,
+        "end": 2104
+      }
+    ]
+  },
+  {
+    "key": "local",
+    "a": "Choose what",
+    "b": "runs locally.",
+    "start": 2122,
+    "end": 2339,
+    "cues": [
+      {
+        "text": "The full installer includes Whisper for speech, and a local planner.",
+        "start": 2137,
+        "end": 2225
+      },
+      {
+        "text": "For longer conversations, connect a compatible local model.",
+        "start": 2233,
+        "end": 2321
+      }
+    ]
+  },
+  {
+    "key": "privacy",
+    "a": "Share on",
+    "b": "your terms.",
+    "start": 2339,
+    "end": 2565,
+    "cues": [
+      {
+        "text": "The microphone starts off. Say stop listening to mute it.",
+        "start": 2354,
+        "end": 2434
+      },
+      {
+        "text": "Cloud voice is optional and paid. Sharing a window needs separate approval.",
+        "start": 2442,
+        "end": 2547
+      }
+    ]
+  },
+  {
+    "key": "outro",
+    "a": "Try",
+    "b": "SkyGlide.",
+    "start": 2565,
+    "end": 2788,
+    "cues": [
+      {
+        "text": "Explore the demos, download a preview, or read the open source code.",
+        "start": 2580,
+        "end": 2675
+      },
+      {
+        "text": "Visit Sky Glide dot pages dot dev.",
+        "start": 2683,
+        "end": 2742
+      }
+    ]
+  }
+]

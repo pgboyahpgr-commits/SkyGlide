@@ -1,18 +1,45 @@
-# SkyGlide launch film
+# SkyGlide product tour
 
-The 26-second illustrated walkthrough uses original animation, open captions, synthetic English narration and a synthesized piano and pad score. It uses the website fonts, glider and sky. The separate Windows recording on the website uses scripted input.
+[Watch the film](https://skyglide.pages.dev/#film) · [Widescreen MP4](../website/SkyGlide.mp4) · [Vertical MP4](../media/SkyGlide-vertical.mp4)
 
-## Rebuild
+The tour follows a cooking task from a phone to a PC. The phone images are actual Android 15 emulator captures from RC7. The enlarged callouts, pointer, Windows desktop and audio meters are illustrations. The film uses the SkyGlide glider, DM Sans, Fraunces, a locally synthesized Kokoro voice (af_heart) and an original piano and pad score. Both edits have open captions. The site includes a transcript and chapter buttons.
 
-In a clean working directory next to the repository checkout, copy `SkyGlide.jsx`, `speak.mjs` and `score.mjs` from here. Use Node 22+, FFmpeg and the following commands. Adjust the public directory to match the checkout. The first run fetches Kokoro model weights from Hugging Face and Remotion's rendering browser. Speech synthesis runs locally with Kokoro's af_heart voice. Review Remotion's license for your use.
+## Files
+
+| Path under tools/film | Purpose |
+| --- | --- |
+| script.json | Scene names, headings and narration |
+| voice.py | Synthesize two lines per scene and calculate caption times |
+| timeline.json | Frame-accurate timing of the shipped narration |
+| mix.py | Compose the stereo music bed, align the speech and normalize the mix |
+| Tour.jsx | Remotion compositions with separate layouts for landscape and portrait |
+| render.mjs | Render proof frames or finished H.264 videos with AAC sound |
+
+## Render both formats
+
+Use Node 22 or newer, Python 3.12, FFmpeg and a Chromium installation. Review [Remotion’s license](https://www.remotion.dev/license) before rendering. These tools are separate from the MIT-licensed app. The project does not bundle model weights. Download [kokoro-v1.0.onnx and voices-v1.0.bin](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) outside the repository.
+
+From the repository root on Linux or macOS, run the following in a Python virtual environment. Set CHROME to your Chromium executable or let Remotion download its rendering browser.
 
 ```sh
-npm install --save-exact react@19.2.3 react-dom@19.2.3 remotion@4.0.550 @remotion/cli@4.0.550 kokoro-js@1.2.1
-node speak.mjs
-node score.mjs
-npx remotion render SkyGlide.jsx SkyGlide master.mp4 --public-dir=../SkyGlide/website --crf=17
-ffmpeg -i master.mp4 -i mix.m4a -c copy -movflags +faststart SkyGlide.mp4
-ffmpeg -ss 3.83 -i master.mp4 -frames:v 1 -q:v 2 flight-poster.jpg
+cd tools/film
+npm ci
+python -m pip install -r requirements.txt
+python voice.py /path/to/kokoro-v1.0.onnx /path/to/voices-v1.0.bin
+python mix.py
+PROOF=1 node render.mjs SkyGlide Vertical
+node render.mjs SkyGlide Vertical
 ```
 
-Verify each narration cue fits its caption before replacing the two files under `website/`. The video is 1280 × 720 at 24 fps with AAC stereo audio. The film and models do not ship inside the mobile or Windows app.
+Review the frames in `out/`. Verify both exports play through the last caption and the audio stays in sync. The current edit has 2,788 frames at 24 fps. A change in voice, speed or text can move chapter times. Update the transcript and chapter positions in the site when editing the script.
+
+Keep one copy of each finished video in Git. Use `website/SkyGlide.mp4` for the player and horizontal social posts, and `media/SkyGlide-vertical.mp4` for vertical posts. Keep the full-resolution WAVs, silent renders, model files and dependency directories out of commits. The earlier 26-second version is preserved in the RC7 tag.
+
+To produce smaller copies for the site and GitHub, encode the two masters again. The open captions are part of the image. Keep the masters for social uploads.
+
+```sh
+ffmpeg -i out/SkyGlide.mp4 -c:v libx264 -crf 25 -preset medium -pix_fmt yuv420p -c:a aac -b:a 104k -movflags +faststart ../../website/SkyGlide.mp4
+ffmpeg -i out/Vertical.mp4 -c:v libx264 -crf 25 -preset medium -pix_fmt yuv420p -c:a aac -b:a 104k -movflags +faststart ../../media/SkyGlide-vertical.mp4
+```
+
+The repository includes the original RC7 phone captures under `tools/film/stills` to make the film reproducible even when the website gallery changes.
