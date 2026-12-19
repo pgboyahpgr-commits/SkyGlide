@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyGlide | A voice for your Windows desktop</title>
+<meta name="description" content="Move around Windows by voice. Try SkyGlide’s interactive demo and download the open-source Windows x64 preview. Offline commands work without an API key.">
+<meta name="theme-color" content="#f5f0e7"><link rel="icon" href="glide.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css"><script defer src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+ <a class="brand" href="./"><img src="glide.svg" alt="" width="33" height="33">SkyGlide</a>
+ <nav aria-label="Main"><a href="#demo">Try the demo</a><a href="#features">Features</a><a href="#faq">FAQ</a></nav>
+ <a class="top-download" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe">Download <span class="wide">for Windows</span></a>
+</header>
+<main id="main">
+ <section class="hero wrap" aria-labelledby="headline">
+  <p class="eyebrow"><span></span> WINDOWS PREVIEW <b>RC5</b></p>
+  <h1 id="headline">Your desktop.<br><span>Your voice.</span></h1>
+  <p class="intro">Move windows, find what you’re looking for, and talk through multi-step tasks. SkyGlide listens when you turn it on and asks before sensitive actions.</p>
+  <div class="hero-ctas"><a class="btn primary" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Download Windows .exe</a><a class="btn ghost" href="#demo">Try the demo</a></div>
+  <p class="fine">Windows 10/11 · x64 · Unsigned preview · No API key for offline voice</p>
+ </section>
+ <section class="demo wrap" id="demo" aria-labelledby="demo-heading">
+  <div class="console" data-scene="arrange" data-progress="0">
+   <img src="flight-path.svg" class="flight" aria-hidden="true" alt="">
+   <div class="console-top"><div><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="demo-heading">A feel for SkyGlide</h2></div><span class="preview-tag">INTERACTIVE DEMO</span></div>
+   <div class="demo-body">
+    <div class="stage" aria-label="Illustration of a Windows desktop in the browser">
+     <div class="deskline"><span>SkyGlide Desktop</span><span class="stage-small">Demo session</span></div>
+     <div class="sample-win" aria-hidden="true"><div class="win-head"><i></i><span>Demo workspace</span><span>− &nbsp; □ &nbsp; ×</span></div><div class="win-content"><div class="faux-side"><i></i><i></i><i></i></div><div class="faux-main"><strong>Project notes</strong><span>Today</span><i></i><i></i><i></i><em>Search</em></div></div></div>
+     <div class="locator" aria-hidden="true"></div>
+     <div class="bar"><img src="glide.svg" width="26" height="26" alt=""><div class="bar-text"><b>SkyGlide</b><span id="bar-state">Ready for your command</span></div><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+    </div>
+    <div class="control">
+     <div class="modes" role="group" aria-label="Choose a demo">
+      <button type="button" data-mode="arrange" aria-pressed="true">Move a window</button><button type="button" data-mode="find" aria-pressed="false">Find a control</button><button type="button" data-mode="review" aria-pressed="false">Review a step</button>
+     </div>
+     <p class="prompt-label">EXAMPLE COMMAND</p>
+     <p class="command" id="command">“Snap this window left.”</p>
+     <p class="desc" id="scene-desc">Try a common offline command. The demo moves the sample window, not anything on your computer.</p>
+     <div id="review-controls" hidden><button type="button" class="allow" id="allow">Allow once</button><button type="button" class="cancel" id="cancel">Cancel</button></div>
+     <div class="play-row"><button type="button" id="play" class="play"><span aria-hidden="true">▶</span><span id="play-text">Play demo</span></button><button type="button" id="reset" class="reset">Reset</button></div>
+     <p id="feedback" class="feedback" role="status">No microphone or screen access in this demo.</p>
+    </div>
+   </div>
+  </div>
+ </section>
+ <section class="features wrap" id="features" aria-labelledby="features-heading">
+  <div class="section-lead"><p class="smallcap">MADE FOR REAL WINDOWS TASKS</p><h2 id="features-heading">A lighter way to work.</h2></div>
+  <div class="cards">
+   <article class="card"><div class="feature-icon"><span class="fi-wave">▂▆▃▅▂</span></div><h3>Talk to your desktop</h3><p>Say “show me more,” “snap this left,” or “stop listening.” Common navigation works with bundled offline speech on supported PCs.</p><a href="#demo" data-example="arrange">Try moving a window</a></article>
+   <article class="card"><div class="feature-icon"><span class="fi-circle"></span></div><h3>See what it means</h3><p>Ask for a visible control and SkyGlide can mark it without moving your normal pointer.</p><a href="#demo" data-example="find">Try finding a control</a></article>
+   <article class="card"><div class="feature-icon"><span class="fi-check">✓</span></div><h3>Make the final call</h3><p>Review steps before they run. Change the current step, drop a later one, or stop everything not yet sent.</p><a href="#demo" data-example="review">Try reviewing a step</a></article>
+  </div>
+ </section>
+ <section class="privacy wrap" aria-labelledby="privacy-heading"><div class="privacy-inner"><div><p class="smallcap">OFFLINE BY DEFAULT</p><h2 id="privacy-heading">Your mic starts off.</h2><p>Turn on local voice when you need it. Optional GPT Live voice is a separate paid mode, and sharing an application window takes a second approval. It does not control your desktop.</p><a href="https://github.com/sivasaiboggu/SkyGlide/blob/main/PRIVACY.md">Read the privacy notes</a></div><dl><div><dt>Default microphone</dt><dd>Off</dd></div><div><dt>API key for offline voice</dt><dd>Not needed</dd></div><div><dt>Optional cloud voice</dt><dd>Opt in</dd></div></dl></div></section>
+ <section class="faq wrap" id="faq" aria-labelledby="faq-heading"><div><p class="smallcap">BEFORE YOU INSTALL</p><h2 id="faq-heading">A few useful answers.</h2></div><div class="questions">
+  <details><summary>Which Windows PCs are supported?</summary><p>The RC5 installer is an unsigned Windows 10/11 x64 preview. The bundled speech and language models need a supported AVX2 processor. See the <a href="https://github.com/sivasaiboggu/SkyGlide#download-the-latest-windows-preview">release instructions</a> for details.</p></details>
+  <details><summary>Does the Download button give me the EXE directly?</summary><p>Yes. It opens the verified GitHub release asset, not a ZIP or an account page. Your browser may show its own download confirmation. An unsigned preview can also trigger a Windows warning.</p></details>
+  <details><summary>How do I test my microphone?</summary><p>Open <strong>Tools → Offline speech → Test microphone</strong>. Choose your input device and watch the level meter before trying voice commands. Automated checks passed, but each physical microphone needs its own test.</p></details>
+  <details><summary>Do I need a subscription or API key?</summary><p>Not for offline commands. The separate optional GPT Live mode uses a project API key, is metered, and is not included with a ChatGPT subscription.</p></details>
+ </div></section>
+ <section class="finish wrap" aria-label="Download SkyGlide"><div><p class="smallcap">SKYGLIDE WINDOWS PREVIEW</p><h2>Give your desktop a voice.</h2><a class="btn primary" href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe">Download Windows .exe</a><p><a href="https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe.sha256">SHA-256 checksum</a> <span aria-hidden="true">·</span> <a href="https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-windows-rc.5">Release notes</a></p></div></section>
+</main>
+<footer class="footer wrap"><a class="brand" href="./"><img src="glide.svg" alt="" width="27" height="27">SkyGlide</a><span>An open-source Windows assistant</span><a href="https://github.com/sivasaiboggu/SkyGlide">GitHub source</a></footer>
+</body></html>
