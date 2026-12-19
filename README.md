@@ -8,15 +8,15 @@ SkyGlide is an open-source Windows assistant. Speak from a floating microphone t
 
 ## Download the latest Windows preview
 
-[**Windows x64 · direct offline installer (.exe)**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.4/SkyGlide-Setup-x64-unsigned.exe) · [SHA-256 checksum](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.4/SkyGlide-Setup-x64-unsigned.exe.sha256) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50352636388)
+[**Windows x64 · direct offline installer (.exe)**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe) · [SHA-256 checksum](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe.sha256) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50433269639)
 
 No ZIP or GitHub sign-in is needed. This Windows 10/11 x64 prerelease is **unsigned**. On supported AVX2 PCs, Whisper Base and Qwen2.5 are bundled; no API key or separate model download is needed. Quit the older copy from its tray menu before updating. Leave **Open SkyGlide** checked on Setup's Finish page to open the app. The microphone stays off by default.
 
-This preview fixes the panel getting stuck at toolbar height, restores access to the mic controls, and reports microphone capture problems instead of waiting indefinitely. The [quick mic check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing) explains how to verify physical input on your PC. Hosted Windows checks passed; physical mic behavior can vary and is still being checked.
+This preview keeps the toolbar and microphone recovery fixes and adds a microphone test that waits for audio and distinguishes no input, low levels, and speech it cannot recognize. It also adds **Drop last step** to reviewed plans and [optional cloud Live voice](#optional-gpt-live-voice-windows-preview). The [quick mic check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing) explains how to verify physical input on your PC. Hosted Windows checks passed; physical mic behavior can vary and is still being checked.
 
-## Reviewed voice workflows (source preview)
+## Reviewed voice workflows
 
-The Windows reviewed plan and [Android Focus sessions](android/FOCUS.md) are implemented in this branch. The older RC3 release downloads below predate these changes. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
+Reviewed Windows plans are included in the latest Windows preview above. [Android Focus sessions](android/FOCUS.md) can be built from this branch; the older RC3 Android APK below predates them. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
 
 ## Older public release: 0.12.0 release candidate 3
 
@@ -40,7 +40,7 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The latest Windows preview uses the orange companion as its app, tray, and shortcut icon. The older RC3 download uses earlier artwork.
 2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
-3. Select the microphone you speak into. Use **Test microphone** before saving. This check asks for three English phrases in 30 seconds, measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
+3. Select the microphone you speak into. Use **Test microphone** before saving. This check waits for the first audio packets before timing three English phrases. It measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
 4. Focus an app, tap the microphone control once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
 
 After three missed phrases, **Check input and language** takes you directly to the microphone settings. For a flat level meter, check the hardware mute switch and desktop microphone permission in Windows. If the selected device disconnects, reconnect it or explicitly choose another. For Windows speech, set the default device in Windows Sound settings and install a compatible speech pack. Existing Windows speech selections are preserved on upgrade.
@@ -61,7 +61,7 @@ Start with one of these examples while listening. The follow-up uses the last su
 
 General questions can open a local conversation after spoken review. SkyGlide sends the first question as text after you confirm. The conversation cannot issue desktop actions. The navigation vocabulary is bounded. An open-ended request may still require a model or clarification. Clicks, typing and other sensitive steps keep their existing approval rules.
 
-### Walk through a task, one reviewed step at a time (new in source)
+### Walk through a task, one reviewed step at a time
 
 Speak or type **Walk me through opening Notepad then snapping it right**. You see both steps before the first one runs. Choose **Allow once** for each step, or, with the mic on, say the fresh three-colour phrase shown for that step. Simply saying “approve” does not approve a plan. The voice prompt is an accidental-input safeguard, not speaker authentication.
 
@@ -458,6 +458,6 @@ SkyGlide compares **visible, explicitly labeled current prices**, not every numb
 
 Labels must be accessible static text in one foreground browser document; amounts must be unambiguous, in the same currency (INR, USD, EUR or GBP), and use a supported number format. Bare dollar signs, decimal commas, malformed labels, mixed currencies and tied minima cause a refusal. Standalone amounts, explicitly labeled shipping fees, coupons, crossed-out prices, other tabs and off-screen results are **not compared**. If the browser doesn't expose whether a price is crossed out, the guide leaves the page unmarked. This is not a lowest-price search, a quote, or a total including tax or delivery. Stop, physical input, or a moved/changed target clears the mark; it also expires after about five seconds.
 
-### Optional GPT-Live voice (Windows source preview)
+### Optional GPT-Live voice (Windows preview)
 
-Offline SkyGlide still needs no API key. To try cloud conversation in a build that includes this preview, select OpenAI in Settings and save a project key with GPT-Live access. From **Tools → Optional cloud voice → Open Live voice**, choose **Start paid voice only**, or preview one application window and separately approve sharing it. Use **Stop sharing** for video only or **Stop** to end the call. This is a metered API session, not a ChatGPT subscription feature or a fallback for failed local speech. It cannot control your desktop. See [privacy, limitations and validation](PRIVACY.md#optional-gpt-live-voice-and-one-window-guidance-windows-preview).
+Offline SkyGlide still needs no API key. To try cloud conversation in this Windows preview, select OpenAI in Settings and save a project key with GPT-Live access. From **Tools → Optional cloud voice → Open Live voice**, choose **Start paid voice only**, or preview one application window and separately approve sharing it. Use **Stop sharing** for video only or **Stop** to end the call. This is a metered API session, not a ChatGPT subscription feature or a fallback for failed local speech. It cannot control your desktop. See [privacy, limitations and validation](PRIVACY.md#optional-gpt-live-voice-and-one-window-guidance-windows-preview).
