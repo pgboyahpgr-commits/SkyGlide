@@ -2,33 +2,28 @@
 
 # SkyGlide
 
-**Your voice. Your desktop. Your control.**
+**Voice control for Android and Windows.**
 
-SkyGlide is an open-source Windows assistant. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
+SkyGlide is an open-source assistant. On Android, calculate offline, start timers and review shortcuts. Speak from a floating microphone to arrange apps, find controls or draw on a window while you explain something. Built-in commands work without an API key. The microphone starts muted by default.
 
-[Website](https://sivasaiboggu.github.io/SkyGlide/) · [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
+[Website](https://skyglide.pages.dev/) · [Current builds](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain) · [Privacy](PRIVACY.md) · [Android](#android) · [Build from source](#build-and-verify) · [Roadmap](ROADMAP.md) · [Skydive comparison](SKYDIVE-COMPARISON.md)
 
-## Download the latest Windows preview
+## Download SkyGlide
 
-[**Windows x64 · direct offline installer (.exe)**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe) · [SHA-256 checksum](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-windows-rc.5/SkyGlide-Setup-x64-unsigned.exe.sha256) · [Build and checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50433269639)
+[Watch the 26-second walkthrough](https://skyglide.pages.dev/#film) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC6 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.6)
 
-No ZIP or GitHub sign-in is needed. This Windows 10/11 x64 prerelease is **unsigned**. On supported AVX2 PCs, Whisper Base and Qwen2.5 are bundled; no API key or separate model download is needed. Quit the older copy from its tray menu before updating. Leave **Open SkyGlide** checked on Setup's Finish page to open the app. The microphone stays off by default.
+| Platform | Direct RC6 download | Before installing |
+| --- | --- | --- |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SkyGlide-Setup-x64-unsigned.exe) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SkyGlide-rc.apk) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-This preview keeps the toolbar and microphone recovery fixes and adds a microphone test that waits for audio and distinguishes no input, low levels, and speech it cannot recognize. It also adds **Drop last step** to reviewed plans and [optional cloud Live voice](#optional-gpt-live-voice-windows-preview). The [quick mic check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing) explains how to verify physical input on your PC. Hosted Windows checks passed; physical mic behavior can vary and is still being checked.
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.6/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50517292621) · [Privacy and permissions](PRIVACY.md)
 
-## Local answers on main
+### Try a command
 
-Type or say **18 times 4**, **0.1 plus 0.2** or **5 miles to km** on Windows or Android. These commands need no model connection or screen access. Windows navigation stays available between requests until muted. Stop listening with the control in the bar or say **Stop listening**. The Windows preview linked above predates the new tools.
+Type **18 times 4** or **5 miles to km** on either platform. No key or screen access is needed. On Android, open **Phone tools** for shortcuts, [focus sessions](android/FOCUS.md) and Windows pairing. The animated glider is the default companion. Other avatars remain in Settings.
 
-## Reviewed voice workflows
-
-Reviewed Windows plans are included in the latest Windows preview above. [Android Focus sessions](android/FOCUS.md) can be built from this branch; the older RC3 Android APK below predates them. See the [comparison and device checks](SKYDIVE-COMPARISON.md) for what is supported and what still needs testing.
-
-## Older public release: 0.12.0 release candidate 3
-
-[**Windows installer · EXE**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-Setup-x64-unsigned.exe) · [**Android app · APK**](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SkyGlide-rc.apk) · [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.3/SHA256SUMS.txt)
-
-Choose the file for your device. No archive extraction is needed. The Windows 10/11 x64 installer is unsigned. The Android 8+ APK is a non-debuggable release build with a temporary development key. It may conflict with an older installation. Removing an installed app erases its local data. Use test devices and review [what gets shared](PRIVACY.md) before granting access.
+On Windows, run the [microphone check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing), then say **Snap this window left**. Use **Stop listening** to mute. Physical microphone and Bluetooth behavior can vary. [Cloud Live voice](#optional-gpt-live-voice-windows-preview) is a separate, optional paid mode.
 
 ### Check a download before opening it
 
@@ -44,7 +39,7 @@ This checks which workflow built the exact bytes. It cannot certify the code as 
 
 ## Check the microphone before your first request
 
-1. Quit the old copy from its tray menu before installing. Open SkyGlide again. The linked RC5 installer still uses the orange cloud icon. Builds from current source use the restored blue cursor for the app, tray and shortcuts (the historical Joyride adaptation; see NOTICE.txt); the cloud remains the animated microphone companion.
+1. Quit the old copy from its tray menu before installing. Open SkyGlide again. Look for the blue glider in the tray.
 2. In **Tools → Offline speech**, choose **Whisper · built into this PC** on an AVX2-capable x64 PC. It runs locally with the installed app and needs no account, API key or server. Start with English for English commands. For Telugu, Hindi or mixed speech, try the corresponding language or automatic detection.
 3. Select the microphone you speak into. Use **Test microphone** before saving. This check waits for the first audio packets before timing three English phrases. It measures the level and runs no actions. External server users test the Windows recognizer instead. **Save voice settings** keeps your input and language on this PC.
 4. Focus an app, tap the microphone control once or press **Ctrl + Shift + D**, then say **Scroll down**. Try **The other way**. Say **Stop listening** to mute. SkyGlide asks for review before clicks and typing.
@@ -345,9 +340,9 @@ The optional **Hey Glide** phrase filters recognized English dictation. It is no
 
 ## Android
 
-**On main** the new home screen accepts typed commands without setup. Try “18 times 4”, “5 miles to km” or “Open camera”. Use **Phone tools** for a timer, a map lookup, a calendar draft, launcher app search or the Tide and Reef practice cards. Confirm external requests. A local preference can skip review for typed Camera, Wi-Fi and Settings shortcuts only. The older RC3 download does not contain this update. For the new test APK, use the **SkyGlide-Android-candidate** artifact from a [successful main build](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml?query=branch%3Amain). Use a test profile because candidate signing keys change.
+The home screen accepts typed commands without setup. Try “18 times 4”, “5 miles to km” or “Open camera”. Use **Phone tools** for a timer, a map lookup, a calendar draft, launcher app search or the Tide and Reef practice cards. Confirm external requests. A local preference can skip review for typed Camera, Wi-Fi and Settings shortcuts only. Auto tries local commands first. On supported phones with Gemini Nano available, unrecognized typed requests open in Talk as drafts for review.
 
-The home microphone uses Android’s on-device speech engine only, in repeated turns until you stop or leave. Tap Stop or say “Stop”. For a question, choose Gemini Nano, send a draft to Talk and tap Ask if the model is supported. Commands do not require a generative model, a key, or Accessibility. Speech may have gaps between turns and sustained use consumes battery.
+The home microphone uses Android’s on-device speech engine only, in repeated turns until you stop, leave, reach a review or encounter a speech error. Tap Stop or say “Stop”. For a question, choose Gemini Nano, send a draft to Talk and tap Ask if the model is supported. Commands do not require a generative model, a key, or Accessibility. Speech may have gaps between turns and sustained use consumes battery.
 
 **Voice guide** starts from the floating companion. Enable Accessibility, open the app you want help with, tap the companion and choose a language. Select an available listening option and grant microphone access.
 
