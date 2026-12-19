@@ -62,16 +62,18 @@ def check_panel_icon():
 
 
 def check_taskbar_size(dib):
-    # At 100% UI scale the two wings must not blur together. Sample their
-    # crossing row from the bottom-up BGRA pixels, allowing anti-aliasing.
+    # Read actual 16px premultiplied-resampled artwork, not just ICO metadata.
+    # The pearl silhouette and the two eye pixels must survive on the blue tile.
     assert unpack_from("<Iii", dib) == (40, 16, 32)
     def pixel(x, y):
         return unpack_from("4B", dib, 40 + 4 * ((15 - y) * 16 + x))
-    for x in (5, 10):
-        blue, green, red, alpha = pixel(x, 8)
-        assert red > 180 and red - blue > 75 and alpha > 230, "wing lost at 16px"
-    assert max(pixel(8, 8)[:3]) < 85, "flight path closed at tray size"
-    assert pixel(0, 0)[3] < 16, "tile corners must composite on either taskbar"
+    for x, y in ((2, 6), (12, 12)):
+        blue, green, red, alpha = pixel(x, y)
+        assert blue - red > 85 and alpha > 235, "blue tile missing at 16px"
+    assert min(pixel(7, 6)[:3]) > 165, "white cursor lost at tray size"
+    for x in (6, 8):
+        assert max(pixel(x, 7)[:3]) < 110, "small companion eye disappeared"
+    assert pixel(0, 0)[3] < 24, "tile corners must composite on either taskbar"
 
 
 def main():
