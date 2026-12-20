@@ -293,7 +293,9 @@ with sync_playwright() as pw:
     expect(el("approve")).to_be_visible()
     el("cancel").click()
     submit("Click Pay")
-    expect(el("message")).to_contain_text("sensitive")
+    expect(el("approve")).to_be_visible()
+    assert act_count()==before+1
+    el("cancel").click()
     page.evaluate("window.targets.push(['Search',120,345])")
     submit("Click Search")
     expect(el("message")).to_contain_text("exact name")

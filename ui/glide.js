@@ -43,7 +43,7 @@ function report(text='',label=''){
  $('cancel').textContent=review?'Cancel':running?'Stop':'Dismiss'
  $('approve').hidden=!review
  $('bar').classList.toggle('busy',running)
- $('command').disabled=running
+ $('command').disabled=running&&!flight
  $('mic').disabled=!handsFree&&(running||!!review)
  if(handsFree){
   $('mic').innerHTML=stopIcon
@@ -209,7 +209,9 @@ async function listen(test=false,again=false,probe=''){
 }
 $('mic').onclick=()=>handsFree?cancel():listen()
 $('test').onclick=$('check').onclick=()=>listen(true)
+let flight=null
 function cancel(clear=true){
+ if(flight){const f=flight;flight=null;clearTimeout(f.timer);f.release?.()}
  clearTimeout(readTimer);clearTimeout(resumeTimer);waitingVoice=false
  if(clear){handsFree=false;call('caption','clear')}
  ++epoch;clearTimeout(deadline);review=null;running=false;if(clear||!handsFree)stopMic()
@@ -294,34 +296,81 @@ async function shareOnce(question,id){
  report('Send this image and question to ChatGPT?\n'+review.question,'Private preview')
 }
 // Every step uses a fresh ticket. A review suspends just this continuation.
+function pausePlan(){
+ const f=flight
+ if(!f||f.blocked||review)return
+ f.blocked=new Promise(resolve=>{f.release=resolve})
+ f.timer=setTimeout(()=>{if(f===flight&&f.blocked){cancel(false);report('That request timed out.','Stopped')}},15000)
+}
+function steerPlan(raw){
+ const f=flight
+ if(!f||review||f.id!==epoch)return false
+ const q=Engine.norm(raw)
+ if(q==='wait'||q==='hold on'){pausePlan();return true}
+ const side=Routing.steer(raw)
+ if(side){
+  // Only change a pending layout in this plan. Never repeat the launch
+  // or reinterpret the correction as permission for a different action.
+  const idx=f.actions.findIndex((a,i)=>i>=f.pending&&a.kind==='window'&&/^snap /.test(a.value))
+  if(idx<0){cancel(false);report('Ask again.','Stopped');return true}
+  f.actions[idx]=Engine.direct(side)
+ }else if(q!=='continue'&&q!=='resume')return false
+ clearTimeout(f.timer);f.release?.();f.blocked=f.release=null
+ return true
+}
 async function sequence(actions,request,id,initial=''){
+ const f=flight={actions,id,pending:0}
+ const active=()=>id===epoch&&flight===f
+ async function checkpoint(){
+  while(active()&&f.blocked)await f.blocked
+  return active()
+ }
  let expected=initial
  const key=f=>f.windowId&&f.pid?f.windowId+':'+f.pid:''
  async function waitFor(op,args,ms){
   const until=performance.now()+ms
-  while(id===epoch&&performance.now()<until){
+  let delay=8
+  while(active()&&performance.now()<until){
    const result=await call(op,...args)
    if(result)return result
-   await new Promise(resolve=>setTimeout(resolve,100))
+   await new Promise(resolve=>setTimeout(resolve,delay))
+   delay=Math.min(100,delay*2)
   }
   if(id===epoch)throw Error('Windows could not confirm the target. Remaining steps stopped.')
  }
  async function next(i){
-  if(id!==epoch)return
+  if(!await checkpoint())return
   if(i===actions.length){
+   flight=null
    measure();running=false;report('Dispatched '+i+' steps.','SkyGlide');return
   }
   let a=actions[i],frame={id:0}
   const progress='Step '+(i+1)+' of '+actions.length+' · '+(a.label?'Click '+a.label:Engine.describe(a))
   running=true;report(progress,'Working')
   if(!Tasks.global(a)){
-   frame=await call('look',a.label?'labels':a.kind==='window'?'layout':'basic')
+   const mode=a.label?'labels':a.kind==='window'?'layout':'basic'
+   frame=await call('look',mode)
    if(id!==epoch)return
    if(!key(frame)||expected&&key(frame)!==expected)throw Error('Active window changed. Remaining steps stopped.')
    expected=key(frame)
-   if(a.label)a=Engine.locate({...a,invoke:true},frame.labels)
+   if(a.label){
+    // Retry observation only. No second invocation on ambiguous outcomes.
+    const exact=row=>Engine.norm(row[0])===a.label
+    if(!frame.labels.some(exact)){
+     const same=expected
+     await waitFor('ready',[frame.id],800)
+     frame=await call('look','labels')
+     if(!active())return
+     if(key(frame)!==same)throw Error('Active window changed. Remaining steps stopped.')
+    }
+    a=Engine.locate({...a,invoke:true},frame.labels)
+   }
   }
+  if(!await checkpoint())return
+  if(a.kind==='window')a=actions[i]
+  f.pending=i+1
   const after=async()=>{
+   if(a.kind==='window'&&a.value!=='minimize')await waitFor('placed',[frame.id,a.value],2000)
    if(i+1<actions.length){
     if(Tasks.transition(a)&&!Tasks.global(actions[i+1])){
      const app=a.kind==='search'?'browser':a.value
@@ -329,8 +378,7 @@ async function sequence(actions,request,id,initial=''){
      if(id!==epoch)return
      if(typeof expected!=='string')throw Error('Could not verify the active app.')
     }else if(Tasks.transition(a))expected=''
-    else if(a.kind==='window')await waitFor('placed',[frame.id,a.value],2000)
-    else await new Promise(resolve=>setTimeout(resolve,160))
+    else if(a.kind!=='window'&&frame.id)await waitFor('ready',[frame.id],1500)
    }
    await next(i+1)
   }
@@ -367,6 +415,12 @@ function startTimer(seconds){
 }
 async function run(text,spoken=false){
  text=text.trim()
+ if(flight&&running&&!review){
+  if(/^(stop|cancel)$/i.test(text))return cancel()
+  if(steerPlan(text)){$('command').value='';return}
+  if(!spoken&&text){cancel(false);report('Ask again.','Stopped')}
+  return
+ }
  if(page!=='bar'||!text||authBusy||(!spoken&&(running||mic)))return
  if(spoken&&(review||$('label').textContent==='Working'))return
  if(!spoken)handsFree=false
@@ -469,7 +523,7 @@ async function run(text,spoken=false){
   if(a.kind==='list'){const list=await call('windows');if(id===epoch)report(list.join('\n'),'Windows');return}
   if(!frame.id&&focusError&&!['open','search','switch','media'].includes(a.kind))throw Error(focusError)
   await propose(a,frame,id,routine(a,text))
- }catch(e){if(id===epoch){running=false;waitingVoice=false;report(error(e),'Couldn’t continue')}}finally{if(id===epoch)resume()}
+ }catch(e){if(id===epoch){flight=null;running=false;waitingVoice=false;report(error(e),'Couldn’t continue')}}finally{if(id===epoch)resume()}
 }
 async function propose(a,frame,id,safe,after=null,progress=''){
  const global=['open','installed','media','search','switch'].includes(a.kind)
@@ -491,7 +545,7 @@ async function propose(a,frame,id,safe,after=null,progress=''){
  if(safe)return apply(item)
  startedAt=0;review=item
  deadline=setTimeout(()=>{if(review?.id===id){cancel(false);report('Request expired. Ask again.','Stopped');resume()}},30000)
- report((a.kind==='click'&&Tasks.blocked.test(a.value)?'Complete this sensitive step yourself in the app. '+Engine.describe(a):a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
+ report((a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
 }
 async function apply(item){
  if(!item||item.id!==epoch||performance.now()>=item.expires)return cancel()
@@ -503,6 +557,8 @@ async function apply(item){
    if(item.id===epoch){running=false;report(response.Answer||'No answer returned.','ChatGPT')}
    return
   }
+  if(flight?.blocked)await flight.blocked
+  if(item.id!==epoch)return
   VoiceMetrics.dispatch()
   await call('arm')
   if(item.id!==epoch)return
@@ -510,11 +566,14 @@ async function apply(item){
   else await call('act',...item.args)
   if(item.id===epoch&&item.after)return await item.after()
   if(item.id===epoch){measure();running=false;report(['installed','open'].includes(item.args[1])?'Opening '+item.args[2]+'…':'Input sent.','SkyGlide')}
- }catch(e){if(item.id===epoch){running=false;report(error(e),'Stopped')}}
+ }catch(e){if(item.id===epoch){flight=null;running=false;report(error(e),'Stopped')}}
  finally{if(item.id===epoch)resume()}
 }
 $('approve').onclick=()=>apply(review)
-$('command').oninput=()=>{if(review||mic||handsFree||running)cancel()}
+$('command').oninput=()=>{
+ if(running&&flight&&!review){pausePlan();return}
+ if(review||mic||handsFree||running)cancel()
+}
 $('composer').onsubmit=e=>{e.preventDefault();run($('command').value)}
 window.signal=(name,data)=>{
  VoiceMetrics.signal(name)
@@ -556,6 +615,7 @@ window.signal=(name,data)=>{
  }
  if(name==='timeout')data=heardSound?'Audio detected but no words recognized. Check your speech language.':'No speech detected. Choose a microphone in Settings and check Access.'
  if(name==='partial'&&data){
+  if(flight&&/^wait\b/i.test(data.trim()))pausePlan()
   if(Routing.secrets.test(data))return
   prepare(data)
   heardSound=true
@@ -574,6 +634,7 @@ window.signal=(name,data)=>{
   if(!testing&&handsFree&&name!=='micError'){
    if(name==='heard'&&/^(stop|cancel|stop listening|please stop|ఆపు|रुको)[.!]?$/i.test(data.trim()))return cancel()
    retries=0
+   if(running&&flight&&name==='heard'&&steerPlan(data))return
    if(review||running)return feedback('Say Stop to cancel')
    if(name!=='heard'||!data.trim())return feedback('Please repeat that…')
    const request=Routing.timer(data)?data:Engine.voiceRequest(data)

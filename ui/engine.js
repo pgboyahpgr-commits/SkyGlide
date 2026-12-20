@@ -324,6 +324,7 @@ function voiceRequest(raw){
  if(address.test(words))return body
  const q=body.replace(/^(?:(?:could|would|can) you )?(?:please )?/i,'')
  if(/^(?:send (?:this |the )?(?:email|mail|message)|close (?:this |the )?(?:window|app)|(?:set |start )?(?:a |an )?timer\b)/i.test(q))return body
+ if(/^(?:scroll (?:down|up)|snap (?:left|right)|new tab|next tab|previous tab|volume (?:up|down))[, ]+(?:and |then )/i.test(q))return body
  if(direct(q)||/^(?:open|start|launch|bring up|pull up|write|draw|connect|label|clear|display|share (?:this |the )?window|explain|describe|summari[sz]e|what|why|how|when|where|which|who|tell me|help me|calculate|translate|compare|read)\b/i.test(q))return body
  return ''
 }

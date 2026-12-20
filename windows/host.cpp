@@ -143,9 +143,9 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
   // Purge native audio and revoke any armed input before the WebView round trip.
   if(m->a=="draft"&&interruption(m->b))m->a="partial";
   // Never let a provisional correction revoke its own final transcript.
-  if(m->a=="partial"&&interruption(m->b)){
+  if((m->a=="partial"||m->a=="heard")&&interruption(m->b)){
    auto words=wide(m->b);CharLowerBuffW(words.data(),DWORD(words.size()));
-   if(words.find(L"wait")==words.find_first_not_of(L" \t")&&words.find(L"wait")!=wstring::npos){event("partial",m->b);return;}
+   if(words.find(L"wait")==words.find_first_not_of(L" \t")&&words.find(L"wait")!=wstring::npos){event(lost?"uncertain":m->a,m->b);return;}
   }
   if((m->a=="partial"||m->a=="heard"||m->a=="uncertain"||embeddedUncertain)&&interruption(m->b))halt();
   if(lost){event("voiceAnchorLost");if(m->a=="heard")m->a="uncertain";}
@@ -775,7 +775,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -982,6 +982,11 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="candidate"){
  if(!valid(target)||sensitiveApp(target)){bad("Select another application first.");return;}
  done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
+ }
+ if(op=="ready"){
+  if(!bound||!valid(bound)||bound!=GetForegroundWindow()||boundPid!=processId(bound)||
+     arg!=to_string(ticket)||sensitiveApp(bound)){bad("Focus changed. I stopped the sequence.");return;}
+  done(IsWindowEnabled(bound)&&!IsHungAppWindow(bound)?"true":"false");return;
  }
  if(op=="placed"){
   if(!bound||!valid(bound)||bound!=target||GetForegroundWindow()!=bound||
