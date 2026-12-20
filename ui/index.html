@@ -339,7 +339,9 @@ body{background:#0e1117}
 <p>Use an eligible ChatGPT plan for text answers. Only questions you send here go to OpenAI. Your plan limits or credits apply.</p>
 <button class="go" id="connectPlan">Continue with ChatGPT</button>
 <button id="switchPlan" hidden>Use another account</button>
-<div id="planControls" hidden><button id="listPlan" class="go">List available models</button>
+<div id="planControls" hidden>
+<p id="planGrant"></p>
+<button id="managePlan">Manage usage in ChatGPT ↗</button><button id="listPlan" class="go">List available models</button>
 <form id="planQuestion" hidden>
 <select id="choicePlan" aria-label="ChatGPT model"></select>
 <input id="planText" autocomplete="off" placeholder="Ask a question…" maxlength="550" aria-label="Question for ChatGPT">

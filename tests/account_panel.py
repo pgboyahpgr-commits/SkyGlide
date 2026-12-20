@@ -18,7 +18,7 @@ with sync_playwright() as pw:
             const data=JSON.parse(arg)
             window.sent.push(data)
             if(data.Action==='status'||data.Action==='logout')return JSON.stringify({Label:''})
-            return JSON.stringify({Label:'Example', Models:[{Slug:'test',display_name:'Sample model'}],
+            return JSON.stringify({Label:'Example', Sharing: !window.identityOnly, Models:[{Slug:'test',display_name:'Sample model'}],
               Answer:data.Action==='ask'?'Open Camera':''})
           }
           if(['mic','act','watch','chat','ask'].includes(op))window.sent.push(op)
@@ -33,12 +33,23 @@ with sync_playwright() as pw:
         page.click("#useLocal")
         assert not page.evaluate("window.sent")
         page.click("#accountOpen")
+        page.evaluate("window.identityOnly=true")
         page.click("#connectPlan")
+        page.get_by_text("Plan access is off",exact=False).wait_for()
+        assert not page.locator("#listPlan").is_visible()
+        assert not page.locator("#planQuestion").is_visible()
+        assert page.locator("#logoutPlan").is_visible()
+        page.evaluate("document.querySelector('#listPlan').click()")
+        assert page.evaluate("window.sent.map(x=>x.Action)") == ["status","connect"]
+        page.click("#logoutPlan")
+        page.evaluate("window.identityOnly=false;window.sent=[]")
+        page.click("#connectPlan")
+        page.get_by_text("Using ChatGPT plan",exact=True).wait_for()
         page.click("#listPlan")
         page.fill("#planText","Explain a shortcut")
         page.click("#sendPlan")
         page.get_by_text("Open Camera",exact=True).wait_for()
-        assert page.evaluate("window.sent")==[{"Action":"status"},{"Action":"connect"},{"Action":"models"},
+        assert page.evaluate("window.sent")==[{"Action":"connect"},{"Action":"models"},
             {"Action":"ask","Model":"test","Text":"Explain a shortcut"}]
         page.click("#logoutPlan")
         assert not page.input_value("#planText")

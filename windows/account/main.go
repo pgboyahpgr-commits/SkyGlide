@@ -44,14 +44,14 @@ type model struct {
 }
 type result struct {
 	Label, Answer, Notice string
-	Registered            bool
+	Registered, Sharing   bool
 	Models                []model
 }
 type grant struct {
 	Access  string `json:"access_token"`
 	ID      string `json:"id_token"`
 	Refresh string `json:"refresh_token"`
-	Scope   string
+	Scope   *string
 	Expires int64 `json:"expires_in"`
 }
 
@@ -155,24 +155,49 @@ func (p *profile) exchange(v url.Values, nonce string) {
 	v.Set("resource", api)
 	var g grant
 	read(auth+"/api/accounts/oauth/token", v, "", &g)
-	need(g.Access != "" && g.Expires > 0)
+	need(strings.TrimSpace(g.Access) != "" && g.Expires > 0 && g.Expires <= (1<<63-1)-time.Now().Unix())
 	if nonce != "" || g.ID != "" {
 		subject, label := verify(g.ID, p.Client, nonce)
 		need(p.Subject == "" || subject == p.Subject)
 		p.Subject = subject
 		p.Label = label
-		p.ID = g.ID
+		p.ID = "" // Do not retain a verified ID token.
 	}
 	if g.Refresh != "" || nonce != "" {
 		p.Refresh = g.Refresh
 	}
-	if g.Scope != "" || nonce != "" {
-		p.Scope = g.Scope
+	if g.Scope != nil {
+		p.Scope = *g.Scope
+	} else if nonce != "" {
+		p.Scope = ""
 	}
 	p.Access = g.Access
 	p.Until = time.Now().Unix() + g.Expires
 	p.save()
 }
+
+// A loopback browser return must identify this one pending sign-in.
+func callbackQuery(r *http.Request, host, state, clientID string) (url.Values, bool) {
+	if r.Method != http.MethodGet || r.Host != host || r.URL.IsAbs() || r.URL.EscapedPath() != "/auth/callback" {
+		return nil, false
+	}
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q["state"]) != 1 || q.Get("state") != state || len(q["client_id"]) > 1 {
+		return nil, false
+	}
+	if q.Has("error") {
+		return q, len(q["error"]) == 1 && !q.Has("code")
+	}
+	id := q.Get("client_id")
+	if clientID == "" && (strings.TrimSpace(id) == "" || id == "dynamic_agent_client") {
+		return nil, false
+	}
+	if clientID != "" && q.Has("client_id") && id != clientID {
+		return nil, false
+	}
+	return q, len(q["code"]) == 1 && strings.TrimSpace(q.Get("code")) != ""
+}
+
 func (p *profile) connect() {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	must(err)
@@ -187,13 +212,15 @@ func (p *profile) connect() {
 		args.Set("agent_name_hint", "SkyGlide")
 	}
 	ch := make(chan url.Values, 1)
+	registered := p.Client
 	srv := &http.Server{ReadTimeout: 4 * time.Second, WriteTimeout: 4 * time.Second, MaxHeaderBytes: 16384, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		if r.Method != "GET" || r.Host != ln.Addr().String() || r.URL.Path != "/auth/callback" || len(q["state"]) != 1 || q.Get("state") != state {
+		q, accepted := callbackQuery(r, ln.Addr().String(), state, registered)
+		if !accepted {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, "Return to SkyGlide to check your connection.")
 		select {
@@ -223,13 +250,16 @@ func (p *profile) connect() {
 		panic(invalid)
 	}
 }
+func (p *profile) sharing() bool {
+	return p.Client != "" && p.Subject != "" && p.Access != "" && strings.Contains(" "+p.Scope+" ", " chatgpt.tokens.use.direct ")
+}
 func (p *profile) access() string {
-	need(p.Access != "")
+	need(p.sharing())
 	if p.Until <= time.Now().Unix()+90 {
 		need(p.Refresh != "")
 		p.exchange(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {p.Refresh}}, "")
 	}
-	need(strings.Contains(" "+p.Scope+" ", " chatgpt.tokens.use.direct "))
+	need(p.sharing() && p.Until > time.Now().Unix())
 	return p.Access
 }
 func (p *profile) logout() bool {
@@ -251,7 +281,7 @@ func (p *profile) logout() bool {
 	return confirmed
 }
 func stream(r io.Reader) (string, error) {
-	s := bufio.NewScanner(r)
+	s := bufio.NewScanner(io.LimitReader(r, 8<<20))
 	s.Buffer(nil, 2<<20)
 	var reply strings.Builder
 	for s.Scan() {
@@ -266,7 +296,7 @@ func stream(r io.Reader) (string, error) {
 		case "response.output_text.delta", "response.refusal.delta":
 			reply.WriteString(ev.Delta)
 		case "response.completed":
-			if reply.Len() > 0 {
+			if strings.TrimSpace(reply.String()) != "" {
 				return reply.String(), nil
 			}
 			return "", invalid
@@ -358,6 +388,7 @@ func main() {
 	}
 	out.Label = p.Label
 	out.Registered = p.Client != ""
+	out.Sharing = p.sharing()
 	data, err := json.Marshal(out)
 	must(err)
 	os.Stdout.Write(data)

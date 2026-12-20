@@ -1953,9 +1953,12 @@ function chooseLocal(){
 }
 $('arrivalNext').onclick=()=>arrivalIndex===steps.length-1?chooseLocal():arrival(arrivalIndex+1)
 $('useLocal').onclick=chooseLocal
-let accountEpoch=0
+let accountEpoch=0, planSharing=false, accountBusy=false
 const planButtons=['connectPlan','listPlan','sendPlan','logoutPlan','switchPlan']
 function leaveAccount(){
+ planSharing=false;accountBusy=false
+ $('planGrant').textContent=''
+ $('listPlan').hidden=true
  accountEpoch++
  $('planText').value='';$('identity').textContent='';$('accountReply').textContent=''
  $('choicePlan').replaceChildren();$('planQuestion').hidden=true
@@ -1963,7 +1966,8 @@ function leaveAccount(){
  $('connectPlan').hidden=false
 }
 async function accountTask(Action){
- if($('accountPane').hidden)return
+ if($('accountPane').hidden||accountBusy)return
+ if((Action==='ask'||Action==='models')&&!planSharing)return
  const ticket=++accountEpoch
  const payload={Action}
  if(Action==='ask'){
@@ -1971,19 +1975,23 @@ async function accountTask(Action){
   payload.Text=$('planText').value.trim()
   if(!payload.Model||!payload.Text)return
  }
+ accountBusy=true
  planButtons.forEach(id=>$(id).disabled=true)
  $('accountReply').textContent=Action==='connect'?'Finish in your browser, then return to SkyGlide.':'Checking…'
  try{
   const data=JSON.parse(await call('account',JSON.stringify(payload)))
   if(ticket!==accountEpoch)return
   if(typeof data.Label==='string'){
+   planSharing=!!data.Label && data.Sharing===true
    $('identity').textContent=data.Label
+   $('listPlan').hidden=!planSharing
+   $('planGrant').textContent=!data.Label?'':planSharing?'Using ChatGPT plan':'Plan access is off. Sign out and reconnect to enable it.'
+   if(!planSharing){$('planText').value='';$('planQuestion').hidden=true;$('choicePlan').replaceChildren()}
    $('connectPlan').hidden=!!data.Label
    $('planControls').hidden=!data.Label
    $('switchPlan').hidden=!!data.Label||!data.Registered
-   if(!data.Label){$('planText').value='';$('planQuestion').hidden=true;$('choicePlan').replaceChildren()}
   }
-  if(Action==='models'){
+  if(Action==='models'&&planSharing){
    $('choicePlan').replaceChildren(...(data.Models||[]).map(m=>new Option(m.display_name,m.Slug)))
    $('planQuestion').hidden=!$('choicePlan').options.length
   }
@@ -1991,7 +1999,7 @@ async function accountTask(Action){
  }catch{
   if(ticket===accountEpoch)$('accountReply').textContent='Couldn’t finish. Check your connection and the SkyAccount installation.'
  }finally{
-  if(ticket===accountEpoch)planButtons.forEach(id=>$(id).disabled=false)
+  if(ticket===accountEpoch){accountBusy=false;planButtons.forEach(id=>$(id).disabled=false)}
  }
 }
 $('backLocal').onclick=()=>{leaveAccount();stop(true);compact=false;view('main')}
@@ -2001,6 +2009,7 @@ $('linkChat').onclick=$('accountOpen').onclick=async()=>{
  }
  endTour();leaveAccount();compact=false;view('accountPane');accountTask('status')
 }
+$('managePlan').onclick=()=>call('planUsage').catch(()=>{$('accountReply').textContent='Open ChatGPT Settings to check usage.'})
 $('connectPlan').onclick=()=>accountTask('connect')
 $('listPlan').onclick=()=>accountTask('models')
 $('logoutPlan').onclick=()=>accountTask('logout')

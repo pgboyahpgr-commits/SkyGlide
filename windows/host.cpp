@@ -524,6 +524,11 @@ void bridge(const char* id,const char* raw,void*){
   endWatch();halt();++micEpoch;checkEpoch=-1;listening=false;meter={};
   done(launchSettings(true)?"true":"false");return;
  }
+ if(op=="planUsage"){
+  if((INT_PTR)ShellExecuteW(bar,L"open",L"https://chatgpt.com/settings/usage",nullptr,nullptr,SW_SHOWNORMAL)>32)done("true");
+  else bad("Could not open ChatGPT settings.");
+  return;
+ }
  if(op=="account"){
   if(listening||dockTalk||watch.hwnd||armed){bad("Stop voice and sharing before opening ChatGPT.");return;}
   thread([seq=string(id),request=arg,gen=int(epoch)](){
