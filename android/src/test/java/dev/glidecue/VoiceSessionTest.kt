@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun lowConfidenceDoesNotSubmit() {
+        assertTrue(needsRepeat(.2f))
+        assertFalse(needsRepeat(.9f))
+        assertFalse(needsRepeat(null))
+        assertFalse(needsRepeat(-1f))
+    }
     @Test fun rollingTimingsAreBoundedAndErasable() {
         val d = Durations()
         assertNull(d.summary("Action"))

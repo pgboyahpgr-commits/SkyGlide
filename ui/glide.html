@@ -35,9 +35,34 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 #scene{background:radial-gradient(ellipse at 52% 46%,#408edb80,transparent 60%),linear-gradient(#071a40 0%,#17477f 39%,#6f8fca 72%,#f6cdb6)}
 #scene:before,#scene:after{opacity:.24}.demo .row{padding:8px 10px 8px 18px;font-size:17px}.demo .row:after{content:"";display:block;width:10px;height:10px;border:8px solid #153451;border-radius:50%}
 @media(prefers-reduced-motion:reduce){#bar.listening #handle{animation:none}}
+
+.sheet header,.sheet footer{position:sticky;z-index:2;background:#f7fbff;flex:none}
+.sheet header{top:0;cursor:move;user-select:none;height:48px;padding:5px 16px}
+.sheet footer{bottom:0;padding:10px 16px}
+.sheet header img{width:26px;pointer-events:none}
+.grip{cursor:nwse-resize;padding:4px;color:#567488}
+#scene{min-height:210px}
+#intro{padding:20px 24px 8px}
+#landing{text-align:center;animation:land 3.6s ease-in-out infinite alternate}
+#landing img{display:block;margin:-5px auto 0;width:66px;filter:drop-shadow(0 12px 17px #07297977)}
+#landing svg{width:175px;height:100px;stroke:white;stroke-width:1}
+#stopping .row:after{animation:tap 2s infinite}
+#stopping img{width:28px}
+@keyframes land{from{transform:translate(-15px,-14px) rotate(-6deg)}to{transform:translate(12px,10px) rotate(5deg)}}
+@keyframes tap{50%{box-shadow:0 0 0 7px #22a9d73a;background:#ec5968}}
+@media(max-width:500px){
+.sheet .pad{padding:4px 14px 14px}.tile{padding:11px;flex-wrap:wrap}
+.sheet button{padding:8px 10px;font-size:14px}.sheet footer{padding:8px;gap:4px}
+#picker select{max-width:100%;width:100%;order:3}h1{font-size:23px}kbd{padding:8px;font-size:16px}
+}
+@media(max-height:490px){#scene{min-height:175px}.orb{width:70px;height:70px}#intro{padding-top:10px}}
+@media(prefers-reduced-motion:reduce){#landing,#stopping .row:after{animation:none}}
 </style>
 <section id="setup" class="sheet">
-<div id="scene"><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button>
+<header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
+<div id="scene">
+<div id="stopping" class="demo" hidden><div class="row"><img src="LOGO" alt="">Listening</div><div><kbd>Esc</kbd> <kbd>Esc</kbd></div></div>
+<div id="landing" hidden><svg viewBox="0 0 180 104"><path fill="#ffc34d" d="M4 52C23 -12 157 -12 176 52Q155 39 134 52Q112 39 90 52Q67 39 46 52Q25 39 4 52Z"/><path fill="#ff7855" d="M46 52Q50 9 90 4Q130 9 134 52Q112 39 90 52Q67 39 46 52Z"/><path d="M4 52L72 103L46 52M90 52V103M176 52L108 103L134 52"/></svg><img src="LOGO" alt=""></div>
 <div id="example" class="demo"><div class="orb"><img src="LOGO" alt=""></div><div class="row"><span class="wave"><b></b><b></b><b></b><b></b><b></b></span><strong>Listening</strong></div></div>
 <div id="keys" class="row" hidden><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd></div></div>
 <div id="intro"><h1 id="title">Welcome to SkyGlide</h1><p id="copy">Speak or type a request. SkyGlide helps you find controls, arrange windows and work across apps.</p></div>
@@ -47,18 +72,19 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="tile"><div><strong>Microphone</strong><small>Optional. Windows recognizes speech. Only the transcript goes to ChatGPT.</small></div><button id="check">Test mic</button></div>
 <p id="result" role="status"></p></div>
 <div id="alert" role="alert"></div>
-<footer><button id="prev">Back</button><span class="dots" id="progress">1 of 4</span><button class="primary" id="next">Get started</button></footer>
+<footer><button id="prev">Back</button><span class="dots" id="progress">1 of 6</span><button class="primary" id="next">Get started</button><button class="grip" aria-label="Drag to resize">◢</button></footer>
 </section>
 <section id="bar" class="pill" hidden>
 <form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><div id="listeningState"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span><span id="heard" role="status"></span></div><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
 <div id="details" hidden><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
-<section id="settings" hidden class="sheet"><header><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
+<section id="settings" hidden class="sheet"><header id="settingsDrag"><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
 <div class="pad"><h1>Settings</h1><div id="accountSlot"></div>
-<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Windows default input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div></div>
+<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div></div>
+<label class="tile"><div><strong>Continuous listening</strong><small>After you start the mic, listen again after each reply or approved action. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
 <small>Ctrl + Shift + Space opens SkyGlide. Ctrl + Shift + D toggles the mic. Press Esc twice to stop.</small></div>
-<footer><button id="quit">Quit</button><button id="hide">Hide to tray</button><button id="done" class="primary">Done</button></footer></section>
+<footer><button id="quit">Quit</button><button id="hide">Hide to tray</button><button id="done" class="primary">Done</button><button class="grip" aria-label="Drag to resize">◢</button></footer></section>
 <div id="account">
 <div class="tile"><div><strong id="identity">ChatGPT</strong><small id="notice" role="status"></small></div><button class="primary" id="login">Connect ChatGPT</button></div>
 <div class="tile" id="picker" hidden><div><strong>Model</strong><small>From your plan</small></div><select id="model" aria-label="ChatGPT model"></select><button id="refresh">Refresh</button></div>

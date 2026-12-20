@@ -67,6 +67,7 @@ internal fun Home(host: Main) {
     val prefs = remember { host.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
     val voice = host.voice
     var phoneSpeech by remember { mutableStateOf(prefs.getBoolean("phoneSpeech", false)) }
+    var continuous by remember { mutableStateOf(prefs.getBoolean("continuous", true)) }
     var askSpeech by remember { mutableStateOf(false) }
     var pendingSource by remember { mutableStateOf(GuideSpeech.LOCAL) }
     val focus = LocalFocusManager.current
@@ -173,10 +174,11 @@ internal fun Home(host: Main) {
     }
     fun submit(text: String, spoken: Boolean = false) {
         focus.clearFocus()
-        if (!spoken) voice.stop()
+        if (!spoken || !continuous) voice.stop()
         if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
         if (endConversation(text)) { clear(); return }
-        if (inFlight != null || (spoken && pending != null)) return
+        if (spoken && pending != null) return
+        if (inFlight != null && !spoken) return
         cancelPlan()
         pending = null
         selected = null
@@ -188,7 +190,15 @@ internal fun Home(host: Main) {
             present(PhoneCommands.parse(command, choices, last), !spoken)
             return
         }
-        voice.stop()
+        // A newer final utterance supersedes the pending answer. Partial speech never submits.
+        if (spoken) {
+            val local = PhoneCommands.parse(command, choices, last)
+            if (local is PhoneResult.Answer || (local is PhoneResult.Preview &&
+                local.target in setOf(Destination.TIMER, Destination.CAMERA, Destination.WIFI, Destination.SETTINGS))) {
+                present(local, false)
+                return
+            }
+        }
         val ticket = generation
         val goal = command
         feedback = "Asking ChatGPT…"
@@ -252,7 +262,8 @@ internal fun Home(host: Main) {
     }
     DisposableEffect(host) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                voice.stop()
                 if (inFlight != null) feedback = "Request stopped."
                 cancelPlan()
                 pending = null
@@ -352,7 +363,7 @@ internal fun Home(host: Main) {
                                                     Icon(painterResource(if (voice.running || inFlight != null) R.drawable.sg_stop else R.drawable.sg_mic), when {
                                                         voice.running -> "Stop listening"
                                                         inFlight != null -> "Stop request"
-                                                        else -> "Speak until stopped"
+                                                        else -> if (continuous) "Speak until stopped" else "Speak once"
                                                     }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
                                                 }
                                                 Spacer(Modifier.width(6.dp))
@@ -422,7 +433,7 @@ internal fun Home(host: Main) {
                                                 inFlight != null -> "Stop request"
                                                 phoneSpeech -> "Listen with phone speech"
                                                 model.isNotEmpty() -> "Speak to ChatGPT"
-                                                else -> "Listen until stopped"
+                                                else -> if (continuous) "Listen until stopped" else "Speak once"
                                             }, fontSize = 17.sp)
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -467,6 +478,15 @@ internal fun Home(host: Main) {
                                                 Modifier.semantics { contentDescription = "Quick navigation" })
                                         }
                                         Heading("Voice")
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Continuous listening")
+                                                Text("Listen again on Home until Stop, review or leaving the app. A new request replaces a pending reply.",
+                                                    style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Switch(continuous, { continuous = it; prefs.edit { putBoolean("continuous", it) } },
+                                                Modifier.semantics { contentDescription = "Continuous listening" })
+                                        }
                                         Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                                             PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
                                             host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))

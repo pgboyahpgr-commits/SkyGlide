@@ -177,12 +177,21 @@ string recordingInputs(){
  }
  return result+"]";
 }
-void mic(int id,bool diagnostic,string selection){
+UINT preferredInput(){
+ DWORD index=WAVE_MAPPER,flags=0;
+ // DRVM_MAPPER_PREFERRED_GET (DRVM_MAPPER + 21).
+ if(waveInMessage((HWAVEIN)(UINT_PTR)WAVE_MAPPER,0x2015,(DWORD_PTR)&index,(DWORD_PTR)&flags)==MMSYSERR_NOERROR
+    &&index<waveInGetNumDevs())return index;
+ return WAVE_MAPPER;
+}
+void mic(int id,bool diagnostic,string selection,bool continuous){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
  unique_lock<mutex> lock(audioLock);
  if(id!=micEpoch)return;
- UINT device=WAVE_MAPPER;
+ UINT device=preferredInput();
+ const auto initialInputs=recordingInputs();
+ if(initialInputs=="[]"){post("micError","No microphone detected. Connect one and check Windows Sound input.",id);return;}
  if(!selection.empty()){
   device=UINT(atoi(selection.c_str()));
   const auto name=inputName(device);
@@ -216,8 +225,15 @@ void mic(int id,bool diagnostic,string selection){
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
  else post("micReady",dictation?"":"Short commands only. Try Open Calculator.",id);
  const auto started=GetTickCount64();
+ auto checked=started;
  while(ok&&id==micEpoch){
- if(GetTickCount64()-started>=30000){post("timeout","",id);break;}
+ if(GetTickCount64()-checked>1000){
+  checked=GetTickCount64();
+  if((selection.empty()&&device!=preferredInput())||initialInputs!=recordingInputs()){
+   post("routeChanged","",id);break;
+  }
+ }
+ if(!continuous&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
  HRESULT wake=ctx->WaitForNotifyEvent(80);
  if(FAILED(wake)){post("micError","Windows lost the microphone. Check your input and retry.",id);break;}
  if(wake!=S_OK)continue;
@@ -481,6 +497,7 @@ void halt();
 #include "settings.h"
 #include "phone.h"
 #include "ink.h"
+#include "captions.h"
 #include "reading.h"
 #include "price_guide.h"
 // Reveal the already-sized WebView by clipping its region. Resizing the
@@ -499,6 +516,10 @@ void revealFrame(){
 }
 bool opening=false;
 int panelWidth=410;
+bool sheet=false;
+POINT dragStart{};
+RECT dragRect{};
+bool sizing=false;
 void resizeBar(int height){
  if(compactNative)height=dockHeight;
  RECT r{},desk;GetWindowRect(bar,&r);
@@ -513,7 +534,7 @@ void resizeBar(int height){
  bool expand=opening&&!compactNative&&height>66;
  if(!opening&&!compactNative&&height&&w==r.right-r.left&&h==r.bottom-r.top&&x==r.left&&y==r.top)return;
  KillTimer(bar,6);reveal.start=0;
- SetWindowPos(bar,HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+ SetWindowPos(bar,sheet?HWND_NOTOPMOST:HWND_TOPMOST,x,y,w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
  if(expand&&!reduced&&SetTimer(bar,6,16,nullptr)){
    reveal={w,h,radius,min(h,int(66*k)),GetTickCount64()};revealFrame();
  }else clipBar(w,h,radius);
@@ -538,7 +559,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -752,15 +773,23 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
- if(op=="size"){panelWidth=clamp(atoi(a[3].c_str()),310,740);resizeBar(clamp(atoi(arg.c_str()),66,740));}
+ if(op=="caption"){
+  if(arg=="clear"){Captions::clear();done("true");return;}
+  if(arg!="write"||!Captions::show(a[3],a[4])){bad("Could not show text on this display.");return;}
+  done("true");return;
+ }
+ if(op=="size"){sheet=a[4]=="sheet";panelWidth=clamp(atoi(a[3].c_str()),310,740);resizeBar(clamp(atoi(arg.c_str()),66,740));}
  if(op=="micSettings"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:privacy-microphone",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
  if(op=="recordingInputs"){done(recordingInputs());return;}
  if(op=="inputs"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:sound",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
- if(op=="hide"){++micEpoch;listening=false;halt();ShowWindow(bar,SW_HIDE);done("true");return;}
- if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
+ if(op=="hide"){Captions::clear();++micEpoch;listening=false;halt();ShowWindow(bar,SW_HIDE);done("true");return;}
+ if(op=="drag"||(op=="resize"&&sheet)){
+  sizing=op=="resize";GetCursorPos(&dragStart);GetWindowRect(bar,&dragRect);
+  SetTimer(bar,11,15,nullptr);
+ }
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  thread(mic,id,id==checkEpoch,a[4]).detach();
+  thread(mic,id,id==checkEpoch,a[4],arg=="on"&&a[5]=="continuous").detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
@@ -1016,7 +1045,7 @@ void bridge(const char* id,const char* raw,void*){
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
- locked=true;Background::history.clear();endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
+ Captions::clear();KillTimer(bar,11);locked=true;Background::history.clear();endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
  ++pageEpoch;++micEpoch;listening=false;halt();event("locked");return 0;
  }
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_UNLOCK||w==WTS_REMOTE_CONNECT||w==WTS_CONSOLE_CONNECT)){
@@ -1029,6 +1058,27 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
  if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_TIMER&&w==12){Captions::clear();return 0;}
+ if(msg==WM_TIMER&&w==11){
+  if(GetAsyncKeyState(VK_LBUTTON)>=0){KillTimer(bar,11);return 0;}
+  POINT pt{};GetCursorPos(&pt);
+  int dx=pt.x-dragStart.x,dy=pt.y-dragStart.y;
+  RECT r=dragRect;
+  if(!sizing)OffsetRect(&r,dx,dy);
+  MONITORINFO mi{sizeof mi};
+  GetMonitorInfo(MonitorFromRect(&r,MONITOR_DEFAULTTONEAREST),&mi);
+  auto d=mi.rcWork;
+  int width=r.right-r.left,height=r.bottom-r.top;
+  double scale=GetDpiForWindow(bar)/96.;
+  if(sizing){
+   width=min(int(d.right-r.left),clamp(width+dx,int(360*scale),int(900*scale)));
+   height=min(int(d.bottom-r.top),clamp(height+dy,int(320*scale),int(850*scale)));
+   clipBar(width,height,int(34*scale));
+  }
+  int x=max(d.left,min(r.left,d.right-width)),y=max(d.top,min(r.top,d.bottom-height));
+  SetWindowPos(bar,nullptr,x,y,width,height,SWP_NOACTIVATE|SWP_NOZORDER);
+  return 0;
+ }
  if(msg==WM_TIMER&&w==8){Ink::tick();return 0;}
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}
@@ -1044,7 +1094,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(next!=interval){SetTimer(bar,1,next,nullptr);interval=next;}
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
- if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){halt();event("stop");}lastEsc=now;}esc=down;
+ if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){Captions::clear();halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
  static HWND lastVoiceFocus=nullptr;
  if(lastVoiceFocus!=current){

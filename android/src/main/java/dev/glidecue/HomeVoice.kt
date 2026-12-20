@@ -120,6 +120,7 @@ internal class HomeVoice(private val context: Context) {
                     if (!current()) return
                     val detail = if (route == GuideSpeech.SYSTEM) speechFailure(error) else talkMicFailure(error)
                     when (error) {
+                        SpeechRecognizer.ERROR_AUDIO,
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                         SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> recover(detail)
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> next("")
@@ -133,7 +134,14 @@ internal class HomeVoice(private val context: Context) {
                     if (endConversation(words)) { onCommand(words); stop() } else if (words.isNotBlank()) caption = words.take(70)
                 }
                 override fun onResults(results: Bundle?) {
-                    next(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim())
+                    if (!current()) return
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                    val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
+                    if (!endConversation(words) && words.isNotBlank() && needsRepeat(confidence)) {
+                        stop("Unclear speech. Move closer to the microphone or check your language and try again.")
+                        return
+                    }
+                    next(words)
                 }
             })
             arm(8000, "Speech did not start. Check your language pack in Voice setup.")

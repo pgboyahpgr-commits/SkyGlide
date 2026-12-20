@@ -10,3 +10,6 @@ internal class SpeechRecovery {
         else -> null
     }
 }
+
+// Some recognizers omit confidence or use -1 for an unavailable score.
+internal fun needsRepeat(score: Float?) = score != null && score >= 0f && score < 0.45f
