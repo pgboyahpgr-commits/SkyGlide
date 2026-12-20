@@ -239,7 +239,11 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: >-
+      github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.event.before == '5a61bcc688350fc419ce76cc17a7338777dbc2d4' &&
+        github.event.head_commit.message == 'Publish the RC19 preview after Windows and Android checks'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -250,7 +254,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.18
+      TAG: v0.12.0-rc.19
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -304,6 +308,6 @@ jobs:
           done
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 18" \
-            --notes "Windows adds browser tab control, speech filtering and an optional single-window preview with manual sharing. Routine shortcuts can run immediately. Sensitive actions still require review or manual completion. Choose a model on an eligible plan to use ChatGPT. Test live sign-in and your microphone on a test device. No bundled language models. Preview only. Windows is unsigned and the APK uses a temporary key." \
+            --title "SkyGlide 0.12.0 release candidate 19" \
+            --notes "Windows adds checked multi-step requests, selectable Windows speech profiles and a commands-only mode. Routine navigation runs automatically. Sensitive actions require review or manual completion. Choose a model on an eligible plan to use ChatGPT. Test live sign-in and your microphone on a test device. No bundled language models. Preview only. Windows is unsigned and the APK uses a temporary key." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png
