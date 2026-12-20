@@ -1,5 +1,6 @@
 """Exercise the installer speech library on a recorded sample and silence."""
 import ctypes as c
+import json
 from pathlib import Path
 import sys
 import time
@@ -48,18 +49,22 @@ try:
     assert not result.value
     passed = recognized = 0
     clips = list(fixtures.glob('*.wav'))
+    replay = []
     for path in clips:
         with wave.open(str(path)) as audio:
             assert (audio.getnchannels(), audio.getframerate(), audio.getsampwidth()) == (1, 16000, 2)
             pcm = bytes(6400) + audio.readframes(audio.getnframes()) + bytes(13440)
         start = time.monotonic()
         status = engine.sky_decode(ctx, pcm, len(pcm)//2, b'en', result, len(result), None, None)
+        replay.append([path.stem, status, result.value.decode()])
         matched = status == 2 and result.value.decode().lower().strip().rstrip('.!?') == path.stem
         # Wake and cancellation fixtures must not mask a navigation regression.
         recognized += matched
         passed += matched and path.stem in ('open pictures', 'scroll down', 'show grid')
         print('Voice check synthetic', path.stem, status, result.value, round(time.monotonic()-start, 3))
     if clips:
+        # These come from the disposable build directory, never from the mic.
+        (fixtures / 'speech-fixtures.json').write_text(json.dumps(replay), encoding='utf-8')
         print("Exact confident matches on synthetic clips", recognized, "of", len(clips))
         assert passed >= 1, 'No synthetic navigation commands matched confidently'
         assert len(clips) >= 32 and recognized >= 26, "Speech fixture accuracy regressed"

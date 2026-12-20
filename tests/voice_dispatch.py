@@ -10,8 +10,11 @@ with sync_playwright() as pw:
     p=b.new_page()
     p.set_default_timeout(4000)
     p.add_init_script("""window.trace=[];window.hold=false
+    window.captures=0;window.cloudCalls=0
     window.hostBridge=async raw=>{
       const [,op,arg,kind,val]=raw.split('|').map(decodeURIComponent)
+      if(op==='mic'&&arg!=='off')captures++
+      if(op==='account'||(op==='look'&&arg==='image'))cloudCalls++
       if(op==='personal')return JSON.stringify({glide:{ready:true,localMode:true}})
       if(op==='onboarding')return false
       if(op==='look')return {id:1,windowId:'7',pid:8,title:'Example',labels:[['Search',300,400],['Send',400,400]]}
@@ -22,7 +25,11 @@ with sync_playwright() as pw:
       return true
     }""")
     p.goto((root/'dist/Windows/panel.html').as_uri())
+    assert p.evaluate("captures===0&&cloudCalls===0")
     p.click('#mic')
+    p.evaluate("signal('micReady','')")
+    p.evaluate("signal('routeChanged','')")
+    assert p.evaluate("captures===2")
     p.evaluate("signal('micReady','')")
     def say(words):
         return p.evaluate("async w=>{const start=performance.now();await signal('heard',w);return performance.now()-start}",words)
@@ -39,6 +46,10 @@ with sync_playwright() as pw:
         return p.is_visible('#approve')
     chain='Open Calculator then snap left then open Notepad then snap right'
     reset()
+    p.evaluate("signal('uncertain','Open Calculator')")
+    say('[music]')
+    say('type password test')
+    assert not steps() and not reviewing() and p.evaluate("cloudCalls===0")
     say(chain)
     assert steps()==['calculator','snap left','notepad','snap right'] and not reviewing()
     reset()
@@ -96,13 +107,55 @@ with sync_playwright() as pw:
         reset()
         say(command)
         assert len(steps())==1 and not reviewing(),command
+    # Optional replay of CI's synthesized English speech. No user recordings.
+    if len(sys.argv)==2:
+        import json
+        cases=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+        totals={'exact action':0,'review':0,'point':0,'uncertain':0,'other':0}
+        for expected,confidence,actual in cases:
+            reset()
+            if not p.evaluate("document.querySelector('#bar').classList.contains('listening')"):
+                p.click('#mic')
+                p.evaluate("signal('micReady','')")
+            if confidence!=2:
+                p.evaluate("w=>signal('uncertain',w)",actual)
+                assert not steps() and not reviewing()
+                totals['uncertain']+=1
+                continue
+            say(actual)
+            normalized=actual.lower().strip().rstrip('!?.')
+            # The recognizer can spell the wake name as one word. Still require the exact action.
+            if expected=='hey sky glide, scroll down' and normalized=='hey skyglide, scroll down':
+                assert steps()==['down'] and p.evaluate("trace.some(x=>x[0]==='act'&&x[1]==='scroll')")
+                normalized=expected
+            if normalized!=expected:
+                assert not steps(),expected
+                totals['other']+=1
+                continue
+            if expected in ('open outlook','send this email'):
+                assert reviewing() and not steps()
+                totals['review']+=1
+            elif expected=='where is the search button':
+                assert p.evaluate("trace.some(x=>x[0]==='mark'&&x[1]==='point')") and not steps()
+                totals['point']+=1
+            elif steps():
+                assert len(steps())==1+expected.count(' then '),expected
+                totals['exact action']+=1
+            else:
+                totals['other']+=1
+        print('Controller replay of synthetic Windows speech',totals)
+        assert len(cases)>=32 and totals['exact action']>=18
     reset()
+    if not p.evaluate("document.querySelector('#bar').classList.contains('listening')"):
+        p.click('#mic')
+        p.evaluate("signal('micReady','')")
     p.evaluate("hold=true;void signal('heard','Open Calculator then snap left')")
     wait_steps(1)
     say('stop')
     p.evaluate('hold=false')
     p.wait_for_timeout(170)
     assert steps()==['calculator']
+    assert p.evaluate('cloudCalls===0')
     print('PASS 24 single voice routes, changed partial, typed steering, target review and stop')
     checks={'mark':marker,'private':private,'send':send,'long chain':long_chain,'steer':steer}
     print(checks)
