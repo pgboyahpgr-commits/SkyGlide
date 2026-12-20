@@ -8,16 +8,23 @@ Ask by voice or keyboard, review the proposed step, then decide whether to run i
 
 ## Download SkyGlide
 
-**RC14** adds repeated voice turns, movable setup and temporary Windows desktop labels. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50640878425).
+**RC15** adds independent microphone and playback meters, optional offline speech and automatic release checks. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50645637091).
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer · 4.77 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer · 5.38 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.14)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.15)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
+
+## Updates
+
+Install RC15 manually once if you have an earlier build. Both apps check the public GitHub releases at startup and every six hours while running. They compare version numbers, including release candidates. A commit alone does not trigger an update. The maintainer must publish a newer version with a matching package.
+
+- **Windows** marks the gear when a newer installer is available. In Settings, use **Check now** or enable **Download new installers automatically**. SkyGlide verifies the file against the GitHub asset digest and saves it in `%LOCALAPPDATA%\SkyGlide\Updates`. Choose **Show download** to review and install it yourself. A checksum does not establish publisher identity.
+- **Android** displays a release link on Home. Use **Settings → App updates** to check manually or disable automatic checks. Android controls installation. Keep existing data safe if a temporary key prevents an upgrade.
 
 ## Windows
 
@@ -58,7 +65,12 @@ The gear beside the microphone opens account, model, input, voice output and con
 
 **Automatic input** follows the Windows preferred recording device. If Windows selects a connected headset, SkyGlide restarts the active input. Repeat any interrupted sentence. A manually selected device stays pinned and may need reselection after hardware changes. Recognition depends on Windows speech support and the installed language.
 
-**If the mic stays silent**, open the gear, choose a recording device under **Microphone** and press **Test**. Speak a short phrase and watch the level meter. A test ends after a result or a 30-second timeout. Use **Input** to check Windows sound settings and **Access** to check desktop microphone permission. If the meter moves but no words appear, check your installed speech language. Try a short command like “Open Calculator” or type in the bar.
+### If Windows speech fails
+
+1. Open **Settings → Microphone**. Select **Automatic** or the exact headset. Press **Test input level** and speak for six seconds. This checks audio without starting recognition. If the meter stays flat, check the physical mute switch, **Input** and **Access**.
+2. If the level moves but **Test** cannot recognize words, choose **Speech** to check Windows language support. Keep the error code when reporting problems.
+3. On an AVX2 PC using the installer, choose **Download offline speech**. This optional Whisper Base download is about 60 MB. SkyGlide verifies its SHA-256 hash and selects Offline speech. Choose English, Hindi, Telugu or automatic language detection. Press **Test** and say “Open Calculator”. Tests never execute commands.
+4. **Automatic** speech tries Windows first and can use an installed pack if Windows recognition fails to initialize or offers only shortcuts. Choose **Offline speech** directly for poor dictation. Recognition quality varies with noise, language and hardware. **Test system audio** measures the default playback device for six seconds. It never turns speaker audio into commands.
 
 **If you can sign in but commands fail**, check that a model is selected, try “Open Calculator” by typing, then review the proposed action. Incomplete or conflicting replies cannot authorize an action. If sign-in succeeds but the model list is empty, check plan access and reconnect. No API key, language model download or local model server is required for the new build.
 
@@ -88,7 +100,7 @@ gradle -p android testDebugUnitTest testReleaseUnitTest assembleRelease lintDebu
 python tests/site_tour.py
 ~~~
 
-The portable Windows archive is in dist. For the installer use Inno Setup 6 and windows/installer.ps1 with -UnsignedPreview on Windows. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
+The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It builds the pinned whisper.cpp decoder with windows/voice/build.ps1, runs recorded audio fixtures and packages the decoder with Inno Setup 6. The portable ZIP uses Windows speech only. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
 
 [Hardware test checklist](DEVICE-CHECKS.md)
 
