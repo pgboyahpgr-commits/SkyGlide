@@ -20,6 +20,7 @@ with sync_playwright() as pw:
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
         calls.push([op,arg,...rest])
         if(op==='personal')return prefs
+        if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
         if(op==='look')return {id:5,labels:[['Edit',500,350]],title:'Draft'}
         if(op==='account'){
@@ -69,6 +70,13 @@ with sync_playwright() as pw:
     el("mic").click()
     page.evaluate("signal('micReady','')")
     expect(el("command")).to_have_attribute("placeholder","Listening…")
+    expect(el("heard")).to_have_text("Listening…")
+    expect(el("mic")).to_have_accessible_name("Stop listening")
+    page.set_viewport_size(dict(width=326, height=66))
+    shot("listening")
+    page.evaluate("signal('level','65');signal('partial','Open')")
+    expect(el("heard")).to_have_text("Open")
+    assert page.evaluate("document.getElementById('level').value===65")
     page.evaluate("signal('heard','Open calculator')")
     page.set_viewport_size(dict(width=406, height=235))
     expect(el("approve")).to_be_visible()
@@ -101,6 +109,11 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=552, height=height))
         shot("settings")
         page.set_viewport_size(dict(width=552, height=695))
+    el("devices").select_option("1:USB mic")
+    el("test").click()
+    assert page.evaluate("calls.some(c=>c[0]==='mic' && c[1]==='test' && c[3]==='1:USB mic')")
+    page.evaluate("signal('check:soundStart','');signal('check:timeout','')")
+    expect(el("meter")).to_contain_text("Audio detected")
     el("share").check()
     el("done").click()
     page.evaluate("window.answer={answer:'Done reading'}")
@@ -118,6 +131,7 @@ with sync_playwright() as pw:
     submit("Open Calculator")
     expect(el("message")).to_contain_text("No supported step")
     el("mic").click()
+    assert page.evaluate("calls.some(c=>c[0]==='mic' && c[1]==='on' && c[3]==='1:USB mic')")
     page.evaluate("signal('micError','No recording device')")
     expect(el("message")).to_have_text("No recording device")
     el("mic").click()

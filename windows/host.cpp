@@ -149,47 +149,75 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
 }
 // Keep free dictation active for open questions. A separate grammar gives
 // the recognizer the exact vocabulary of short, frequently confused commands.
-void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
+bool commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  SPSTATEHANDLE root{};
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
-    FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
+    FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return false;
  for(auto phrase:{L"stop",L"cancel",L"stop listening",L"show grid",L"list windows",
      L"snap left",L"snap right",L"maximize",L"minimize",L"scroll up",L"scroll down",
      L"open Chrome",L"open Notepad",L"open Calculator",L"open Paint",L"open Settings",
      L"open the browser",L"press tab",L"open Explorer"}){
-  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return;
+  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
  }
- if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
+ return SUCCEEDED(grammar->Commit(0))&&SUCCEEDED(grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE));
 }
-void mic(int id,bool diagnostic){
+// Keep the speech input and the device shown in Settings on the same WinMM index.
+string inputName(UINT index){
+ WAVEINCAPSW caps{};
+ if(waveInGetDevCapsW(index,&caps,sizeof caps)!=MMSYSERR_NOERROR)return {};
+ return utf(caps.szPname);
+}
+string recordingInputs(){
+ string result="[";
+ for(UINT i=0,n=waveInGetNumDevs();i<n;i++){
+  string name=inputName(i);
+  if(name.empty())continue;
+  if(result.size()>1)result+=",";
+  result+="["+to_string(i)+","+quote(name)+"]";
+ }
+ return result+"]";
+}
+void mic(int id,bool diagnostic,string selection){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
  unique_lock<mutex> lock(audioLock);
  if(id!=micEpoch)return;
- CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+ UINT device=WAVE_MAPPER;
+ if(!selection.empty()){
+  device=UINT(atoi(selection.c_str()));
+  const auto name=inputName(device);
+  if(name.empty()||selection!=to_string(device)+":"+name){
+   post("micError","Your microphone changed. Select it again in Settings.",id);return;
+  }
+ }
+ if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
+  post("micError","Windows speech could not start. Restart SkyGlide.",id);return;
+ }
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
  Com<ISpMMSysAudio> input;
  bool ok=SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
  SUCCEEDED(CoCreateInstance(CLSID_SpMMAudioIn,0,CLSCTX_INPROC_SERVER,IID_ISpMMSysAudio,(void**)&input.p))&&
- SUCCEEDED(input->SetDeviceId(WAVE_MAPPER))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
+ SUCCEEDED(input->SetDeviceId(device))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
  SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
- SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
- SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
+ id==micEpoch;
+ bool dictation=ok&&SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&
+  SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE));
+ bool shortcuts=ok&&commandGrammar(ctx.p,commands);
+ ok=(dictation||shortcuts)&&id==micEpoch&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
 
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
  if(ok){
-  commandGrammar(ctx.p,commands);
   rec->SetPropertyNum(L"ResponseSpeed",450);
   rec->SetPropertyNum(L"ComplexResponseSpeed",800);
  }
  if(!ok)post("micError","Install a compatible Windows Speech pack and allow desktop microphone access.",id);
- else post("micReady","",id);
+ else post("micReady",dictation?"":"Short commands only. Try Open Calculator.",id);
  const auto started=GetTickCount64();
  while(ok&&id==micEpoch){
- if(diagnostic&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
+ if(GetTickCount64()-started>=30000){post("timeout","",id);break;}
  HRESULT wake=ctx->WaitForNotifyEvent(80);
  if(FAILED(wake)){post("micError","Windows lost the microphone. Check your input and retry.",id);break;}
  if(wake!=S_OK)continue;
@@ -510,7 +538,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -726,12 +754,13 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="size"){panelWidth=clamp(atoi(a[3].c_str()),310,740);resizeBar(clamp(atoi(arg.c_str()),66,740));}
  if(op=="micSettings"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:privacy-microphone",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
+ if(op=="recordingInputs"){done(recordingInputs());return;}
  if(op=="inputs"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:sound",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
  if(op=="hide"){++micEpoch;listening=false;halt();ShowWindow(bar,SW_HIDE);done("true");return;}
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  thread(mic,id,id==checkEpoch).detach();
+  thread(mic,id,id==checkEpoch,a[4]).detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||

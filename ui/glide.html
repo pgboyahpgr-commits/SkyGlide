@@ -19,6 +19,22 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 @keyframes appear{from{opacity:.2;transform:translateY(7px)}}@keyframes float{to{transform:translateY(-7px) scale(1.08)}}@keyframes tilt{to{transform:rotate(20deg)}}@keyframes listen{to{transform:scaleY(.22)}}@keyframes drift{to{translate:5% 8%}}@keyframes key{20%,42%{background:#a8edff;transform:translateY(4px);box-shadow:0 1px 0 #acc}}
 @media(prefers-reduced-motion:reduce){*,*:after,*:before{animation:none!important;transition:none!important}}
 #command:placeholder-shown + #send,#command:disabled + #send{display:none}#send{background:#075e84;color:white}
+#listeningState{display:none;align-items:center;gap:11px;flex:1;min-width:0}.listening #listeningState{display:flex}.listening #command,.listening #send{display:none}
+#heard{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:16px}
+#listeningState .wave b{animation:none;height:var(--level,4px);transition:height .1s ease-out;background:#08749c}
+#listeningState .wave b:nth-child(even){height:calc(var(--level,4px)*.58)}
+#listeningState .wave b:nth-child(3){height:calc(var(--level,4px)*1.24)}
+#bar.listening{background:linear-gradient(110deg,#d6f6ff,#fff 75%);border-color:#20a0ba}
+#bar.listening #handle{animation:breathe 1.6s ease-in-out infinite alternate}
+@keyframes breathe{to{transform:scale(1.1);filter:drop-shadow(0 0 5px #5ccbf7)}}
+#bar.listening #mic:hover{background:#a3273c}
+#settings .tile{transition:box-shadow .2s,border-color .2s}#settings .tile:focus-within{border-color:#87c8de;box-shadow:0 6px 20px #07417512}
+#settings .inputCard{display:block}#devices{display:block;max-width:100%;width:100%;margin:12px 0;background:#edf6fb;padding:9px;border-radius:10px}
+#meter,#result{overflow-wrap:anywhere}.inputCard .row{justify-content:space-between}
+#level{width:100%;height:6px;accent-color:#08749c}
+#scene{background:radial-gradient(ellipse at 52% 46%,#408edb80,transparent 60%),linear-gradient(#071a40 0%,#17477f 39%,#6f8fca 72%,#f6cdb6)}
+#scene:before,#scene:after{opacity:.24}.demo .row{padding:8px 10px 8px 18px;font-size:17px}.demo .row:after{content:"";display:block;width:10px;height:10px;border:8px solid #153451;border-radius:50%}
+@media(prefers-reduced-motion:reduce){#bar.listening #handle{animation:none}}
 </style>
 <section id="setup" class="sheet">
 <div id="scene"><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button>
@@ -34,11 +50,11 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <footer><button id="prev">Back</button><span class="dots" id="progress">1 of 4</span><button class="primary" id="next">Get started</button></footer>
 </section>
 <section id="bar" class="pill" hidden>
-<form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
+<form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><div id="listeningState"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span><span id="heard" role="status"></span></div><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
 <div id="details" hidden><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
 <section id="settings" hidden class="sheet"><header><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
 <div class="pad"><h1>Settings</h1><div id="accountSlot"></div>
-<div class="tile"><div><strong>Microphone</strong><small id="meter">Windows default input</small></div><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div>
+<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Windows default input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div></div>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
 <small>Ctrl + Shift + Space opens SkyGlide. Ctrl + Shift + D toggles the mic. Press Esc twice to stop.</small></div>

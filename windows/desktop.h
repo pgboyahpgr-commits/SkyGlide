@@ -214,7 +214,13 @@ LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
    SolidBrush halo(Color(49,129,242));
    g.FillEllipse(&halo,-4,-4,15,15);
   }
-  drawJoy(g,-1,-1,34,!reduced&&age%2800>2650);
+  // Render the actual SkyGlide icon slightly behind the tip so the target stays visible.
+  static HICON emblem=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1),IMAGE_ICON,36,36,LR_SHARED);
+  if(emblem){
+   HDC iconDC=g.GetHDC();
+   DrawIconEx(iconDC,paneW/2+6,paneH/2+6,emblem,36,36,0,nullptr,DI_NORMAL);
+   g.ReleaseHDC(iconDC);
+  }else drawJoy(g,-1,-1,34);
  }
  }
  BitBlt(dest,0,0,paneW,paneH,dc,0,0,SRCCOPY);
