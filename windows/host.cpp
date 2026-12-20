@@ -208,6 +208,40 @@ UINT defaultInput(){
  return preferredInput();
 }
 void testLevel(int id,UINT device,bool playback);
+// SAPI audio input tokens already bind a device. Setting their ID a second
+// time can return SPERR_ALREADY_INITIALIZED (0x80045002). Select by identity
+// before calling SetInput. A pinned device may never fall back to another mic.
+HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device, bool automatic){
+ auto matches=[&](ISpMMSysAudio* audio){
+  UINT current=0;
+  return audio && SUCCEEDED(audio->GetDeviceId(&current)) &&
+    (current==device || (automatic && current==WAVE_MAPPER));
+ };
+ Com<ISpObjectTokenCategory> category;
+ Com<IEnumSpObjectTokens> entries;
+ if(SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory,nullptr,CLSCTX_INPROC_SERVER,
+    IID_ISpObjectTokenCategory,(void**)&category.p)) &&
+    SUCCEEDED(category->SetId(SPCAT_AUDIOIN,FALSE)) &&
+    SUCCEEDED(category->EnumTokens(nullptr,nullptr,&entries.p)) && entries.p){
+  for(;;){
+   Com<ISpObjectToken> token; ULONG count=0;
+   if(entries->Next(1,&token.p,&count)!=S_OK||!count||!token.p)break;
+   Com<ISpMMSysAudio> audio;
+   if(SUCCEEDED(token->CreateInstance(nullptr,CLSCTX_INPROC_SERVER,IID_ISpMMSysAudio,(void**)&audio.p))
+      && matches(audio.p))return rec->SetInput(audio.p,TRUE);
+  }
+ }
+ // Some drivers only expose the standard multimedia capture object.
+ Com<ISpMMSysAudio> audio;
+ HRESULT hr=CoCreateInstance(CLSID_SpMMAudioIn,nullptr,CLSCTX_INPROC_SERVER,
+     IID_ISpMMSysAudio,(void**)&audio.p);
+ if(FAILED(hr))return hr;
+ if(!matches(audio.p)){
+  hr=audio->SetDeviceId(automatic?WAVE_MAPPER:device);
+  if(FAILED(hr)&&!matches(audio.p))return hr;
+ }
+ return rec->SetInput(audio.p,TRUE);
+}
 void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
@@ -232,7 +266,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  string failure;
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
- Com<ISpMMSysAudio> input;
+
  HRESULT hr=S_OK;
  auto step=[&](HRESULT code,const char* stage){
   if(SUCCEEDED(code))return true;
@@ -245,9 +279,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
   SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END);
  bool ok=step(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p),"Speech engine unavailable")&&
   step(rec->SetRecognizer(nullptr),"No default speech recognizer")&&
-  step(CoCreateInstance(CLSID_SpMMAudioIn,0,CLSCTX_INPROC_SERVER,IID_ISpMMSysAudio,(void**)&input.p),"Audio driver unavailable")&&
-  step(input->SetDeviceId(device),"Recording device unavailable")&&
-  step(rec->SetInput(input.p,TRUE),"Could not connect this microphone")&&
+  step(bindRecordingInput(rec.p,device,selection.empty()),"Could not connect this microphone")&&
   step(rec->CreateRecoContext(&ctx.p),"Speech context unavailable")&&
   step(ctx->SetNotifyWin32Event(),"Speech notifications unavailable")&&id==micEpoch;
  if(ok){
@@ -259,6 +291,10 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  bool shortcuts=ok&&commandGrammar(ctx.p,commands);
  if(ok&&!dictation&&!shortcuts){ok=false;failure="Windows has no usable speech grammar. ";}
  if(ok)ok=id==micEpoch&&step(rec->SetRecoState(SPRST_ACTIVE_ALWAYS),"Speech input could not start");
+ if(!ok&&hr==HRESULT(0x80045002L)){
+  post("micError","Windows already bound another input. Choose Automatic in Settings or reconnect the selected device.",id);
+  failure.clear();
+ }
  if(!ok&&hr==E_ACCESSDENIED){
   post("micError","Windows denied access. Open Access and allow microphone use for desktop apps.",id);
   failure.clear();
@@ -648,7 +684,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -881,6 +917,15 @@ void bridge(const char* id,const char* raw,void*){
   done((INT_PTR)ShellExecuteW(bar,L"open",L"https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",nullptr,nullptr,SW_SHOWNORMAL)>32?"true":"false");return;
  }
  if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
+ if(op=="onboarding"){
+  if(arg=="done"){
+   auto result=RegDeleteKeyValueW(HKEY_CURRENT_USER,reg,L"ShowSetup");
+   done(result==ERROR_SUCCESS||result==ERROR_FILE_NOT_FOUND?"true":"false");return;
+  }
+  DWORD flag=0,n=sizeof flag;
+  done(RegGetValueW(HKEY_CURRENT_USER,reg,L"ShowSetup",RRF_RT_REG_DWORD,nullptr,&flag,&n)==ERROR_SUCCESS&&flag?"true":"false");
+  return;
+ }
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="caption"){
   if(arg=="clear"){Captions::clear();done("true");return;}
@@ -1063,6 +1108,11 @@ void bridge(const char* id,const char* raw,void*){
  bool ok=kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
  if(ok)done("true");else bad("Windows could not complete that request.");return;
  }
+ // Show the glider during app launches without moving the user's pointer.
+ if(op=="act"&&(kind=="installed"||kind=="open"||kind=="window"||kind=="media"||kind=="search")){
+  RECT panel{};GetWindowRect(bar,&panel);
+  mark(POINT{panel.left+31,panel.bottom+30},"","",180);
+ }
  if(kind=="installed"&&op=="act"){
   if(!installedApp(value))bad("No unique app opened. Use the exact name shown in Windows Start.");
   else done("true");
@@ -1103,11 +1153,11 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  bool invoke=kind=="click"&&a[7]=="invoke";
- Com<IUIAutomationInvokePattern> pattern;
+ AccessibleAction pattern;
  if(op=="mark"){
  releaseField();
  if(invoke&&!buttonPattern(p,value,true,pattern)){
-  bad("Choose an enabled button that supports Windows Invoke.");return;
+  bad("Choose an enabled button, link, menu item or tab by its exact name.");return;
  }
  if(at){
   if(kind=="point")pixels.clear();
@@ -1143,7 +1193,7 @@ void bridge(const char* id,const char* raw,void*){
  bool ok=false;
  if(invoke){
   forgetInvoke();ticket++;
-  if(FAILED(pattern->Invoke())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
+  if(FAILED(pattern.run())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
   if(!reduced&&bound==GetForegroundWindow()&&same())mark(p,"","",0,true);
   done("true");return;
  }

@@ -4,6 +4,17 @@ const $=id=>document.getElementById(id)
 const call=(...args)=>window.hostBridge(['@@TOKEN@@',...args].map(v=>encodeURIComponent(v??'')).join('|'))
 const micIcon='<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>'
 const stopIcon='<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>'
+const timings=[]
+let startedAt=0
+function measure(){
+ if(!startedAt)return
+ timings.push(Math.round(performance.now()-startedAt));startedAt=0
+ if(timings.length>50)timings.shift()
+ const sorted=[...timings].sort((a,b)=>a-b)
+ const percentile=p=>sorted[Math.ceil(sorted.length*p)-1]
+ $('performance').textContent='Action dispatch · '+timings.length+' samples · median '+percentile(.5)+' ms · p95 '+percentile(.95)+' ms'
+}
+const limited=t=>/usage limit|rate limit|quota exceeded|limit reached/i.test(t)
 let retries=0,readTimer,collapseTimer,localMode=false
 let handsFree=false,resumeTimer,waitingVoice=false,device='',heardSound=false
 let page='setup',step=0,prefs={},model='',connected=false,authBusy=false,epoch=0,review=null,deadline,mic='',timeout,running=false
@@ -17,6 +28,9 @@ function view(id){
 }
 function report(text='',label=''){
  clearTimeout(collapseTimer)
+ const limit=limited(text)
+ $('bar').classList.toggle('limit',limit)
+ if(limit){label='Plan limit';text='ChatGPT usage is temporarily limited. Check Plan usage in Settings or try later. Device shortcuts still work.'}
  $('details').hidden=!text
  $('bar').classList.toggle('pill',!text)
  $('message').textContent=text
@@ -42,7 +56,7 @@ function wizard(n){
  $('title').textContent=['Welcome to SkyGlide','Connect your ChatGPT plan','Check your microphone','Bring up SkyGlide anywhere','Stopping SkyGlide','SkyGlide is ready'][n]
  $('copy').textContent=['Speak or type a request. Everyday shortcuts run immediately. You review sensitive actions.','Sign in through your browser and select an eligible model. Your ChatGPT plan limits apply.','Allow desktop apps in Windows, then say “Open Calculator” during the test. Nothing will run.','Press Ctrl + Shift + Space to bring up the bar. Drag the logo to move it.','Click Stop or press Esc twice to end listening, clear labels and cancel a pending request.','Try “Write Thank you on my screen” or “Open Calculator”. Tap the mic to start.'][n]
  $('setup').dataset.step=n
- if(n===2)inputs()
+ if(n===2){inputs();$('result').textContent='Select Allow & test mic to start a private 30-second check. Use Access if Windows blocks it.'}
  $('scene').hidden=n===1||n===2
  $('stopping').hidden=n!==4;$('landing').hidden=n!==5; $('setup').scrollTop=0
  $('keys').hidden=n!==3;$('example').hidden=n!==0
@@ -66,6 +80,7 @@ async function session(action='status'){
  if(authBusy)return
  authBusy=true;$('local').disabled=true
  await stopMic()
+ $('notice').classList.remove('limit')
  $('notice').textContent=['connect','renew'].includes(action)?'Finish sign-in in your browser…':'Checking plan access…'
  for(const key of ['login','refresh','model','logout','next','prev','back','done','hide'])$(key).disabled=true
  try{
@@ -84,7 +99,7 @@ async function session(action='status'){
   localMode=false;model=$('model').value;$('picker').hidden=false
   $('notice').textContent='Connected to ChatGPT'
   if(step===6)await save()
- }catch(e){connected=false;model='';$('notice').textContent=error(e)}
+ }catch(e){connected=false;model='';$('notice').textContent=error(e);$('notice').classList.toggle('limit',limited(error(e)))}
  finally{
   authBusy=false
   for(const key of ['login','refresh','model','logout','prev','back','done','hide'])$(key).disabled=false
@@ -104,11 +119,12 @@ async function enter(){
  stopMic()
  if(!model||!connected){localMode=true;model=''}
  step=6
- try{await save()}catch(e){$('notice').textContent=$('alert').textContent=error(e);return}
+ try{await save();await call('onboarding','done')}catch(e){$('notice').textContent=$('alert').textContent=error(e);return}
  view('bar');report();$('command').focus()
 }
 $('local').onclick=()=>{if(!authBusy){localMode=true;connected=false;model='';wizard(2)}}
 $('next').onclick=()=>{stopMic();if(step===5)return enter();wizard(step+1);if(step===1)session()}
+$('replay').onclick=()=>{if(!authBusy){cancel();wizard(0)}}
 $('back').onclick=$('done').onclick=enter
 $('exit').onclick=$('quit').onclick=()=>{cancel();call('quit')}
 $('hide').onclick=async()=>{await enter();if(page==='bar')call('hide')}
@@ -156,7 +172,7 @@ function stopMic(){
  if(active==='on'&&page==='bar')layout()
  $('mic').innerHTML=handsFree?stopIcon:micIcon;$('bar').classList.remove('listening')
  if(handsFree)$('mic').setAttribute('aria-label','Stop listening')
- $('check').textContent='Test mic';$('test').textContent='Test'
+ $('check').textContent='Allow & test mic';$('test').textContent='Test'
  if(active)return call('mic','off')
 }
 function feedback(text){
@@ -228,6 +244,14 @@ function caption(text){
  const single=q.match(/^(?:write|display|put|show) (.{1,96}?) on (?:my |the )?(?:screen|desktop|display)$/i)||q.match(/^(?:write on (?:my |the )?(?:screen|desktop|display)|label|write) (.{1,96})$/i)
  if(single)return ['write',single[1]]
 }
+// Classify the resulting capability locally, including ChatGPT translations.
+function routine(action,text){
+ if(!action||Engine.teaching(text)||action.project)return false
+ if(action.kind==='open')return quickLaunch(action)
+ if(action.kind==='click')return /^(search|home|back|next page|previous page|help|zoom in|zoom out|refresh|library|history tab|view|sort)$/i.test(action.value)
+ if(action.kind==='search')return text.toLowerCase().includes(action.value.toLowerCase())&&!/password|secret|account|token|payment|bank|otp|@|\d{5,}/i.test(text)
+ return Engine.quick(action)||(action.kind==='key'&&['tab','shift tab'].includes(action.value))
+}
 function quickLaunch(action){
  return action?.kind==='open'&&!action.project&&
   !['terminal','snipping tool','outlook','whatsapp','teams','discord'].includes(action.value)
@@ -237,7 +261,7 @@ async function run(text,spoken=false){
  if(page!=='bar'||!text||authBusy||(!spoken&&(running||mic)))return
  if(spoken&&(review||$('label').textContent==='Working'))return
  if(!spoken)handsFree=false
- cancel(false);const id=epoch;running=true
+ cancel(false);const id=epoch;running=true;startedAt=performance.now()
  $('command').value=''
  report(text,'Thinking')
  try{
@@ -245,7 +269,7 @@ async function run(text,spoken=false){
   if(label){
    await call('caption',...label)
    if(id!==epoch)return
-   running=false;report(label[0]==='clear'?'Labels cleared.':'On screen for 30 seconds. Dismiss to clear.','SkyGlide')
+   measure();running=false;report(label[0]==='clear'?'Labels cleared.':'On screen for 30 seconds. Dismiss to clear.','SkyGlide')
    return
   }
   const request=text.replace(/^(?:(?:hey )?skyglide[, ]+)?(?:(?:could|would|can) you )?(?:please )?(?=(?:open|launch|start|bring up|pull up) )/i,'')
@@ -268,31 +292,36 @@ async function run(text,spoken=false){
      if(id!==epoch)return
      await call('act',0,'open',name,0,0,'','',240)
     }
-    if(id===epoch){running=false;report('Opening '+names.join(', ')+'…','SkyGlide')}
+    if(id===epoch){measure();running=false;report('Opening '+names.join(', ')+'…','SkyGlide')}
     return
    }
   }
   if(direct?.kind==='answer'){running=false;report(direct.note,'SkyGlide');return}
   const app=!direct&&normalized.match(/^(?:please )?(?:open|launch|start) (?:the )?([\p{L}\p{N}][\p{L}\p{N} .+&()-]{0,59}?)[.!?]*$/iu)
   if(app&&!/\b(?:and|then|with|using|run|execute)\b/i.test(app[1])){
-   return await propose({kind:'installed',value:app[1]}, {id:0}, id, false)
+   return await propose({kind:'installed',value:app[1]}, {id:0}, id, /^(clock|weather|calendar|photos|maps|spotify|youtube|word|excel|powerpoint|microsoft word|microsoft excel|microsoft powerpoint|calculator|paint|snipping tool|media player|vlc media player)$/i.test(app[1]))
   }
+  const named=!!direct?.label&&['click','point'].includes(direct.kind)
   const quick=direct&&!direct.project&&['scroll','window','open','media','grid','list','switch','key','type','search'].includes(direct.kind)
   if(direct?.project)throw Error('Open VS Code first, then choose your project folder.')
-  if(!quick&&(!connected||!model))throw Error('Connect a ChatGPT plan in Settings for this request. You can still open apps and write labels.')
+  if(!quick&&!named&&(!connected||!model))throw Error('Connect a ChatGPT plan in Settings for this request. You can still open apps and write labels.')
   const global=['open','search','media','switch','list'].includes(direct?.kind)
   let frame={id:0,labels:[]}
   if(!global){
-   try{frame=await call('look',direct?.kind==='window'?'layout':!quick&&$('share').checked?'labels':'basic')}
+   try{frame=await call('look',direct?.kind==='window'?'layout':named?'labels':!quick&&$('share').checked?'labels':'basic')}
    catch(e){if(['key','window','type','scroll','click','point','grid'].includes(direct?.kind))throw e}
   }
   if(id!==epoch)return
   const labels=$('share').checked?frame.labels.slice(0,60).map(x=>String(x[0]).slice(0,72)):[]
+  if(named){
+   const a=Engine.locate({...direct,invoke:direct.kind==='click'},frame.labels)
+   return await propose(a,frame,id,routine(a,text))
+  }
   if(quick){
    const a=Engine.check(direct)
    if(a.kind==='list'){const list=await call('windows');if(id===epoch){running=false;report(list.join('\n'),'Windows')}return}
    if(a.value==='terminal')throw Error('Open a terminal yourself.')
-   const safe=a.kind!=='open'?Engine.quick(a):quickLaunch(a)
+   const safe=routine(a,text)
    return await propose(a,frame,id,safe&&!Engine.teaching(text))
   }
   const response=await account('ask',{Model:model,Instructions:rules,Text:JSON.stringify({request:text,labels})})
@@ -325,31 +354,33 @@ async function run(text,spoken=false){
   if(Engine.teaching(text))a=Engine.review(a,'guide')
   if(a.kind==='answer'){report(a.note,'ChatGPT');return}
   if(a.kind==='list'){const list=await call('windows');if(id===epoch)report(list.join('\n'),'Windows');return}
-  await propose(a,frame,id,false)
+  await propose(a,frame,id,routine(a,text))
  }catch(e){if(id===epoch){running=false;waitingVoice=false;report(error(e),'Couldn’t continue')}}finally{if(id===epoch)resume()}
 }
 async function propose(a,frame,id,safe){
  const global=['open','installed','media','search','switch'].includes(a.kind)
  if(!global&&!frame.id)throw Error('Focus a non-protected app and try again.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,a.kind==='click'?'invoke':'',a.shape,240]
+ if(a.kind==='click'&&/\b(pay\w*|buy|checkout|purchase|authorize|approve|grant|allow|install|unlock|log in|sign in|transfer|delete|erase)\b/i.test(a.value))throw Error('Complete this sensitive step yourself in the app.')
  if(!global&&a.kind!=='window')await call('mark',...args)
  if(id!==epoch)return
  running=false
  if(['point','grid'].includes(a.kind)){report(Engine.describe(a),'Guide');return}
  const item={id,args,expires:performance.now()+30000}
  if(safe&&$('quick').checked)return apply(item)
- review=item
+ startedAt=0;review=item
  deadline=setTimeout(()=>{if(review?.id===id){cancel(false);report('Request expired. Ask again.','Stopped');resume()}},30000)
  report((a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
 }
 async function apply(item){
  if(!item||item.id!==epoch||performance.now()>=item.expires)return cancel()
+ if(!startedAt)startedAt=performance.now()
  review=null;clearTimeout(deadline);running=true;report('Applying…','Working')
  try{
   await call('arm')
   if(item.id!==epoch)return
   await call('act',...item.args)
-  if(item.id===epoch){running=false;report(['installed','open'].includes(item.args[1])?'Opening '+item.args[2]+'…':'Input sent.','SkyGlide')}
+  if(item.id===epoch){measure();running=false;report(['installed','open'].includes(item.args[1])?'Opening '+item.args[2]+'…':'Input sent.','SkyGlide')}
  }catch(e){if(item.id===epoch){running=false;report(error(e),'Stopped')}}
  finally{if(item.id===epoch)resume()}
 }
@@ -374,6 +405,7 @@ window.signal=(name,data)=>{
   if(name==='routeChanged'&&!device){inputs();return listen(test,true,probe)}
   const message=data||'Your input changed. Check Settings.'
   if(test)return feedback(message)
+  if(device&&/unavailable|disconnected/i.test(message)){cancel();return report(message+' Pick Automatic in Settings.','Microphone')}
   if(!handsFree)return report(message,'Microphone')
   if(!review&&!running)report(message+' Retrying…','Microphone')
   else $('command').placeholder='Reconnecting microphone…'
@@ -382,6 +414,7 @@ window.signal=(name,data)=>{
  }
  if(name==='speechUnavailable')name='micError'
  if(name==='micReady'){
+  retries=0
   if($('label').textContent==='Microphone'&&page==='bar'&&!review&&!running)report()
   feedback(levelTest?'Measuring audio…':data||'Listening…')
  }
@@ -429,8 +462,11 @@ async function boot(){
  auto();setInterval(auto,21600000)
  $('continuous').checked=prefs.glide?.continuous!==false
  $('share').checked=!!prefs.glide?.share;$('speak').checked=!!prefs.glide?.speak
+ let onboarding=false
+ try{onboarding=(await call('onboarding','pending'))===true}catch{}
+ if(onboarding){device='';wizard(0);return}
  if(localMode&&prefs.glide?.ready){step=6;view('bar');report()}
- else if(model&&prefs.glide?.ready){step=6;view('bar');report('Checking your ChatGPT plan…','Connecting');await session();if(connected)report();else report('Plan unavailable. Open Settings to reconnect. Local shortcuts still work.','ChatGPT')}
+ else if(model&&prefs.glide?.ready){step=6;view('bar');report('Checking your ChatGPT plan…','Connecting');await session();if(connected)report();else report($('notice').textContent||'Plan unavailable. Open Settings to reconnect.','ChatGPT')}
  else wizard(0)
 }
 boot()

@@ -147,10 +147,13 @@ class Request : ComponentActivity() {
             } catch (_: RuntimeException) { hint = "Could not start hands-free mode. Try the mic instead." }
             return
         }
-        voice.start(source, false) { words ->
+        voice.start(source, prefs.getBoolean("continuous", true)) { words ->
             if (resumed && !isFinishing) {
-                draft = words.take(200)
-                submit(words)
+                if (endConversation(words)) { reset(); finish() }
+                else if (!waiting && review.isBlank()) {
+                    draft = words.take(200)
+                    submit(words, source)
+                }
             }
         }
     }
@@ -175,7 +178,7 @@ class Request : ComponentActivity() {
         }
     }
 
-    private fun phone(result: PhoneResult, local: Boolean) {
+    private fun phone(result: PhoneResult) {
         when (result) {
             is PhoneResult.Answer -> hint = result.text
             is PhoneResult.Preview -> {
@@ -187,7 +190,7 @@ class Request : ComponentActivity() {
                 }
                 val pkg = app?.component?.packageName.orEmpty()
                 propose(result.description + if (pkg.isEmpty()) "" else " · $pkg",
-                    local && quickDestination(result.target, pkg)) {
+                    quickDestination(result.target, pkg)) {
                     val message = executePhoneAction(result, app)
                     Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                     finish()
@@ -197,13 +200,16 @@ class Request : ComponentActivity() {
         }
     }
 
-    private fun submit(raw: String) {
-        reset()
+    private fun submit(raw: String, source: GuideSpeech? = null) {
+        if (source == null) reset() else {
+            generation++
+            hint = ""
+        }
         options = false
         val words = raw.trim()
         if (words.isEmpty() || words.length > 200) { hint = "Try a shorter request."; return }
         if (endConversation(words)) return finish()
-        if (words.equals("draw", true) || words.equals("draw on screen", true)) { drawing = true; return }
+        if (words.equals("draw", true) || words.equals("draw on screen", true)) { voice.stop(); drawing = true; return }
         val screen = panelCommand(words, SystemClock.elapsedRealtime())
         if (screen != null) {
             if (screen.verb == "tap" && !safeToInvoke(screen.label)) {
@@ -213,7 +219,17 @@ class Request : ComponentActivity() {
             propose(screen.previewLabel(), screen.canNavigate()) {
                 val service = Cue.active
                 if (service?.currentPanel(ticket) == true) {
-                    service.allow(ticket, screen)
+                    if (source != null && quick && voice.running && screen.windowRoutine()) {
+                        voice.stop()
+                        try {
+                            startForegroundService(Intent(this, WindowVoice::class.java).setAction("listen")
+                                .putExtra("session", ticket).putExtra("route", source.name)
+                                .putExtra("first", words))
+                        } catch (_: RuntimeException) {
+                            // The original request is still valid even if Android declines the handoff.
+                            service.allow(ticket, screen)
+                        }
+                    } else service.allow(ticket, screen)
                     finish()
                 } else hint = "Open Glide again over the app you want to control."
             }
@@ -224,7 +240,7 @@ class Request : ComponentActivity() {
             return
         }
         val local = PhoneCommands.parse(words, emptyList(), null)
-        if (local != PhoneResult.Unknown || !useModel || model.isBlank()) return phone(local, true)
+        if (local != PhoneResult.Unknown || !useModel || model.isBlank()) return phone(local)
         val chosen = model
         val id = generation
         waiting = true
@@ -232,7 +248,7 @@ class Request : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) { ChatAccount(applicationContext).propose(chosen, words) }
                 if (generation == id && resumed && hasWindowFocus() && planModel() == chosen && useModel)
-                    phone(result, false)
+                    phone(result)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (generation == id) hint = (e as? AccountFailure)?.notice ?: "Couldn’t connect. Check ChatGPT in Settings."
@@ -272,7 +288,7 @@ class Request : ComponentActivity() {
                     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
                         color = Color(0xff211f2b), contentColor = cream) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (info.isNotBlank()) Text(info, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            if (planLimited(info)) PlanNotice() else if (info.isNotBlank()) Text(info, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             if (review.isNotBlank()) Row {
                                 Button({
                                     val action = accept
@@ -324,7 +340,10 @@ class Request : ComponentActivity() {
                             Icon(painterResource(R.drawable.sg_tune), "Glide settings")
                         }
                         if (voice.running || waiting) {
-                            if (voice.running) AndroidView({ voice.meter }, Modifier.size(34.dp, 26.dp))
+                            if (voice.running) {
+                                Image(painterResource(R.drawable.icon), null, Modifier.size(30.dp))
+                                AndroidView({ voice.meter }, Modifier.size(32.dp, 26.dp))
+                            }
                             Text(if (waiting) "Working…" else voice.caption, Modifier.weight(1f).padding(horizontal = 8.dp),
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         } else {
@@ -366,8 +385,8 @@ class Request : ComponentActivity() {
 
 @Composable internal fun PhoneConsent(close: () -> Unit, allow: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text("Use phone speech?") },
-        text = { Text("Your speech provider may send audio online. Use it for this request only?") },
-        confirmButton = { TextButton(allow) { Text("Allow this request") } },
+        text = { Text("Your speech provider may send audio online. Use it for this voice session? Say Stop or tap the stop button to end.") },
+        confirmButton = { TextButton(allow) { Text("Allow this session") } },
         dismissButton = { TextButton(close) { Text("Cancel") } })
 }
 

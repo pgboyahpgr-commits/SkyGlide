@@ -164,10 +164,15 @@ internal fun Home(host: Main) {
             return
         }
         val app = selected
-        clear()
+        if (continuous && voice.running) {
+            pending = null
+            selected = null
+            command = ""
+            focus.clearFocus()
+        } else clear()
         feedback = host.executePhoneAction(one, app)
     }
-    fun present(result: PhoneResult, direct: Boolean) {
+    fun present(result: PhoneResult) {
         when (result) {
             is PhoneResult.Answer -> feedback = result.text
             is PhoneResult.Practice -> {
@@ -182,14 +187,14 @@ internal fun Home(host: Main) {
                     if (match != null) {
                         selected = match
                         review(result.copy(description = "Open " + match.title))
-                        if (direct && quick && quickDestination(result.target, match.component.packageName)) confirm()
+                        if (quick && quickDestination(result.target, match.component.packageName)) confirm()
                         return
                     }
                     command = "Open ${result.value}"
                     show(Sheet.APPS)
                 } else {
                     review(result)
-                    if (direct && quick && quickDestination(result.target))
+                    if (quick && quickDestination(result.target))
                         confirm()
                 }
             }
@@ -202,18 +207,17 @@ internal fun Home(host: Main) {
         if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
         if (endConversation(text)) { clear(); return }
         if (spoken && pending != null) return
-        if (inFlight != null && !spoken) return
+        if (inFlight != null) return
         cancelPlan()
         pending = null
         selected = null
         feedback = ""
         command = text.take(200)
         val chosen = host.planModel()
-        // Only locally parsed commands can take the direct route. The model
-        // cannot grant itself permission to run its own suggestions.
+        // Apply the same local destination checks to both routes.
         val local = PhoneCommands.parse(command, choices, last)
         if (page == Page.TOOLS || chosen.isBlank() || local != PhoneResult.Unknown) {
-            present(local, true)
+            present(local)
             return
         }
         val ticket = generation
@@ -227,7 +231,7 @@ internal fun Home(host: Main) {
                 if (generation == ticket && host.planModel() == chosen &&
                     host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && host.hasWindowFocus()) {
                     feedback = ""
-                    present(proposal, false)
+                    present(proposal)
                 } else if (ticket == generation) feedback = "Focus changed. Ask again."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -431,7 +435,7 @@ internal fun Home(host: Main) {
                                                 translationY = 8.dp.toPx()*(1f-arrive.value)
                                                 alpha = .55f + .45f*arrive.value
                                             }, shape = RoundedCornerShape(18.dp), color = palette.secondaryContainer) {
-                                                Text(feedback, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                                if (planLimited(feedback)) PlanNotice() else Text(feedback, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                                                     color = palette.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
                                             }
                                         }

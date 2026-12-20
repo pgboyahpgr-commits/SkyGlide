@@ -92,6 +92,8 @@ internal class HomeVoice(private val context: Context) {
     private fun listen(ticket: Int, onCommand: (String) -> Unit) {
         if (!running || session != ticket) return
         if (!unlocked()) return stop()
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return stop("Microphone access is off. Allow it in App info.")
         phase = Phase.STARTING
         caption = "Starting · ${route.description}"
         try {
@@ -103,7 +105,7 @@ internal class HomeVoice(private val context: Context) {
             lateinit var timeout: Runnable
             fun recover(detail: String) {
                 if (!current()) return
-                val delay = recovery.retryDelay() ?: return stop(detail)
+                val delay = recovery.retryDelay() ?: if (continuous) 6000L else return stop(detail)
                 handler.removeCallbacks(timeout)
                 release()
                 phase = Phase.RETRY

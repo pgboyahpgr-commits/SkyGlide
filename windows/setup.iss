@@ -5,8 +5,8 @@ AppName=SkyGlide
 AppVersion=0.12.0
 VersionInfoProductTextVersion=0.12.0
 #else
-AppVersion=0.12.0-rc.16
-VersionInfoProductTextVersion=0.12.0-rc.16
+AppVersion=0.12.0-rc.17
+VersionInfoProductTextVersion=0.12.0-rc.17
 #endif
 VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
@@ -58,6 +58,10 @@ Name: "{userdesktop}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{
 Name: "{userstartup}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"; Tasks: signin
 Name: "{group}\SkyGlide"; Filename: "{app}\SkyGlide.exe"; IconFilename: "{app}\SkyGlide.exe"
 Name: "{group}\Privacy"; Filename: "{app}\PRIVACY.md"
+
+[Registry]
+; Reopen onboarding after interactive repair/upgrades, even if Finish is unchecked.
+Root: HKCU; Subkey: "Software\GlideCue"; ValueType: dword; ValueName: "ShowSetup"; ValueData: "1"; Flags: uninsdeletevalue; Check: not WizardSilent
 
 [Run]
 ; Finish-page launch is separate from the optional Windows sign-in task.

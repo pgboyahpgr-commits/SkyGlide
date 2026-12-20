@@ -104,11 +104,28 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 @media(max-height:420px){#scene{min-height:140px}#landing .rig{zoom:.68}#intro p{margin:6px auto;font-size:14px}}
 @media(max-width:400px){#intro{padding:12px}#setupDrag,#settingsDrag{padding:5px 12px}#permissions .tile button{padding:8px}#progress{gap:3px}#details{padding:4px 12px 10px}}
 @media(prefers-reduced-motion:reduce){#landing,#landing .rig{animation:none}}
+#stopping{gap:28px}#stopping .row{font-weight:500;font-size:17px}
+#stopping .stopDot{display:grid;place-items:center;border-radius:50%;width:30px;height:30px;color:white;background:#16364c}
+#stopping .row:after{display:none}
+#taskbar{display:flex;align-items:center;justify-content:center;gap:18px;position:absolute;bottom:0;width:100%;height:48px;background:#eef5ffeb;color:#1b405c}
+#taskbar img{width:28px}#taskbar span{width:23px;height:23px;background:conic-gradient(#008aff 0 25%,#076ceb 0 50%,#1c99ff 0 75%,#47b8ff 0);border-radius:4px}
+#taskbar strong{background:#fff;border-radius:18px;padding:5px 30px;font-weight:400;font-size:13px}
+#landing .rig{position:relative;transform-origin:50% 8%}
+#landing .rig:after{content:"";position:absolute;bottom:-25px;left:calc(50% - 50px);width:100px;height:15px;background:#0e316d55;border-radius:50%;filter:blur(7px)}
+#landing svg{width:210px;height:118px}
+#example .row{min-width:180px;justify-content:center}
+#setup[data-step="4"] kbd{font-size:15px;padding:7px 16px}
+#bar.busy #handle{animation:working .85s ease-in-out infinite alternate}
+@keyframes working{to{transform:translate(4px,-3px) rotate(13deg);filter:drop-shadow(0 0 6px #579bff)}}
+#bar.limit #details,#notice.limit{color:#78391c;background:linear-gradient(112deg,#fff9eb,#ffe8ce);animation:appear .34s ease-out}
+#bar.limit #label{color:#813f1d}
+#setupAccess,#check{font-size:14px}#replay{color:#095780}#performance{display:block;color:#44617b;font-size:13px}
+@media(prefers-reduced-motion:reduce){#bar.busy #handle,#bar.limit #details,#notice.limit{animation:none}}
 </style>
 <section id="setup" class="sheet">
 <header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
 <div id="scene">
-<div id="stopping" class="demo" hidden><div class="row"><img src="LOGO" alt=""><strong>Listening</strong></div><div><kbd>Esc</kbd> <kbd>Esc</kbd></div></div>
+<div id="stopping" class="demo" hidden><div class="row"><img src="LOGO" alt=""><strong>Listening</strong><span class="stopDot">■</span></div><div><kbd>Esc</kbd> <kbd>Esc</kbd></div><div id="taskbar" aria-hidden="true"><span></span><strong>⌕　 Search</strong><img src="LOGO" alt=""></div></div>
 <div id="landing" hidden><div class="rig"><svg viewBox="0 0 180 104"><path fill="#ffc34d" d="M4 52C23 -12 157 -12 176 52Q155 39 134 52Q112 39 90 52Q67 39 46 52Q25 39 4 52Z"/><path fill="#ff7855" d="M46 52Q50 9 90 4Q130 9 134 52Q112 39 90 52Q67 39 46 52Z"/><path d="M4 52L72 103L46 52M90 52V103M176 52L108 103L134 52"/></svg><img src="LOGO" alt=""></div></div>
 <div id="example" class="demo"><div class="orb"><img src="LOGO" alt=""></div><div class="row"><span class="wave"><b></b><b></b><b></b><b></b><b></b></span><strong>Listening</strong></div></div>
 <div id="keys" class="row" hidden><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd></div></div>
@@ -118,7 +135,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="tile inputCard"><strong>Voice input</strong>
 <select id="setupDevices" aria-label="Setup microphone"></select>
 <progress id="setupLevel" aria-label="Microphone level" max="100" value="0"></progress>
-<div class="row"><button id="setupAccess">Microphone access ↗</button><button id="setupInputs">Sound ↗</button><button id="check">Test mic</button></div>
+<div class="row"><button id="setupAccess">Access ↗</button><button id="setupInputs">Sound ↗</button><button id="check">Allow &amp; test mic</button></div>
 <p id="result" role="status">Windows recognizes speech. You can also continue with typing.</p></div>
 <div class="tile"><div><strong>Share control names</strong><small>Optional. Send visible button names to ChatGPT to help find controls.</small></div><button id="grant">Allow</button></div></div>
 <div id="alert" role="alert"></div>
@@ -128,15 +145,15 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><div id="listeningState"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span><span id="heard" role="status"></span></div><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
 <div id="details" hidden><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
 <section id="settings" hidden class="sheet"><header id="settingsDrag"><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
-<div class="pad"><h1>Settings</h1><div id="accountSlot"></div>
+<div class="pad"><div class="row"><h1>Settings</h1><button id="replay">Replay setup</button></div><output id="performance"></output><div id="accountSlot"></div>
 <div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
 <div class="row"><button id="meterOnly">Test input level</button><button id="playback">Test system audio</button></div>
 <small>Level tests last six seconds. System audio only measures playback and never sends commands.</small></div>
-<label class="tile"><div><strong>Quick navigation</strong><small>Run common app launches and navigation immediately. Review typing, clicks and model suggestions.</small></div><input type="checkbox" id="quick"></label>
+<label class="tile"><div><strong>Quick navigation</strong><small>Run common app launches and navigation immediately. Review private, destructive and unrecognized actions.</small></div><input type="checkbox" id="quick"></label>
 <label class="tile"><div><strong>Continuous listening</strong><small>Keep listening between requests and during replies. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
-<div class="tile inputCard"><strong>Updates · RC16</strong>
+<div class="tile inputCard"><strong>Updates · RC17</strong>
 <div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
 <div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
 <small id="updateState" role="status">Installation requires your confirmation.</small>

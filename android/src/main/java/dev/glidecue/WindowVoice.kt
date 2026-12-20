@@ -26,6 +26,21 @@ class WindowVoice : Service() {
     private var deadline = 0L
     private var stopped = false
     private var misses = 0
+    private var first: Command? = null
+    private var continuous = false
+    private val watchdog = Runnable {
+        if (!valid() || !continuous) end() else reconnect()
+    }
+    private fun reconnect() {
+        release()
+        meter.reset()
+        caption.text = "Reconnecting to speech…"
+        handler.postDelayed({ listen() }, recovery.retryDelay() ?: 6000L)
+    }
+    private fun arm(timeout: Long) {
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, timeout)
+    }
     private lateinit var route: GuideSpeech
     private lateinit var meter: SpeechMeter
     private lateinit var caption: TextView
@@ -50,8 +65,11 @@ class WindowVoice : Service() {
                 .setContentText("${route.description} · tap to stop").setContentIntent(stop)
                 .setOngoing(true).build())
             ticket = intent.getLongExtra("session", -1)
-            deadline = if (route == GuideSpeech.CONTINUOUS) Long.MAX_VALUE else now() + route.duration
-            if (route != GuideSpeech.CONTINUOUS) handler.postDelayed({ end() }, route.duration)
+            first = intent.getStringExtra("first")?.let { panelCommand(it, now()) }
+                ?.takeIf { it.windowRoutine() && getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("direct", true) }
+            continuous = route == GuideSpeech.CONTINUOUS || first != null
+            deadline = if (continuous) Long.MAX_VALUE else now() + route.duration
+            if (!continuous) handler.postDelayed({ end() }, route.duration)
             cue = Cue.active
             if (cue == null || !route.available(this)) {
                 end()
@@ -60,7 +78,7 @@ class WindowVoice : Service() {
             panel = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xf5101c2c.toInt())
+                    setColor(0xf52b233c.toInt())
                     cornerRadius = dp(24).toFloat()
                 }
                 setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -76,8 +94,9 @@ class WindowVoice : Service() {
                 setPadding(dp(10), 0, 0, 0)
                 text = "${route.description} · tap to stop"
             }
+            panel.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.icon) }, dp(30), dp(30))
             panel.addView(meter, dp(36), dp(26))
-            caption.maxWidth = (resources.displayMetrics.widthPixels - dp(178)).coerceAtLeast(dp(60))
+            caption.maxWidth = (resources.displayMetrics.widthPixels - dp(211)).coerceAtLeast(dp(60))
             panel.addView(caption, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             panel.addView(TextView(this).apply {
                 text = "■  Stop"
@@ -102,6 +121,13 @@ class WindowVoice : Service() {
             false -> end()
             true -> {
                 if (!owner.attachVoice(ticket, panel, ::end)) return end()
+                val initial = first
+                first = null
+                if (initial != null) {
+                    val applied = owner.applyVoice(ticket, initial)
+                    context.remember(if (applied) initial else null, now())
+                    if (!applied) caption.text = "No unique match · try the exact label"
+                }
                 watch()
                 listen()
             }
@@ -118,6 +144,9 @@ class WindowVoice : Service() {
     private fun listen() {
         if (!valid()) return end()
         try {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                return end()
+            arm(8000)
             val requestedAt = now()
             val recognizer = route.create(this)
             listener = recognizer
@@ -128,15 +157,16 @@ class WindowVoice : Service() {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (!current() || ready) return
                     ready = true
+                    arm(30_000)
                     VoiceTimings[route].ready.add(now() - requestedAt)
                     caption.text = "Listening · ${route.description}"
                 }
-                override fun onBeginningOfSpeech() { if (current()) { onset = now(); caption.text = "Listening…" } }
+                override fun onBeginningOfSpeech() { if (current()) { arm(30_000); onset = now(); caption.text = "Listening…" } }
                 override fun onRmsChanged(rmsdB: Float) { if (current()) meter.level(rmsdB) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 private var speechEnd = -1L
                 override fun onEndOfSpeech() {
-                    if (current()) { speechEnd = now(); meter.reset() }
+                    if (current()) { arm(8000); speechEnd = now(); meter.reset() }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onPartialResults(results: Bundle?) {
@@ -150,13 +180,10 @@ class WindowVoice : Service() {
                 }
                 override fun onError(error: Int) {
                     if (!current()) return
-                    if (route == GuideSpeech.CONTINUOUS && (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                        error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
-                        val delay = recovery.retryDelay() ?: 6000L
-                        release()
-                        meter.reset()
-                        caption.text = "Reconnecting to speech…"
-                        handler.postDelayed({ listen() }, delay)
+                    if (continuous && (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
+                        reconnect()
                         return
                     }
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
@@ -178,7 +205,7 @@ class WindowVoice : Service() {
                 getSharedPreferences("appearance", MODE_PRIVATE).getString("language", null)?.takeIf { it.isNotBlank() }?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                if (route != GuideSpeech.SYSTEM) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             })
         } catch (_: RuntimeException) { end() }
     }
@@ -189,6 +216,8 @@ class WindowVoice : Service() {
         release()
         if (!valid() || options.any(::endConversation)) return end()
         val command = context.safeFinal(options, confidence, now())
+            ?: if (getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("direct", true))
+                quickVoiceTap(options, confidence) else null
         val success = try {
             command != null && valid() && cue?.applyVoice(ticket, command) == true
         } catch (_: RuntimeException) { return end() }
@@ -196,7 +225,7 @@ class WindowVoice : Service() {
         if (success) VoiceTimings[route].action.add(now() - finalAt)
         context.remember(if (success) command else null, now())
         misses = if (options.isEmpty()) misses + 1 else 0
-        if (route != GuideSpeech.CONTINUOUS && misses >= 2) return end()
+        if (!continuous && misses >= 2) return end()
         caption.text = when {
             options.isEmpty() -> "Waiting for speech…"
             success -> "Listening · say “Stop” to end"
@@ -208,6 +237,7 @@ class WindowVoice : Service() {
     }
 
     private fun release() {
+        handler.removeCallbacks(watchdog)
         val old = listener
         listener = null
         try { old?.destroy() } catch (_: RuntimeException) { /* Provider already disconnected. */ }

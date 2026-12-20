@@ -23,6 +23,18 @@ class QuickActionsTest {
         assertNull(parseCommand("Type hello"))
         assertNull(Natural().safeFinal(listOf("Type hello"),.93f,0))
     }
+    @Test fun voiceHandoffOnlyAcceptsUnambiguousInWindowCommands() {
+        assertTrue(Command("down").windowRoutine())
+        assertFalse(Command("home").windowRoutine())
+        assertFalse(Command("type", "Hello").windowRoutine())
+        assertEquals("tap", quickVoiceTap(listOf("Tap Search"), .93f)?.verb)
+        assertNull(quickVoiceTap(listOf("Tap Search", "Tap Pay"), .9f))
+        assertNull(quickVoiceTap(listOf("Tap Help"), .4f))
+        assertNull(quickVoiceTap(listOf("Tap Allow"), .98f))
+        assertNull(quickVoiceTap(listOf("Tap Send"), .98f))
+        assertTrue(planLimited(accountNotice(429)))
+        assertFalse(planLimited(accountNotice(401)))
+    }
     @Test fun rejectInvalidConfidence() {
         assertTrue(needsRepeat(Float.NaN))
         assertTrue(needsRepeat(.5f))

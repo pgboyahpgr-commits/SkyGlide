@@ -113,7 +113,7 @@ class AccountActivity : ComponentActivity() {
             }
             Text("Connect your plan", style = MaterialTheme.typography.titleLarge)
             Text("Choosing a model sends Home requests and speech transcripts to ChatGPT. Phone tools stay on this device.")
-            Text("Your plan limits apply. Review each suggested action before it runs.", style = MaterialTheme.typography.bodyMedium)
+            Text("Your plan limits apply. Sensitive actions require review.", style = MaterialTheme.typography.bodyMedium)
             if (checking) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else if (label.isEmpty() && !broken) {
@@ -175,7 +175,7 @@ class AccountActivity : ComponentActivity() {
             }
             if (authorizing) TextButton({ account.cancel() }) { Text("Cancel sign-in") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (status.isNotEmpty()) Text(status)
+            if (planLimited(status)) PlanNotice() else if (status.isNotEmpty()) Text(status)
             TextButton({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } }) {
                 Text("Manage usage in ChatGPT ↗")
             }

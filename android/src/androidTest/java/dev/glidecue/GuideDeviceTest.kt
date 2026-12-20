@@ -113,7 +113,7 @@ class VoiceChoiceTest {
         ui.onNodeWithText("Cancel").performClick()
         assertEquals(1, closed)
         assertEquals(0, started)
-        ui.onNodeWithText("Allow this request").performClick()
+        ui.onNodeWithText("Allow this session").performClick()
         assertEquals(1, started)
     }
 

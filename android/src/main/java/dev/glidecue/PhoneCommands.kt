@@ -22,7 +22,8 @@ internal fun quickDestination(target: Destination, packageName: String = "") = w
     Destination.SETTINGS, Destination.WIFI, Destination.TIMER -> true
     Destination.APP -> packageName in setOf("com.android.chrome", "org.mozilla.firefox",
         "com.brave.browser", "com.microsoft.emmx", "com.google.android.youtube",
-        "com.spotify.music", "com.google.android.calculator", "com.android.calculator2",
+        "com.spotify.music", "com.google.android.apps.youtube.music", "org.videolan.vlc",
+        "com.google.android.apps.maps", "com.sec.android.app.clockpackage", "com.google.android.calculator", "com.android.calculator2",
         "com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.popupcalculator")
     else -> false
 }

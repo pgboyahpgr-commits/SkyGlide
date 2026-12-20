@@ -196,7 +196,7 @@ class Cue : AccessibilityService() {
     }
 
     internal fun applyVoice(id: Long, action: Command): Boolean {
-        if (action.verb !in setOf("up","down","note","find","circle","underline","headings") ||
+        if (!action.windowRoutine() ||
             stopVoice == null || voiceWindow(id) != true) return false
         val root = rootInActiveWindow ?: return false
         return root.windowId == windowId && root.packageName?.toString() == app &&

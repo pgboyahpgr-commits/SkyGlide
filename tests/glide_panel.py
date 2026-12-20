@@ -14,7 +14,8 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(15000)
     page.add_init_script("""
-      window.calls=[];window.prefs='';window.link=false;
+      window.calls=[];window.prefs=localStorage.mock||'';window.link=!!localStorage.mock;
+      window.pendingSetup=localStorage.pending==='yes';
       window.answer={command:'open calculator'};
       window.hostBridge=async msg=>{
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
@@ -22,6 +23,7 @@ with sync_playwright() as pw:
         if(op==='maintenance'){
           return {Tag:window.updateTag||'',Ready:!!window.updateTag&&arg==='stageUpdate'}
         }
+        if(op==='onboarding')return !!window.pendingSetup
         if(op==='personal')return prefs
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
@@ -31,7 +33,7 @@ with sync_playwright() as pw:
           if(q.Action==='connect')link=true
           if(q.Action==='logout')link=false
           if(q.Action==='ask'){
-            window.last=q
+            window.last=q; if(window.limited)return JSON.stringify({Notice:'Usage limit reached. Try again later.'})
             if(window.hold)await new Promise(resolve=>window.finish=resolve)
           }
           return JSON.stringify({Sharing:link,Label:link?'Test account':'',
@@ -106,9 +108,8 @@ with sync_playwright() as pw:
     expect(el("approve")).to_be_visible()
     el("cancel").click()
     submit("Help me calculate")
-    expect(el("approve")).to_be_visible()
+    expect(el("approve")).to_be_hidden()
     assert page.evaluate("last.Model==='second' && !JSON.parse(last.Text).labels.length")
-    el("approve").click()
     assert act_count() == 2
     submit("Type my message")
     expect(el("approve")).to_be_visible()
@@ -228,6 +229,22 @@ with sync_playwright() as pw:
     el("mic").click()
     page.wait_for_timeout(800)
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='off'")
+    el("gear").click()
+    el("replay").click()
+    expect(el("title")).to_have_text("Welcome to SkyGlide")
+    page.evaluate("localStorage.pending='yes'; localStorage.mock=JSON.stringify({glide:{ready:true,localMode:true}})")
+    page.reload()
+    expect(el("title")).to_have_text("Welcome to SkyGlide")
+    page.evaluate("localStorage.pending='no'; localStorage.mock=JSON.stringify({glide:{ready:true,model:'first'}})")
+    page.reload()
+    expect(el("bar")).to_be_visible()
+    expect(el("details")).to_be_hidden()
+    page.evaluate("window.limited=true")
+    submit("Explain this panel")
+    expect(el("label")).to_have_text("Plan limit")
+    submit("Open Calculator")
+    expect(el("approve")).to_be_hidden()
+    expect(el("performance")).to_contain_text("median")
     assert not errors, errors
     browser.close()
     print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")

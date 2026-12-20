@@ -1,10 +1,11 @@
 package dev.glidecue
 
 // Only explicit, locally recognised navigation can skip the preview.
-// Unknown labels, text insertion and anything returned by a model need review.
+// Unknown labels and text insertion still need review.
 internal fun Command.canNavigate() = when (verb) {
     "up", "down", "home", "back", "recent", "find", "circle", "underline", "note", "headings" -> true
-    "tap" -> label.lowercase() in setOf("search", "home", "back", "next page", "previous page", "help")
+    "tap" -> label.lowercase() in setOf("search", "home", "back", "next page", "previous page", "help",
+        "view", "library", "sort", "zoom in", "zoom out", "refresh", "settings", "menu")
     else -> false
 }
 
@@ -36,4 +37,15 @@ internal fun panelCommand(words: String, now: Long): Command? {
     val insert = Regex("""^type +(.+)$""", RegexOption.IGNORE_CASE).matchEntire(words)
     if (insert != null) return Command("type", insert.groupValues[1].trim())
     return Natural().resolve(words, now)
+}
+
+// Never carry a field insertion, app switch or approval into a listening service.
+internal fun Command.windowRoutine() = verb in setOf("up", "down", "note", "find", "circle", "underline", "headings") ||
+    (verb == "tap" && canNavigate() && safeToInvoke(label))
+
+internal fun quickVoiceTap(options: List<String>, confidence: Float?): Command? {
+    if (needsRepeat(confidence) || options.isEmpty()) return null
+    val first = parseCommand(options.first()) ?: return null
+    if (first.verb != "tap" || !first.windowRoutine()) return null
+    return first.takeIf { options.drop(1).all { it.equals(options.first(), true) } }
 }
