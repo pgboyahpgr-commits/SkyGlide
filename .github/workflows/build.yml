@@ -35,6 +35,7 @@ jobs:
         run: g++ -std=c++17 -Wall -Wextra -pedantic tests/capture_watch.cpp -o /tmp/capture-watch && /tmp/capture-watch
       - run: python -m unittest discover -s tests -p test_change.py
       - run: python tests/glide_panel.py
+      - run: python tests/voice_dispatch.py
       - run: cd windows/account && go test ./...
       - run: python -m unittest discover -s tests -p test_speech_comparison.py
       - run: python windows/build.py

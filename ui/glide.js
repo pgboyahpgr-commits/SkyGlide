@@ -432,6 +432,11 @@ async function run(text,spoken=false){
   const share=text.match(/^share (?:this |the )?window\b[ ,.:—-]*(.*)$/i)
   if(share)return await shareOnce(share[1],id)
   const normalized=commandText(text)
+  if(/^close (?:this |the |current )?(?:app|window)[.!?]*$/i.test(normalized)){
+   const frame=await call('look','basic')
+   if(id!==epoch)return
+   return await propose({kind:'close',value:'Close window'},frame,id,!Routing.privateView.test(frame.title))
+  }
   const seconds=Routing.timer(normalized)
   if(seconds){
    startTimer(seconds);running=false;measure();report('Timer · '+seconds+' s','SkyGlide');return
@@ -452,7 +457,7 @@ async function run(text,spoken=false){
    measure();running=false;report(label[0]==='clear'?'Labels cleared.':'On screen for 30 seconds. Dismiss to clear.','SkyGlide')
    return
   }
-  const direct=!parts&&(cached?.normalized===normalized&&cached.until>performance.now()?cached.action:Engine.direct(normalized.replace(/^(open|launch) (.+?) app[.!?]*$/i,'$1 $2')))
+  const direct=!parts&&(spoken&&cached?.normalized===normalized&&cached.until>performance.now()?cached.action:Engine.direct(normalized.replace(/^(open|launch) (.+?) app[.!?]*$/i,'$1 $2')))
   if(direct?.kind==='answer'){running=false;report(direct.note,'SkyGlide');return}
   const app=!parts&&!direct&&normalized.match(/^(?:please )?(?:open|launch|start) (?:the )?([\p{L}\p{N}][\p{L}\p{N} .+&()-]{0,59}?)[.!?]*$/iu)
   if(app&&!/\b(?:and|then|with|using|run|execute)\b/i.test(app[1])){
@@ -493,7 +498,8 @@ async function run(text,spoken=false){
    if(!proposal.answer.trim())throw Error('Empty response. Please try again.')
    report(proposal.answer,'ChatGPT')
    if($('speak').checked){
-    waitingVoice=true;stopMic()
+    waitingVoice=true;await stopMic()
+    if(id!==epoch||!waitingVoice)return
     readTimer=setTimeout(()=>{if(id===epoch&&waitingVoice){call('say','');waitingVoice=false;resume()}},90000)
     await call('say',proposal.answer)
    }
@@ -519,6 +525,7 @@ async function run(text,spoken=false){
   }else throw Error('No supported step returned. Rephrase the request.')
   let a=Engine.check(d)
   if(Engine.teaching(text))a=Engine.review(a,'guide')
+  if(a.kind==='search'&&!Engine.norm(normalized).includes(Engine.norm(a.value)))throw Error('Unsupported action. Try a single, specific request.')
   if(a.kind==='answer'){report(a.note,'ChatGPT');return}
   if(a.kind==='list'){const list=await call('windows');if(id===epoch)report(list.join('\n'),'Windows');return}
   if(!frame.id&&focusError&&!['open','search','switch','media'].includes(a.kind))throw Error(focusError)
@@ -529,15 +536,24 @@ async function propose(a,frame,id,safe,after=null,progress=''){
  const global=['open','installed','media','search','switch'].includes(a.kind)
  if(!global&&!frame.id)throw Error('Select the app you want to control, then press Ctrl + Shift + Space and try again.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,a.kind==='click'?'invoke':'',a.shape,240]
+ if(a.kind==='switch'){
+  const actual=await call('destination',a.value)
+  if(id!==epoch)return
+  if(!actual?.id||!actual.title)throw Error('Use a unique open window title. Say list windows.')
+  args[6]=actual.id;args[7]=actual.title
+  frame={...frame,title:actual.title}
+  if(Routing.privateView.test(actual.title))safe=false
+ }
+ if(['click','type','key'].includes(a.kind)&&Routing.privateView.test(frame.title||''))safe=false
  if(a.kind==='click'&&Routing.secrets.test(a.value))throw Error('Complete this sensitive step yourself in the app.')
  if(a.kind==='click'&&(Tasks.blocked.test(a.value)||Routing.sensitive.test(a.value)))safe=false
  if(a.kind==='scroll'&&safe)args.push('','instant')
- if(a.kind==='type'&&!Tasks.blocked.test(a.value)&&!/@|\d{5,}/.test(a.value)){
+ if(a.kind==='type'&&!Routing.privateView.test(frame.title||'')&&!Tasks.blocked.test(a.value)&&!/@|\d{5,}/.test(a.value)){
   const draft=await call('emptyNote',frame.id,a.value)
   if(id!==epoch)return
   if(Number.isInteger(draft)&&draft>0)return apply({id,draft,after,progress,args,expires:performance.now()+30000})
  }
- if(!global&&a.kind!=='window')await call('mark',...args)
+ if(!global&&!['window','close'].includes(a.kind))await call('mark',...args)
  if(id!==epoch)return
  running=false
  if(['point','grid'].includes(a.kind)){report(Engine.describe(a),'Guide');return}
@@ -545,7 +561,7 @@ async function propose(a,frame,id,safe,after=null,progress=''){
  if(safe)return apply(item)
  startedAt=0;review=item
  deadline=setTimeout(()=>{if(review?.id===id){cancel(false);report('Request expired. Ask again.','Stopped');resume()}},30000)
- report((a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
+ report((a.kind==='close'?a.value:a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
 }
 async function apply(item){
  if(!item||item.id!==epoch||performance.now()>=item.expires)return cancel()
@@ -577,7 +593,7 @@ $('command').oninput=()=>{
 $('composer').onsubmit=e=>{e.preventDefault();run($('command').value)}
 window.signal=(name,data)=>{
  VoiceMetrics.signal(name)
- if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume();return}
+ if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume(350);return}
  if(name==='stop'||name==='locked'){if(name==='locked'){for(const timer of timers)clearTimeout(timer);timers.clear()}cancel();$('command').value='';return}
  if(name==='target'&&mic==='on'&&!handsFree){cancel();report('Active window changed. Tap the mic to try again.','Stopped');return}
  if(name==='target'&&(review||running)&&$('label').textContent!=='Working'){cancel(false);report('Active window changed. Ask again.','Stopped');resume();return}

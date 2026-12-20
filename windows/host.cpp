@@ -775,7 +775,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -982,6 +982,12 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="candidate"){
  if(!valid(target)||sensitiveApp(target)){bad("Select another application first.");return;}
  done("{\"id\":"+quote(to_string((uintptr_t)target))+",\"title\":"+quote(title(target))+"}");return;
+ }
+ if(op=="destination"){
+  auto w=windowForSwitch(arg);
+  if(!w||sensitiveApp(w)){bad("Use a unique open window title. Say list windows.");return;}
+  done("{\"id\":"+quote(to_string((uintptr_t)w)+":"+to_string(processId(w)))+
+       ",\"title\":"+quote(title(w))+"}");return;
  }
  if(op=="ready"){
   if(!bound||!valid(bound)||bound!=GetForegroundWindow()||boundPid!=processId(bound)||
@@ -1211,6 +1217,9 @@ void bridge(const char* id,const char* raw,void*){
   HWND destination=windowForSwitch(value);
   if(!destination){bad("Use a unique open window title. Say list windows.");return;}
   DWORD pid=processId(destination);
+  if(sensitiveApp(destination)||a[8]!=to_string((uintptr_t)destination)+":"+to_string(pid)||a[9]!=title(destination)){
+   bad("The focused control changed. Ask again.");return;
+  }
   LASTINPUTINFO latest{sizeof latest};
   if(!pid||!GetLastInputInfo(&latest)||latest.dwTime!=armedAt){
    bad("User input detected. Switch cancelled.");return;
@@ -1261,6 +1270,11 @@ void bridge(const char* id,const char* raw,void*){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="key"&&(value=="new tab"||value=="close tab"||value=="reopen tab"||value=="address bar")&&!browserWindow(bound)){
   bad("Select a supported browser window first, then try the tab command again.");return;
+ }
+ if(kind=="close"){
+  if(op!="act"||GetForegroundWindow()!=bound||!appWindow(bound)||!same()||protectedFocus()||
+     !PostMessageW(bound,WM_CLOSE,0,0)){bad("Focus changed or the field is protected. Ask again.");return;}
+  ++ticket;done("true");return;
  }
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
@@ -1361,6 +1375,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){ShowWindow(bar,SW_SHOW);SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
+ if(msg==WM_SETTINGCHANGE)appIndex.clear();
  if(msg==WM_DEVICECHANGE&&sheet)event("inputsChanged");
  if(msg==WM_TIMER&&w==13){Captions::tick();return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
