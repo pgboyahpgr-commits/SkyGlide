@@ -10,14 +10,14 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 ## Download SkyGlide
 
-[Watch the 2:26 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC9 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.9)
+[Watch the 2:26 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC10 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.10)
 
-| Platform | Direct RC9 download | Before installing |
+| Platform | Direct RC10 download | Before installing |
 | --- | --- | --- |
-| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SkyGlide-Setup-x64-unsigned.exe) (539 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
-| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SkyGlide-Setup-x64-unsigned.exe) (539 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50592245682) · [Privacy and permissions](PRIVACY.md)
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50596924604) · [Privacy and permissions](PRIVACY.md)
 
 ### Watch SkyGlide in action
 
@@ -27,13 +27,17 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 The 18 scenes combine Android emulator screens, Windows panel previews and illustrated walkthroughs with synthetic English narration, captions and original music. [Jump to a chapter or read the transcript](https://skyglide.pages.dev/#film).
 
-### What changed in RC9
+### What changed in RC10
+
+Signing in and granting plan access are separate. Both apps check your grant before listing models or sending questions and check it again after refreshing a session. They reject unexpected browser callbacks and limit response sizes. Android protects the account screen from screenshots and handles one session update at a time. Windows adds a link to manage usage.
+
+### Getting started
 
 - **Android** puts Glide, a single command box, Phone tools and ChatGPT on the home screen. Find voice setup and Quick navigation in Settings. Auto checks offline commands first. Gemini Nano can handle questions on supported phones.
 - **Windows** opens with a choice of local mode or ChatGPT. Press **Ctrl + Shift + Space** to reopen the bar and **Ctrl + Shift + D** to toggle the mic. The x64 installer includes Whisper Base and a Qwen2.5 navigation planner.
-- **Optional ChatGPT** opens your browser for sign-in with an eligible account. Choose a model and send a typed question. Answers stay in chat and cannot execute commands. Plan limits apply. Android requests Internet permission for this feature. Tests used simulated responses. Live account sign-in, physical microphones and Bluetooth still need device checks.
+- **Optional ChatGPT** opens your browser for sign-in with an eligible account. If you grant plan access, list the models, choose one and send a typed question. Answers stay in chat and cannot execute commands. Plan limits apply. Android requests Internet permission for this feature. Tests used simulated responses. Live account sign-in, physical microphones and Bluetooth still need device checks.
 
-[Performance measurements](docs/PERFORMANCE.md) · [Device checklist](DEVICE-CHECKS.md) · [Source for the website](website/README.md)
+[Performance measurements](docs/PERFORMANCE.md) · [Account and device checks](DEVICE-CHECKS.md) · [Source for the website](website/README.md)
 
 ### Windows setup
 
@@ -45,7 +49,7 @@ These previews render the Windows interface with a simulated host. [Watch the 15
 
 ### Android in four screens
 
-These are [RC9](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.9) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
+These are [RC10](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.10) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
 
 | Home | Review | Phone tools | Settings |
 | --- | --- | --- | --- |
