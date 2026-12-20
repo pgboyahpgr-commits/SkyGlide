@@ -53,10 +53,10 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val paper = Color(0xfffffaf3)
+private val paper = Color(0xfffff8ef)
 private val ink = Color(0xff171e32)
 private val cobalt = Color(0xff2055d5)
-private val daylight = lightColorScheme(primary = cobalt, background = paper, surface = paper,
+internal val daylight = lightColorScheme(primary = cobalt, background = paper, surface = paper,
     onBackground = ink, onSurface = ink, secondaryContainer = Color(0xffe6ecff), onSecondaryContainer = ink)
 private enum class Route(val label: String) { AUTO("Auto"), LOCAL("Local commands"), NANO("Gemini Nano") }
 private enum class Page { HOME, TOOLS, SETTINGS }
@@ -147,7 +147,7 @@ internal fun Home(host: Main) {
     fun submit(text: String, spoken: Boolean = false) {
         focus.clearFocus()
         if (!spoken) voice.stop()
-        if (text.isBlank()) { feedback = "Try “18 times 4” or “Open camera”."; return }
+        if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
         if (endConversation(text)) { clear(); return }
         if (spoken && pending != null) return
         pending = null
@@ -358,15 +358,15 @@ internal fun Home(host: Main) {
                                         Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        TextButton({ go(Page.TOOLS) }) { Icon(painterResource(R.drawable.sg_grid), null); Text("Phone tools", Modifier.padding(start = 8.dp)) }
-                                        TextButton({ show(Sheet.ACCESS) }) { Text("Screen access") }
-                                    }
-                                    TextButton({ talk() }, Modifier.align(Alignment.CenterHorizontally)) {
-                                        Text("Talk on this phone")
+                                        TextButton({ go(Page.TOOLS) }) { Text("Phone tools") }
+                                        TextButton({
+                                            clear()
+                                            host.startActivity(Intent(host, AccountActivity::class.java))
+                                        }) { Text("ChatGPT ↗") }
                                     }
                                 }
                                 Page.TOOLS -> {
-                                    Tools(choices, last, quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
+                                    Tools(choices, last,
                                         { show(it) }, { submit(it) }, { clear(); alternate = !alternate }, {
                                             val today = LocalDate.now()
                                             clear()
@@ -380,12 +380,26 @@ internal fun Home(host: Main) {
                                     Action("Assistant setup") { go(Page.SETTINGS) }
                                 }
                                 Page.SETTINGS -> {
-                                    Heading("Assistant")
+                                    Heading("Models")
                                     Setting(R.drawable.sg_layers, "Model", route.label) { show(Sheet.MODEL) }
+                                    Setting(R.drawable.sg_send, "ChatGPT", "Account and model selection") {
+                                        host.startActivity(Intent(host, AccountActivity::class.java))
+                                    }
+                                    Setting(R.drawable.sg_mic, "Talk on this phone", "On-device conversation") { talk() }
+                                    Heading("Assistant")
                                     Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
                                     Text("Guidance uses visible labels with your approval. Screen images stay private.",
                                         style = MaterialTheme.typography.bodyMedium)
                                     Setting(R.drawable.sg_grid, "Phone tools", "Shortcuts, practice and pairing") { go(Page.TOOLS) }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Quick navigation")
+                                            Text("Skip review for typed or shortcut requests for Camera, Wi-Fi and Settings.",
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
+                                            Modifier.semantics { contentDescription = "Quick navigation" })
+                                    }
                                     Heading("Voice")
                                     Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                                         PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
@@ -475,7 +489,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Reserve space for the answer instead of pushing it below the keyboard.
-        val expanded = (maxWidth * .64f).coerceIn(190.dp, 282.dp)
+        val expanded = (maxWidth * .86f).coerceIn(222.dp, 375.dp)
         val pictureHeight by animateDpAsState(
             if (hasResult || phase != HomeVoice.Phase.IDLE) 136.dp else expanded,
             tween(275, easing = FastOutSlowInEasing), label = "Make room for response"
@@ -486,37 +500,28 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val sun = Offset(.76f*w, (.395f + .13f*(1f-flight.value))*h)
-                drawCircle(Color(0x36fff4cf), h * .15f, sun)
-                drawCircle(Color(0xfffff4cf), h * .105f, sun)
-                // The line follows the entrance and brightens only when recognition is ready.
-                val arc = Path().apply {
-                    moveTo(-.03f*w, .48f*h)
-                    cubicTo(.18f*w, .26f*h, .18f*w, .65f*h, w*.48f, h*.50f)
+                val drift = 1f - flight.value
+                fun hill(x: Float, y: Float, radius: Float, light: Long, deep: Long, speed: Float) {
+                    val r = radius*w
+                    val center = Offset(x*w, y*h + drift*speed*h)
+                    drawCircle(Brush.radialGradient(listOf(Color(light), Color(deep)),
+                        center - Offset(r*.34f, r*.64f), r*1.6f), r, center)
                 }
-                drawPath(arc, Color.White.copy(alpha = flight.value*(.58f + lift*.38f)),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()))
+                // Layered dunes move at different speeds during the short arrival.
+                hill(.94f, .89f, .37f, 0xffffad90, 0xffed7374, .12f)
+                hill(.10f, .93f, .36f, 0xffffeda4, 0xffffbc78, .17f)
+                hill(.60f, 1.10f, .48f, 0xffd1cbff, 0xff9785df, .21f)
+                hill(.93f, 1.15f, .44f, 0xffaaebeb, 0xff559aca, .26f)
+                hill(.20f, 1.33f, .56f, 0xffffc2ac, 0xffff9371, .30f)
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, paper), startY=h*.77f, endY=h))
+                val center = Offset(w*.5f, h*.54f - 6.dp.toPx()*lift)
+                val r = h * (.275f + lift*.035f)
+                drawCircle(Brush.radialGradient(listOf(Color(0x99ffffff),Color.Transparent),center,r*1.24f),r*1.24f,center)
+                drawCircle(Color.White.copy(alpha=.42f),r*.85f,center)
                 for (i in 0..2) {
-                    val x = (.17f + .035f*i) * w
-                    val y = (.328f - .025f*i + .012f*(i%2)) * h
-                    drawCircle(Color.White.copy(alpha = flight.value), (1.5f + i*.3f).dp.toPx(), Offset(x,y))
+                    drawCircle(Color.White.copy(alpha=flight.value*.94f), (1.5f+i*.45f).dp.toPx(),
+                        Offset((.16f+i*.04f)*w,(.45f-.04f*i)*h))
                 }
-                // Three overlapping ridges leave a clear horizon around the mark.
-                listOf(Color(0xffa6c3e1), Color(0xff718ec6), paper).forEachIndexed { i, fill ->
-                    val y = h * (.58f + .14f*i + .035f*(1f-flight.value)*(i+1))
-                    val drift = 1f - flight.value
-                    val bend = (if (i == 1) .30f*h else -.31f*h) * (1f + drift*(i+1)*.25f)
-
-                    drawPath(Path().apply {
-                        moveTo(0f, y)
-                        cubicTo(.32f*w, y+bend, .61f*w, y-bend, w, y-.06f*h)
-                        lineTo(w,h)
-                        lineTo(0f,h)
-                        close()
-                    }, fill)
-                }
-                val center = Offset(w*.5f, h*.50f - 6.dp.toPx()*lift)
-                drawCircle(Color.White.copy(alpha = .28f), h*(.24f + lift*.03f), center)
                 if (lift > 0f) drawArc(Color(0xff2055d5).copy(alpha = lift), -90f, 360f*lift,
                     false, center - Offset(h*.26f, h*.26f),
                     androidx.compose.ui.geometry.Size(h*.52f, h*.52f),
@@ -528,7 +533,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
                     scaleX = .78f + .22f*progress + .06f*lift
                     scaleY = scaleX
                     translationX = -96.dp.toPx()*(1f-progress)
-                    translationY = 32.dp.toPx()*(1f-progress) - 6.dp.toPx()*lift
+                    translationY = size.height*.10f + 32.dp.toPx()*(1f-progress) - 6.dp.toPx()*lift
                     rotationZ = -22f*(1f-progress) + 8f*lift
                 })
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -544,7 +549,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
     Text(phase.heading, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
     Text(when (phase) {
-        HomeVoice.Phase.IDLE -> "Try “18 times 4” or “Open camera”."
+        HomeVoice.Phase.IDLE -> "What can I do on your phone?"
         HomeVoice.Phase.READY -> "Say “Stop” when you’re done."
         HomeVoice.Phase.THINKING -> "Checking your request on this device."
         else -> "Wait for the listening signal."
@@ -554,7 +559,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
 }
 
 @Composable
-private fun Tools(choices: List<String>, last: String?, quick: Boolean, direct: (Boolean) -> Unit,
+private fun Tools(choices: List<String>, last: String?,
                   show: (Sheet) -> Unit, run: (String) -> Unit, change: () -> Unit, calendar: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((name, icon) in listOf("Timer" to R.drawable.sg_clock, "Find a place" to R.drawable.sg_place, "Pick a date" to R.drawable.sg_day)) {
@@ -575,10 +580,6 @@ private fun Tools(choices: List<String>, last: String?, quick: Boolean, direct: 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ show(Sheet.BROWSE) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Browse commands") }
         OutlinedButton({ show(Sheet.APPS) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("My apps") }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Skip review for Camera, Wi-Fi and Settings when typing or using shortcuts.", Modifier.weight(1f))
-        Switch(quick, direct, Modifier.semantics { contentDescription = "Quick navigation" })
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Practice list", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -667,7 +668,11 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
                         Setting(R.drawable.sg_layers, "Auto · recommended", "Run commands first. Draft other typed requests in Talk when Nano is ready.") { model(Route.AUTO) }
                         Setting(R.drawable.sg_grid, "Local commands", "Use shortcuts and calculations only.") { model(Route.LOCAL) }
                         Setting(R.drawable.sg_mic, "Gemini Nano", "Draft questions in Talk. Tap Ask to run on a supported device.") { model(Route.NANO) }
-                        Text("No account required. Model downloads are optional.")
+                        Heading("Optional account")
+                        Setting(R.drawable.sg_send, "ChatGPT", "Sign in and choose a model for text questions.") {
+                            close()
+                            host.startActivity(Intent(host, AccountActivity::class.java))
+                        }
                     }
                     Sheet.APPS -> {
                         val apps by produceState<List<LauncherApp>?>(null) {
@@ -698,7 +703,7 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
                             enabled = if (timer) (field.toIntOrNull() ?: 0) in 1..1440 && field.length <= 4 else field.isNotBlank()) { Text("Preview") }
                         if (timer) Text("Choose 1 to 1,440 minutes.")
                     }
-                    Sheet.BROWSE -> for (sample in listOf("18 times 4","5 miles to km","What time is it?", "Timer for 5 minutes",
+                    Sheet.BROWSE -> for (sample in listOf("5 miles to km","What time is it?", "Timer for 5 minutes",
                         "Map Hyderabad", "Search for red pandas", "Open camera")) {
                         Action(sample) { run(sample) }
                     }

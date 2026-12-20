@@ -1,0 +1,135 @@
+package dev.glidecue
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+
+class AccountActivity : ComponentActivity() {
+    private val account by lazy { ChatAccount(applicationContext) }
+    override fun onDestroy() {
+        account.cancel()
+        super.onDestroy()
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent {
+            MaterialTheme(colorScheme = daylight) {
+                Surface(Modifier.fillMaxSize(), color = daylight.background) {
+                    Account()
+                }
+            }
+        }
+    }
+
+    @Composable private fun Account() {
+        val scope = rememberCoroutineScope()
+        var label by remember { mutableStateOf("") }
+        var models by remember { mutableStateOf(emptyList<Pair<String,String>>()) }
+        var current by remember { mutableStateOf<Pair<String,String>?>(null) }
+        var filter by remember { mutableStateOf("") }
+        var question by remember { mutableStateOf("") }
+        var status by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        var broken by remember { mutableStateOf(false) }
+        fun runTask(progress: String, task: suspend () -> String) {
+            if (busy) return
+            busy = true
+            status = progress
+            scope.launch {
+                try { status = task() }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    status = "Couldn’t finish. Check your connection and plan access, or sign out and reconnect."
+                } finally { busy = false }
+            }
+        }
+        LaunchedEffect(Unit) {
+            try { label = withContext(Dispatchers.IO) { account.identity() } }
+            catch (_: Exception) { broken = true; status = "Clear this unreadable session to reconnect." }
+        }
+        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ finish() }) { Icon(painterResource(R.drawable.sg_back), "Back to SkyGlide") }
+                Text("ChatGPT", style = MaterialTheme.typography.headlineMedium)
+            }
+            Text("Ask a question", style = MaterialTheme.typography.titleLarge)
+            Text("Use an eligible ChatGPT plan. Only text you send here goes to OpenAI for answers. Device commands stay local.")
+            Text("Your plan limits or credits apply. Replies can’t operate your phone.", style = MaterialTheme.typography.bodyMedium)
+            if (label.isEmpty() && !broken) {
+                Button({
+                    runTask("Finish in your browser, then return here.") {
+                        withContext(Dispatchers.IO) {
+                            account.connect { uri -> runOnUiThread {
+                                if (!isFinishing && !isDestroyed) runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW,uri))
+                                }.onFailure { account.cancel() }
+                            } }
+                        }
+                        label = withContext(Dispatchers.IO) { account.identity() }
+                        "Signed in. Check which models your plan offers."
+                    }
+                }, Modifier.fillMaxWidth().heightIn(min=54.dp), enabled = !busy) { Text("Continue with ChatGPT") }
+                if (account.registered()) TextButton({
+                    runTask("Switching…") { withContext(Dispatchers.IO) { account.forget() }; "Choose a new account when signing in." }
+                },enabled = !busy) { Text("Use another ChatGPT account") }
+                OutlinedButton({ finish() }, Modifier.fillMaxWidth()) { Text("Keep using local mode") }
+            } else {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                if (!broken) {
+                    Button({
+                        runTask("Checking available models…") {
+                            models = withContext(Dispatchers.IO) { account.models() }
+                            current = models.firstOrNull()
+                            if (current == null) "No eligible models. Try local mode." else ""
+                        }
+                    }, Modifier.fillMaxWidth(),enabled = !busy) { Text("List available models") }
+                    if (models.isNotEmpty()) {
+                        OutlinedTextField(filter, { filter=it }, label={ Text("Filter models") }, singleLine=true)
+                        Column(Modifier.heightIn(max=178.dp).verticalScroll(rememberScrollState())) {
+                            models.filter { it.second.contains(filter,true) }.forEach { item ->
+                                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { current=item },
+                                    verticalAlignment=Alignment.CenterVertically) {
+                                    RadioButton(current == item, { current=item },enabled = !busy)
+                                    Text(item.second)
+                                }
+                            }
+                        }
+                        OutlinedTextField(question,{ question=it.take(3000) },label={ Text("Question") },
+                            enabled = !busy, modifier=Modifier.fillMaxWidth())
+                        Button({
+                            val prompt = question.trim()
+                            val model = current ?: return@Button
+                            runTask("Waiting for an answer…") { withContext(Dispatchers.IO) { account.ask(model.first,prompt) } }
+                        },Modifier.fillMaxWidth(),enabled = !busy && question.isNotBlank()) { Text("Send to " + current?.second) }
+                    }
+                }
+                OutlinedButton({
+                    runTask("Signing out…") {
+                        val revoked = withContext(Dispatchers.IO) { account.disconnect() }
+                        broken=false; question=""; filter=""; label=""; current=null; models=emptyList()
+                        if (revoked) "Signed out." else "Cleared locally. Check the connection in ChatGPT Settings."
+                    }
+                },enabled=!busy) { Text("Sign out") }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (status.isNotEmpty()) Text(status)
+            TextButton({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/#settings"))) } }) {
+                Text("Manage usage in ChatGPT ↗")
+            }
+        }
+    }
+}

@@ -31,8 +31,8 @@ def check_release(tool, apk):
     badging = dump('badging')
     if not re.search(r"^package: name='dev.glidecue' .*versionName='0[.]12[.]0'", badging, re.M):
         raise ValueError('Unexpected Android application or version')
-    if 'application-debuggable' in badging or 'android.permission.INTERNET' in dump('permissions'):
-        raise ValueError('Unexpected debug flag or Internet permission')
+    if 'application-debuggable' in badging or 'android.permission.INTERNET' not in dump('permissions'):
+        raise ValueError('Unexpected debug flag or missing account networking permission')
 
 
 def sign(tool, apk, output, store, alias, expected, candidate=False):

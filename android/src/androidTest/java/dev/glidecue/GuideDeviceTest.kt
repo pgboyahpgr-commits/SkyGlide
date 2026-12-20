@@ -54,11 +54,23 @@ class GuideDeviceTest {
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
     }
 
+    @Test fun accountStartsDisconnectedAndLocalModeNeedsNoGrant() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        ActivityScenario.launch(AccountActivity::class.java).use {
+            ui.onNodeWithText("Continue with ChatGPT").assertIsEnabled()
+            ui.onNodeWithText("List available models").assertDoesNotExist()
+            ui.onNodeWithText("Keep using local mode").assertIsEnabled()
+        }
+        assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+        assertFalse(android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted)
+    }
+
     @Test fun launchAndReviewDoNotOpenTheMicrophone() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         ActivityScenario.launch(Main::class.java).use {
-            ui.onNodeWithText("Talk on this phone").assertExists()
+            ui.onNodeWithText("ChatGPT ↗").assertExists()
         }
         val request = Intent(app, Request::class.java).putExtra("package","test.reader")
             .putExtra("session", 5L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -72,7 +84,7 @@ class GuideDeviceTest {
             ui.onNodeWithText("One request").assertExists()
         }
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
-        assertEquals(PackageManager.PERMISSION_DENIED, app.checkSelfPermission(Manifest.permission.INTERNET))
+        assertEquals(PackageManager.PERMISSION_GRANTED, app.checkSelfPermission(Manifest.permission.INTERNET))
     }
 }
 

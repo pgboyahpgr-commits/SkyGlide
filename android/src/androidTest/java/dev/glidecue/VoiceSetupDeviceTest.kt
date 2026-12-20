@@ -27,7 +27,7 @@ class VoiceSetupDeviceTest {
             ui.onNodeWithText("Check local speech without Gemini Nano or Accessibility.", substring = true).assertExists()
         }
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
-        assertEquals(PackageManager.PERMISSION_DENIED, app.checkSelfPermission(Manifest.permission.INTERNET))
+        assertEquals(PackageManager.PERMISSION_GRANTED, app.checkSelfPermission(Manifest.permission.INTERNET))
     }
 }
 

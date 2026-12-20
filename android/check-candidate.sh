@@ -10,7 +10,13 @@ sleep 2
 adb shell pidof dev.glidecue
 adb shell dumpsys package dev.glidecue > package.txt
 grep -q 'versionName=0.12.0' package.txt
-if grep -Eq 'android.permission.RECORD_AUDIO: granted=true|android.permission.INTERNET|DEBUGGABLE' package.txt; then
+# The optional ChatGPT client needs Internet. Reject sensitive unrelated grants.
+grep -q "android.permission.INTERNET" package.txt
+if grep -Eq 'android.permission.(READ_CONTACTS|READ_SMS|CAMERA|ACCESS_FINE_LOCATION|MANAGE_EXTERNAL_STORAGE)' package.txt; then
+  echo "Unexpected permission in the preview"
+  exit 1
+fi
+if grep -Eq 'android.permission.RECORD_AUDIO: granted=true|DEBUGGABLE' package.txt; then
   echo 'Unexpected grant or debug flag on first launch'
   exit 1
 fi

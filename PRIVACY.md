@@ -1,4 +1,13 @@
-# SkyGlide 0.12.0 release candidate 3
+# SkyGlide privacy and permissions
+
+## Optional ChatGPT account on Android and Windows
+
+RC9 adds Internet permission on Android. Local commands still work offline. Open **ChatGPT** to choose whether to sign in. SkyGlide opens the system browser for OpenAI authorization using a random loopback port, PKCE, state and a nonce. OpenAI receives account information and a randomly generated installation identifier during registration. The client validates the signed identity before using a plan. The Android app stores its session encrypted with a key in Android Keystore. The Windows helper uses current-user DPAPI. Credentials stay out of the interface.
+
+Choose **List available models** to retrieve your account’s catalog from OpenAI. Sending a question uses your selected model, typed text and account authorization. Each request is independent and sets `store: false`. OpenAI’s service terms, processing and usage limits still apply. This feature sends no audio, desktop titles, screen content, local command history or Bluetooth data. Answers display as plain text and cannot execute commands. Cloud Live voice and third-party vision settings are separate.
+
+**Sign out** requests revocation and clears the local tokens. If the service cannot confirm revocation, review connected apps in ChatGPT Settings. SkyGlide retains the client registration and an account identifier for reconnecting. **Use another account** after sign-out forgets those locally. The random host ID remains. Closing the panel does not sign you out.
+
 
 The app starts muted by default. In Tools you can opt into read-only listening or voice standby on launch. Choose Microphone off and save to return to muted startup. The independent Windows installer option adds a per-user Startup shortcut. You can disable it in Windows Startup Apps or deselect it on reinstall.
 

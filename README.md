@@ -397,7 +397,7 @@ The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID re
 - **One placement approval** — On the PC choose **Tools → Paired devices**, pick your phone and enable phone review for this session. On the phone select **Review a window move**. Type “Snap left”, “Snap right”, “Maximize” or “Center” on the PC, then choose **Review on phone**. Check the actual target on Windows before deciding on the phone. A changed target, input on the PC or a late approval cancels the move.
 - **One text reply** — After a text-only chat, select **Receive reply** on the phone. On the PC choose **Paired devices** again, check the target and open **Send last chat reply**. Review the text and select **Send once**. Only the latest reply up to 800 characters and under five minutes old is eligible. The phone displays it as text. A fresh phone draft can start a follow-up on the PC.
 
-The phone’s speech provider may use a network even when offline recognition is requested. The app itself requests no Internet permission. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.
+The phone’s speech provider may use a network even when offline recognition is requested. Starting with RC9, the app requests Internet for optional ChatGPT sign-in and typed questions. Local commands work offline. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.
 
 ## Review a code change
 
