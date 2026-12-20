@@ -60,7 +60,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 #gear.update{box-shadow:inset -4px 4px #009585}
 .inputCard .row{flex-wrap:wrap;margin:8px 0}.inputCard select{min-width:0;max-width:100%}
 #updateState{margin:6px 0}
-#setupDevices{width:100%;max-width:100%;margin:9px 0 0}
+#recognizer,#setupRecognizer,#setupDevices{display:block;background:#edf6fb;padding:9px;border-radius:10px;width:100%;max-width:100%;margin:9px 0 0}
 #setupLevel{display:block;width:100%;height:9px;accent-color:#007e98;margin:12px 0}
 #permissions .tile{margin:4px 0 9px;padding:12px 15px}
 #permissions,#connect{padding-top:0;padding-bottom:4px}
@@ -145,6 +145,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="pad" id="permissions" hidden>
 <div class="tile inputCard"><strong>Voice input</strong>
 <select id="setupDevices" aria-label="Setup microphone"></select>
+<select id="setupRecognizer" aria-label="Setup speech language"></select>
 <progress id="setupLevel" aria-label="Microphone level" max="100" value="0"></progress>
 <div class="row"><button id="setupAccess">Access ↗</button><button id="setupInputs">Sound ↗</button><button id="check">Allow &amp; test mic</button></div>
 <p id="result" role="status">Windows recognizes speech. You can also continue with typing.</p></div>
@@ -161,15 +162,17 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div id="details" hidden><img id="preview" hidden alt="Window image to send to ChatGPT"><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
 <section id="settings" hidden class="sheet"><header id="settingsDrag"><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
 <div class="pad"><div class="row"><h1>Settings</h1><button id="replay">Replay setup</button></div><output id="performance"></output><div id="accountSlot"></div>
-<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
+<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><select id="recognizer" aria-label="Windows speech language"></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
 <div class="row"><button id="meterOnly">Test input level</button><button id="playback">Test system audio</button></div>
 <small>Level tests last six seconds. System audio only measures playback and never sends commands.</small></div>
-<label class="tile"><div><strong>Quick navigation</strong><small>Run common app launches and navigation immediately. Review private, destructive and unrecognized actions.</small></div><input type="checkbox" id="quick"></label>
+<small>For longer requests you can also turn the mic off, focus the command field and press Win + H. Windows voice typing may use online speech. Check the text and press Enter.</small>
+<label class="tile"><div><strong>Commands only</strong><small>Limit recognition to familiar shortcuts like “Open Calculator” and “Snap left”. Turn this off to dictate questions.</small></div><input type="checkbox" id="commandsOnly"></label>
+<div class="tile"><div><strong>Automatic navigation</strong><small>Chain up to eight steps with “then”. Sensitive actions pause for review. Press Esc twice to stop.</small></div></div>
 <label class="tile"><div><strong>Continuous listening</strong><small>Say a command or question. Start other requests with “Hey SkyGlide”. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Window previews</strong><small>Say “Share window” followed by a question. Check the image before you send it.</small></div><input type="checkbox" id="images"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
-<div class="tile inputCard"><strong>Updates · RC18</strong>
+<div class="tile inputCard"><strong>Updates · RC19</strong>
 <div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
 <div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
 <small id="updateState" role="status">Installation requires your confirmation.</small>

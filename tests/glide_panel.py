@@ -30,10 +30,14 @@ with sync_playwright() as pw:
         }
         if(op==='onboarding')return !!window.pendingSetup
         if(op==='personal')return prefs
+        if(op==='speechProfiles')return [['en-IN','English (India)'],['en-US','English (United States)']]
+        if(op==='launched')return window.waitLaunch?false:'9:42'
+        if(op==='placed')return true
+        if(op==='emptyNote')return window.blank?81:0
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
         if(op==='look'&&window.noFocus)throw Error('Select a window first.')
-        if(op==='look')return {id:5,image:arg==='image'?'/9j/2Q==':'',labels:window.targets||[['Edit',500,350]],title:'Draft'}
+        if(op==='look')return {id:5,windowId:window.changed?'11':'9',pid:42,image:arg==='image'?'/9j/2Q==':'',labels:window.targets||[['Edit',500,350]],title:'Draft'}
         if(op==='account'){
           const q=JSON.parse(arg)
           if(q.Action==='connect')link=true
@@ -71,6 +75,7 @@ with sync_playwright() as pw:
     el("setupAccess").click()
     assert page.evaluate("calls.some(c=>c[0]==='micSettings')")
     el("setupDevices").select_option("1:USB mic")
+    el("setupRecognizer").select_option("en-IN")
     page.set_viewport_size(dict(width=360,height=320))
     assert el("setup").evaluate("e=>e.scrollWidth<=e.clientWidth")
     page.set_viewport_size(dict(width=668,height=578))
@@ -78,6 +83,10 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:level','73')")
     assert el("setupLevel").evaluate("e=>e.value") == 73
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[3]==='1:USB mic'")
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[5]==='en-IN'")
+    page.evaluate("signal('check:uncertain','But Neil them a long')")
+    expect(el("result")).to_contain_text("Uncertain")
+    assert act_count()==0
     page.evaluate("signal('check:heard','Hello')")
     expect(el("result")).to_contain_text("Hello")
     assert not page.evaluate("window.last")
@@ -161,8 +170,11 @@ with sync_playwright() as pw:
         shot("settings")
         page.set_viewport_size(dict(width=552, height=695))
     el("devices").select_option("1:USB mic")
+    el("commandsOnly").check()
+    expect(el("recognizer")).to_have_value("en-IN")
     el("test").click()
     assert page.evaluate("calls.some(c=>c[0]==='mic' && c[1]==='test' && c[3]==='1:USB mic')")
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[6]==='commands'")
     page.evaluate("signal('check:soundStart','');signal('check:timeout','')")
     expect(el("meter")).to_contain_text("Audio detected")
     el("share").check()
@@ -228,7 +240,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
     assert act_count()==2
-    page.evaluate("window.updateTag='v0.12.0-rc.19'")
+    page.evaluate("window.updateTag='v0.12.0-rc.20'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()
@@ -295,14 +307,50 @@ with sync_playwright() as pw:
     submit("What is this shortcut?")
     expect(el("message")).to_contain_text("Ask explicitly")
     assert act_count()==before+2
+    submit("Open claculator")
+    expect(el("approve")).to_be_hidden()
+    assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]==='calculator'")
+    page.evaluate("window.blank=true")
+    submit("Open Notepad then snap right then type Hello and welcome")
+    expect(el("message")).to_have_text("Dispatched 3 steps.")
+    assert page.evaluate("calls.some(c=>c[0]==='emptyNote'&&c[2]==='Hello and welcome')&&calls.some(c=>c[0]==='writeEmptyNote'&&c[1]==='81')")
+    page.evaluate("window.blank=false;window.answer={steps:['open calculator','snap left','open notepad','snap right']}")
+    submit("Arrange calculator beside notepad")
+    expect(el("message")).to_have_text("Dispatched 4 steps.")
+    assert page.evaluate("calls.filter(c=>c[0]==='act').slice(-4).map(c=>c[3])")==['calculator','snap left','notepad','snap right']
+    before=act_count()
+    page.evaluate("window.answer={steps:['open calculator','press enter']}")
+    submit("Arrange calculator beside notepad")
+    expect(el("message")).to_contain_text("Unsupported sequence")
+    assert act_count()==before
+    page.evaluate("window.changed=true")
+    submit("Open Notepad then maximize")
+    expect(el("message")).to_contain_text("window changed")
+    assert act_count()==before+1
+    page.evaluate("window.changed=false;window.waitLaunch=true")
+    submit("Open Notepad then maximize")
+    expect(el("label")).to_have_text("Working")
+    el("cancel").click()
+    page.evaluate("window.waitLaunch=false")
+    page.wait_for_timeout(220)
+    assert act_count()==before+2
+    submit("Click Send then maximize")
+    expect(el("approve")).to_be_visible()
+    el("cancel").click()
+    assert act_count()==before+2
+    submit("Click Send then maximize")
+    el("approve").click()
+    expect(el("message")).to_have_text("Dispatched 2 steps.")
+    assert act_count()==before+4
+    before=act_count()
     page.evaluate("window.noFocus=true")
     submit("Close the current tab")
     expect(el("message")).to_have_text("Select a window first.")
     submit("Open a new tab")
     expect(el("message")).to_have_text("Select a window first.")
-    assert act_count()==before+2
+    assert act_count()==before
     submit("Share window")
     expect(el("message")).to_contain_text("Enable Window previews")
     assert not errors, errors
     browser.close()
-    print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")
+    print("PASS onboarding, speech profiles, multi-step plans, target checks, approval, cancellation, stale replies, labels, logout")

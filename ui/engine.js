@@ -280,7 +280,7 @@ function direct(text){
  const music=k.replace(/^(?:turn |raise |increase )(?:the )?volume(?: up)?$/,'volume up').replace(/^(?:lower |decrease )(?:the )?volume$/,'volume down').replace(/^(?:mute|unmute|toggle mute)(?: audio| sound)?$/,'toggle mute').replace(/^(?:pause|play|resume)(?: music| media| playback)?$/,'play pause')
  if(sound.includes(music))return {kind:'media',value:music}
  // Explicit tab verbs only. Never reinterpret "close the window" as Ctrl+W.
- if(/^(?:close|dismiss) (?:(?:the |my )?(?:current |active |browser )?|this |this browser )tab$/.test(k)||/^(?:press )?(?:ctrl|control)[ +]+w$/.test(k))return {kind:'key',value:'close tab'}
+ if(/^(?:close|dismiss) (?:the |my |this )?(?:current |active )?(?:browser |chrome |edge |firefox |brave )?tab$/.test(k)||/^(?:press )?(?:ctrl|control)[ +]+w$/.test(k))return {kind:'key',value:'close tab'}
  if(/^(?:open|create|start) (?:a )?new (?:browser )?tab$/.test(k))return {kind:'key',value:'new tab'}
  if(/^(?:reopen|restore|undo closing) (?:the )?(?:last )?(?:closed )?tab$/.test(k))return {kind:'key',value:'reopen tab'}
  if(/^(?:go|move|switch) to (?:the )?(next|previous) tab$/.test(k))return {kind:'key',value:k.includes('next')?'next tab':'previous tab'}
@@ -296,7 +296,7 @@ function direct(text){
  let m=q.match(/^(open|launch) (?:the )?(.+)/)
  if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser').replace(/^(visual studio code|vscode)$/,'vs code').replace('google chrome','chrome').replace('windows terminal','terminal')
  .replace(/^microsoft (edge|teams|word|excel|powerpoint|outlook)$/,'$1').replace(/^power point$/,'powerpoint')
- .replace(/^what[’']?s app$/,'whatsapp').replace(/^note pad$/,'notepad').replace(/^calc$/,'calculator')
+ .replace(/^what[’']?s app$/,'whatsapp').replace(/^note pad$/,'notepad').replace(/^(?:calc|claculator|caluclator|calcultor|calculater|calulator|calculate or|calcu lator)$/,'calculator')
  if(apps.includes(name))return {kind:'open',value:name}}
  if(/^type .+/i.test(text))return {kind:'type',value:text.slice(5)}
  if(/^scroll (up|down)$/.test(k))return {kind:'scroll',value:k.slice(7),x:500,y:500}

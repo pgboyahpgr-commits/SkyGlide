@@ -3,7 +3,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 os.chdir(root)
 def read(name): return (root/'ui'/name).read_text(encoding='utf-8')
 logo='data:image/svg+xml;base64,'+base64.b64encode((root/'windows/skyglide.svg').read_bytes()).decode()
-doc=read('glide.html').replace('LOGO',logo).replace('/*ENGINE*/',read('engine.js')).replace('/*GLIDE*/',read('glide.js'))
+doc=read('glide.html').replace('LOGO',logo).replace('/*ENGINE*/',read('engine.js')).replace('/*GLIDE*/',read('tasks.js')+';\n'+read('glide.js'))
 assert doc.count('@@TOKEN@@')==1
 pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
 pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+''+')WEB";',encoding='utf-8')

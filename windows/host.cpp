@@ -149,19 +149,53 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
 }
 // Keep free dictation active for open questions. A separate grammar gives
 // the recognizer the exact vocabulary of short, frequently confused commands.
+// Only an installed SAPI recognizer enumerated on this PC can be selected.
+// Enumerate again on the microphone thread rather than persisting COM pointers.
+string speechProfiles(const string& selected="",ISpRecognizer* rec=nullptr){
+ Com<ISpObjectTokenCategory> cat;
+ Com<IEnumSpObjectTokens> entries;
+ string json="[";
+ if(SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory,nullptr,CLSCTX_INPROC_SERVER,
+     IID_ISpObjectTokenCategory,(void**)&cat.p))&&SUCCEEDED(cat->SetId(SPCAT_RECOGNIZERS,FALSE))&&
+    SUCCEEDED(cat->EnumTokens(nullptr,nullptr,&entries.p))&&entries.p){
+  for(;;){
+   Com<ISpObjectToken> token;ULONG count=0;
+   if(entries->Next(1,&token.p,&count)!=S_OK||!count||!token.p)break;
+   LPWSTR key=nullptr,name=nullptr;
+   if(FAILED(token->GetId(&key))||!key)continue;
+   string id=utf(key);CoTaskMemFree(key);
+   if(rec){
+    if(id==selected&&SUCCEEDED(rec->SetRecognizer(token.p)))return "selected";
+    continue;
+   }
+   if(FAILED(token->GetStringValue(nullptr,&name))||!name)continue;
+   if(json.size()>1)json+=",";
+   json+="["+quote(id)+","+quote(utf(name))+"]";
+   CoTaskMemFree(name);
+  }
+ }
+ return json+"]";
+}
 bool commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  SPSTATEHANDLE root{};
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return false;
+ SPSTATEHANDLE join{};
+ if(FAILED(grammar->CreateNewState(root,&join))||
+    FAILED(grammar->AddWordTransition(join,root,L"then",L" ",SPWT_LEXICAL,1.f,nullptr))||
+    FAILED(grammar->AddWordTransition(join,root,L"and then",L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
  for(auto phrase:{L"stop",L"cancel",L"stop listening",L"show grid",L"list windows",
      L"snap left",L"snap right",L"maximize",L"minimize",L"scroll up",L"scroll down",
      L"open Chrome",L"open Notepad",L"open Calculator",L"open Paint",L"open Settings",
      L"open the browser",L"open Microsoft Edge",L"open Word",L"open Excel",L"open PowerPoint",
      L"open WhatsApp",L"open Spotify",L"open Brave",L"open VS Code",L"open Firefox",L"press tab",L"open Explorer",
-     L"close this tab",L"close the current tab",L"close tab",L"open a new tab",L"next tab",
+     L"open the calculator",L"start calculator",L"open file explorer",L"open Edge",
+     L"open Google Chrome",L"center",L"restore",L"maximize it",L"snap it left",L"snap it right",
+     L"close this tab",L"close the active tab",L"close the current tab",L"close tab",L"open a new tab",L"next tab",
      L"previous tab",L"reopen closed tab",L"refresh this page",L"go back",L"go forward",
      L"zoom in",L"zoom out",L"scroll to the top",L"scroll to the bottom",L"show desktop"}){
-  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
+  if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr))||
+     FAILED(grammar->AddWordTransition(root,join,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
  }
  return SUCCEEDED(grammar->Commit(0))&&SUCCEEDED(grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE));
 }
@@ -245,7 +279,7 @@ HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device){
  }
  return rec->SetInput(audio.p,TRUE);
 }
-void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
+void mic(int id,bool diagnostic,string selection,bool continuous,string engine,string profile,bool shortcutsOnly){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
  unique_lock<mutex> lock(audioLock);
@@ -281,7 +315,8 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  const ULONGLONG events=SPFEI(SPEI_END_SR_STREAM)|SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|
   SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END);
  bool ok=step(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p),"Speech engine unavailable")&&
-  step(rec->SetRecognizer(nullptr),"No default speech recognizer")&&
+  step(profile.empty()?rec->SetRecognizer(nullptr):speechProfiles(profile,rec.p)=="selected"?S_OK:E_FAIL,
+       "Speech profile unavailable. Choose Windows default or another speech language")&&
   step(bindRecordingInput(rec.p,device),"Could not connect this microphone")&&
   step(rec->CreateRecoContext(&ctx.p),"Speech context unavailable")&&
   step(ctx->SetNotifyWin32Event(),"Speech notifications unavailable")&&id==micEpoch;
@@ -289,7 +324,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
   const auto levels=events|SPFEI(SPEI_SR_AUDIO_LEVEL);
   if(FAILED(ctx->SetInterest(levels,levels)))ok=step(ctx->SetInterest(events,events),"Speech events unavailable");
  }
- bool dictation=ok&&SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&
+ bool dictation=ok&&!shortcutsOnly&&SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&
   SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE));
  bool shortcuts=ok&&commandGrammar(ctx.p,commands);
  if(ok&&!dictation&&!shortcuts){ok=false;failure="Windows has no usable speech grammar. ";}
@@ -306,7 +341,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  // leave the recognizer's own silence timeouts intact.
  if(ok){
   rec->SetPropertyNum(L"ResponseSpeed",450);
-  rec->SetPropertyNum(L"ComplexResponseSpeed",800);
+  rec->SetPropertyNum(L"ComplexResponseSpeed",1100);
  }
  const auto started=GetTickCount64();
  auto checked=started,lastProgress=started;
@@ -709,7 +744,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -925,7 +960,17 @@ void bridge(const char* id,const char* raw,void*){
   done(layoutReached(bound,a[3])?"true":"false");return;
  }
  if(op=="launched"){
- done(valid(target)&&GetForegroundWindow()==target&&appMatches(target,arg)?"true":"false");return;
+ HWND active=GetForegroundWindow();
+ bool match=valid(active)&&!sensitiveApp(active)&&
+    (a[3]=="switch"?windowForSwitch(arg)==active:
+     arg=="browser"?browserWindow(active):
+     (arg=="downloads"||arg=="documents"||arg=="music"||arg=="videos"||arg=="pictures")?
+      appMatches(active,"explorer"):appMatches(active,arg));
+ if(match&&active==GetForegroundWindow()){
+  target=active;
+  done(quote(to_string((uintptr_t)active)+":"+to_string(processId(active))));
+ }else done("false");
+ return;
  }
  if(op=="folderTitle"){
  // Explorer can take focus before its first folder has loaded.
@@ -964,6 +1009,7 @@ void bridge(const char* id,const char* raw,void*){
   resizeBar(userSize&&userSize->height?userSize->height:clamp(atoi(arg.c_str()),52,740));
  }
  if(op=="micSettings"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:privacy-microphone",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
+ if(op=="speechProfiles"){done(speechProfiles());return;}
  if(op=="recordingInputs"){done(recordingInputs());return;}
  if(op=="inputs"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:sound",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
  if(op=="hide"){Captions::clear();++micEpoch;listening=false;halt();ShowWindow(bar,SW_HIDE);done("true");return;}
@@ -973,7 +1019,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  thread(mic,id,id==checkEpoch,a[4],arg=="on"&&a[5]=="continuous",a[3]).detach();
+  thread(mic,id,id==checkEpoch,a[4],arg=="on"&&a[5]=="continuous",a[3],a[6],a[7]=="commands").detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
@@ -1021,6 +1067,23 @@ void bridge(const char* id,const char* raw,void*){
   done(quote(state));return;
  }
  if(op=="windows"){done(windowList());return;}
+ if(op=="emptyNote"){
+  armed=false;
+  if(arg!=to_string(ticket)||!same()||boundPid!=processId(bound)||!Notepad::officialApp(bound)){
+   done("0");return;
+  }
+  int draft=Notepad::review(a[3]);
+  if(draft&&Notepad::draft->chars==0){done(to_string(draft));return;}
+  Notepad::clear();
+  if(draft){bad("This document already contains text. Select a blank Notepad tab first.");return;}
+  done("0");return;
+ }
+ if(op=="writeEmptyNote"){
+  if(!Notepad::draft||Notepad::draft->chars||!Notepad::write(arg)){
+   armed=false;Notepad::clear();bad("Check Notepad before retrying. The editor or document changed.");return;
+  }
+  done("true");return;
+ }
  if(op=="notepadReview"||op=="notepadWrite"){
   if(!listening||dockTalk||watch.hwnd){
    Notepad::clear();armed=false;bad("Keep the microphone on and end conversation or screen help first.");return;
@@ -1088,7 +1151,7 @@ void bridge(const char* id,const char* raw,void*){
  if((arg=="basic"||arg=="labels")&&GetCursorPos(&cursor)&&PtInRect(&area,cursor)&&hit(cursor))
   pointer="{\"x\":"+to_string((cursor.x-area.left)*1000/(area.right-area.left))+
           ",\"y\":"+to_string((cursor.y-area.top)*1000/(area.bottom-area.top))+"}";
- done("{\"pointer\":"+pointer+",\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
+ done("{\"pid\":"+to_string(boundPid)+",\"pointer\":"+pointer+",\"windowId\":"+quote(to_string((uintptr_t)bound))+",\"id\":"+to_string(ticket)+",\"title\":"+quote(boundTitle)+",\"labels\":"+names+",\"image\":"+quote(image)+"}");return;
  }
  if(op=="ink"||op=="notes"){
  // Consume this view. A drawing can never leave an actionable input ticket.

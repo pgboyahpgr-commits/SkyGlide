@@ -16,6 +16,9 @@ bool appMatches(HWND h,const string& app){
  static const map<string,wstring> names={
   {"vs code",L"Code.exe"},{"chrome",L"chrome.exe"},{"terminal",L"WindowsTerminal.exe"},
   {"notepad",L"notepad.exe"},{"paint",L"mspaint.exe"},{"explorer",L"explorer.exe"},
+  {"edge",L"msedge.exe"},{"firefox",L"firefox.exe"},{"brave",L"brave.exe"},
+  {"word",L"WINWORD.EXE"},{"excel",L"EXCEL.EXE"},{"powerpoint",L"POWERPNT.EXE"},
+  {"spotify",L"Spotify.exe"},{"comet",L"comet.exe"},
   {"calculator",L"CalculatorApp.exe"},{"settings",L"SystemSettings.exe"}
  };
  auto it=names.find(app);
