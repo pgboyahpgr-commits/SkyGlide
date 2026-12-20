@@ -44,7 +44,6 @@ class AccountActivity : ComponentActivity() {
         var models by remember { mutableStateOf(emptyList<Pair<String,String>>()) }
         var current by remember { mutableStateOf<Pair<String,String>?>(null) }
         var filter by remember { mutableStateOf("") }
-        var question by remember { mutableStateOf("") }
         var status by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var broken by remember { mutableStateOf(false) }
@@ -57,7 +56,7 @@ class AccountActivity : ComponentActivity() {
                 catch (e: CancellationException) { throw e }
                 catch (e: AccountFailure) { status = e.notice }
                 catch (_: java.net.SocketTimeoutException) { status = "Connection timed out. Check your network." }
-                catch (_: java.net.SocketException) { status = "Connection closed. Retry or use local mode." }
+                catch (_: java.net.SocketException) { status = "Connection closed. Please retry." }
                 catch (_: java.io.IOException) { status = "Check your connection and try again." }
                 catch (_: Exception) {
                     status = "Couldn’t verify the session. Check your phone’s clock and selected account."
@@ -79,7 +78,7 @@ class AccountActivity : ComponentActivity() {
                         } }
                     }
                     identity = withContext(Dispatchers.IO) { account.identity() }
-                    question = ""; filter = ""; models = emptyList(); current = null
+                    choosePlanModel(null); filter = ""; models = emptyList(); current = null
                     if (identity.sharing) "Choose a model to get started." else ""
                 } catch (e: java.net.SocketException) {
                     if (browserFailed.get()) throw AccountFailure("No browser opened. Set a default browser and try again.")
@@ -88,6 +87,17 @@ class AccountActivity : ComponentActivity() {
                     authorizing = false
                     stopService(service)
                 }
+            }
+        }
+        LaunchedEffect(identity.sharing) {
+            if (!identity.sharing) return@LaunchedEffect
+            try {
+                models = withContext(Dispatchers.IO) { account.models() }
+                current = models.firstOrNull { it.first == planModel() } ?: models.firstOrNull()
+                if (current == null) status = "No eligible models. Check your plan."
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                status = (e as? AccountFailure)?.notice ?: "Could not load models. Try again."
             }
         }
         LaunchedEffect(Unit) {
@@ -101,9 +111,9 @@ class AccountActivity : ComponentActivity() {
                 IconButton({ finish() }) { Icon(painterResource(R.drawable.sg_back), "Back to SkyGlide") }
                 Text("ChatGPT", style = MaterialTheme.typography.headlineMedium)
             }
-            Text("Ask a question", style = MaterialTheme.typography.titleLarge)
-            Text("Use an eligible ChatGPT plan. Only text you send here goes to OpenAI for answers. Device commands stay local.")
-            Text("Your plan limits or credits apply. Replies can’t operate your phone.", style = MaterialTheme.typography.bodyMedium)
+            Text("Connect your plan", style = MaterialTheme.typography.titleLarge)
+            Text("Choosing a model sends Home requests and speech transcripts to ChatGPT. Phone tools stay on this device.")
+            Text("Your plan limits apply. Review each suggested action before it runs.", style = MaterialTheme.typography.bodyMedium)
             if (checking) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else if (label.isEmpty() && !broken) {
@@ -111,19 +121,19 @@ class AccountActivity : ComponentActivity() {
                 if (account.registered()) TextButton({
                     runTask("Switching…") { withContext(Dispatchers.IO) { account.forget() }; "Choose a new account when signing in." }
                 },enabled = !busy) { Text("Use another ChatGPT account") }
-                OutlinedButton({ finish() }, Modifier.fillMaxWidth()) { Text("Keep using local mode") }
+                OutlinedButton({ finish() }, Modifier.fillMaxWidth()) { Text("Back to SkyGlide") }
             } else {
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 if (!broken && !identity.sharing) {
-                    Text("Plan access is off. You can request access or stay in local mode.")
+                    Text("Plan access is off. You can request access or go back.")
                 }
                 if (!broken && identity.sharing) {
                     Text("Using ChatGPT plan")
                     Button({
                         runTask("Checking available models…") {
                             models = withContext(Dispatchers.IO) { account.models() }
-                            current = models.firstOrNull()
-                            if (current == null) "No eligible models. Try local mode." else ""
+                            current = models.firstOrNull { it.first == planModel() } ?: models.firstOrNull()
+                            if (current == null) "No eligible models. Check your plan." else ""
                         }
                     }, Modifier.fillMaxWidth(),enabled = !busy) { Text("List available models") }
                     if (models.isNotEmpty()) {
@@ -137,13 +147,11 @@ class AccountActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        OutlinedTextField(question,{ question=it.take(3000) },label={ Text("Question") },
-                            enabled = !busy, modifier=Modifier.fillMaxWidth())
                         Button({
-                            val prompt = question.trim()
-                            val model = current ?: return@Button
-                            runTask("Waiting for an answer…") { withContext(Dispatchers.IO) { account.ask(model.first,prompt) } }
-                        },Modifier.fillMaxWidth(),enabled = !busy && question.isNotBlank()) { Text("Send to " + current?.second) }
+                            current?.let { choosePlanModel(it.first); finish() }
+                        },Modifier.fillMaxWidth(), enabled = !busy && current != null) {
+                            Text("Use " + current?.second + " on Home")
+                        }
                     }
                 }
                 if (!broken) OutlinedButton({ signIn(true) }, enabled=!busy) {
@@ -152,7 +160,7 @@ class AccountActivity : ComponentActivity() {
                 OutlinedButton({
                     runTask("Signing out…") {
                         val revoked = withContext(Dispatchers.IO) { account.disconnect() }
-                        broken=false; question=""; filter=""; identity=ChatAccount.Identity(); current=null; models=emptyList()
+                        broken=false; choosePlanModel(null); filter=""; identity=ChatAccount.Identity(); current=null; models=emptyList()
                         if (revoked) "Signed out." else "Cleared locally. Check the connection in ChatGPT Settings."
                     }
                 },enabled=!busy) { Text("Sign out") }

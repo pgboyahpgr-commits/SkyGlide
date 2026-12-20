@@ -60,7 +60,7 @@ class GuideDeviceTest {
         ActivityScenario.launch(AccountActivity::class.java).use {
             ui.onNodeWithText("Continue with ChatGPT").assertIsEnabled()
             ui.onNodeWithText("List available models").assertDoesNotExist()
-            ui.onNodeWithText("Keep using local mode").assertIsEnabled()
+            ui.onNodeWithText("Back to SkyGlide").assertIsEnabled()
         }
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         assertFalse(android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted)

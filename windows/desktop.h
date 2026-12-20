@@ -209,8 +209,12 @@ LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
   }
  }
  if(!ripple){
-  if(t==1)g.TranslateTransform(19,-22);
-  drawJoy(g,-1,-1,30);
+  // The pearl tip stays on the action coordinate throughout the flight.
+  if(!reduced){
+   SolidBrush halo(Color(49,129,242));
+   g.FillEllipse(&halo,-4,-4,15,15);
+  }
+  drawJoy(g,-1,-1,34,!reduced&&age%2800>2650);
  }
  }
  BitBlt(dest,0,0,paneW,paneH,dc,0,0,SRCCOPY);

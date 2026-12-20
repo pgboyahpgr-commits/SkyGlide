@@ -28,7 +28,7 @@ class AccountDeviceTest {
                 ui.onAllNodesWithText("Continue with ChatGPT").fetchSemanticsNodes().isNotEmpty()
             }
             ui.onNodeWithText("List available models").assertDoesNotExist()
-            ui.onNodeWithText("Keep using local mode").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Back to SkyGlide").performScrollTo().assertIsDisplayed()
         }
         assertEquals(before, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
     }

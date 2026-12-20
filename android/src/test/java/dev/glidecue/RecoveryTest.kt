@@ -14,7 +14,7 @@ class RecoveryTest {
     }
     @Test fun accountMessagesDistinguishTheRecoveryOptions() {
         assertTrue(accountNotice(401).contains("Reconnect"))
-        assertTrue(accountNotice(403).contains("Local mode"))
+        assertTrue(accountNotice(403).contains("workspace"))
         assertTrue(accountNotice(429).contains("limit"))
     }
 }

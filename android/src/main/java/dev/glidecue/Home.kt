@@ -3,8 +3,8 @@ package dev.glidecue
 import android.Manifest
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.prompt.Generation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import android.os.SystemClock
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
@@ -58,9 +58,8 @@ private val ink = Color(0xff171e32)
 private val cobalt = Color(0xff2055d5)
 internal val daylight = lightColorScheme(primary = cobalt, background = paper, surface = paper,
     onBackground = ink, onSurface = ink, secondaryContainer = Color(0xffe6ecff), onSecondaryContainer = ink)
-private enum class Route(val label: String) { AUTO("Auto"), LOCAL("Local commands"), NANO("Gemini Nano") }
 private enum class Page { HOME, TOOLS, SETTINGS }
-private enum class Sheet { SERVER, MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
+private enum class Sheet { BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -82,22 +81,14 @@ internal fun Home(host: Main) {
     var last by remember { mutableStateOf<String?>(null) }
     var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
     var avatar by remember { mutableStateOf(host.avatar()) }
-    var route by remember { mutableStateOf(when {
-        !prefs.contains("nano") -> Route.AUTO
-        prefs.getBoolean("nano", false) -> Route.NANO
-        else -> Route.LOCAL
-    }) }
-    var nanoReady by remember { mutableStateOf(false) }
-    var check by remember { mutableIntStateOf(0) }
-    LaunchedEffect(route, check) {
-        nanoReady = false
-        if (route == Route.AUTO && android.os.Build.VERSION.SDK_INT >= 31) {
-            nanoReady = try {
-                Generation.getClient().checkStatus() == FeatureStatus.AVAILABLE
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) { false }
-        }
+    val scope = rememberCoroutineScope()
+    var inFlight by remember { mutableStateOf<Job?>(null) }
+    var generation by remember { mutableIntStateOf(0) }
+    var model by remember { mutableStateOf(host.planModel()) }
+    fun cancelPlan() {
+        generation++
+        inFlight?.cancel()
+        inFlight = null
     }
     var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
     val scroll = rememberScrollState()
@@ -110,6 +101,7 @@ internal fun Home(host: Main) {
     }
     var needsVoiceSetup by remember { mutableStateOf(false) }
     fun clear() {
+        cancelPlan()
         needsVoiceSetup = false
         voice.stop()
         command = ""
@@ -125,16 +117,20 @@ internal fun Home(host: Main) {
         sheet = null
     }
     fun show(to: Sheet) {
+        cancelPlan()
         voice.stop()
         focus.clearFocus()
         pending = null
         selected = null
         sheet = to
     }
-    fun talk(draft: String = "") {
+    fun account() {
         clear()
-        sheet = null
-        host.startActivity(Intent(host, TalkActivity::class.java).putExtra("draft", draft))
+        host.startActivity(Intent(host, AccountActivity::class.java))
+    }
+    fun talk() {
+        clear()
+        host.startActivity(Intent(host, TalkActivity::class.java))
     }
     fun confirm() {
         val one = pending ?: return
@@ -147,18 +143,8 @@ internal fun Home(host: Main) {
         clear()
         feedback = host.executePhoneAction(one, app)
     }
-    fun submit(text: String, spoken: Boolean = false) {
-        focus.clearFocus()
-        if (!spoken) voice.stop()
-        if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
-        if (endConversation(text)) { clear(); return }
-        if (spoken && pending != null) return
-        pending = null
-        selected = null
-        feedback = ""
-        command = text.take(200)
-        if (route == Route.NANO && page == Page.HOME && !spoken) return talk(command)
-        when (val result = PhoneCommands.parse(text, choices, last)) {
+    fun present(result: PhoneResult, direct: Boolean) {
+        when (result) {
             is PhoneResult.Answer -> feedback = result.text
             is PhoneResult.Practice -> {
                 last = result.name
@@ -172,13 +158,50 @@ internal fun Home(host: Main) {
                     show(Sheet.APPS)
                 } else {
                     review(result)
-                    if (!spoken && quick && result.target in setOf(Destination.SETTINGS, Destination.WIFI, Destination.CAMERA))
+                    if (direct && quick && result.target in setOf(Destination.SETTINGS, Destination.WIFI, Destination.CAMERA))
                         confirm()
                 }
             }
-            PhoneResult.Unknown -> if (page == Page.HOME && !spoken && route == Route.AUTO && nanoReady)
-                talk(command)
-            else feedback = "Try “Open camera” or choose a model for questions."
+            PhoneResult.Unknown -> feedback = "Connect ChatGPT to handle more requests."
+        }
+    }
+    fun submit(text: String, spoken: Boolean = false) {
+        focus.clearFocus()
+        if (!spoken) voice.stop()
+        if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
+        if (endConversation(text)) { clear(); return }
+        if (spoken && pending != null) return
+        cancelPlan()
+        pending = null
+        selected = null
+        feedback = ""
+        command = text.take(200)
+        val chosen = host.planModel()
+        // The Tools tab and unsigned-in shortcuts never send a transcript.
+        if (page == Page.TOOLS || chosen.isBlank()) {
+            present(PhoneCommands.parse(command, choices, last), !spoken)
+            return
+        }
+        voice.stop()
+        val ticket = generation
+        val goal = command
+        feedback = "Asking ChatGPT…"
+        inFlight = scope.launch {
+            try {
+                val proposal = withContext(Dispatchers.IO) {
+                    ChatAccount(host.applicationContext).propose(chosen, goal)
+                }
+                if (generation == ticket && host.planModel() == chosen &&
+                    host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && host.hasWindowFocus()) {
+                    feedback = ""
+                    present(proposal, false)
+                } else if (ticket == generation) feedback = "Focus changed. Ask again."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (ticket == generation) feedback = (e as? AccountFailure)?.notice
+                    ?: "Couldn’t complete this request. Check your connection or reconnect ChatGPT."
+            } finally { if (ticket == generation) inFlight = null }
         }
     }
     fun begin() {
@@ -210,6 +233,7 @@ internal fun Home(host: Main) {
     fun edit(text: String) {
         if (text != command && text.length <= 200) {
             voice.stop()
+            cancelPlan()
             command = text
             needsVoiceSetup = false
             feedback = ""
@@ -223,11 +247,13 @@ internal fun Home(host: Main) {
     DisposableEffect(host) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                if (inFlight != null) feedback = "Request stopped."
+                cancelPlan()
                 pending = null
                 selected = null
                 sheet = null
             } else if (event == Lifecycle.Event.ON_RESUME) {
-                check++
+                model = host.planModel()
                 language = prefs.getString("language", "en-IN") ?: "en-IN"
             }
         }
@@ -295,30 +321,29 @@ internal fun Home(host: Main) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (page != Page.SETTINGS) {
-                                    val chat = route == Route.NANO && page == Page.HOME
+
                                     Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
                                         color = if (page == Page.HOME) Color.White else colors.surface) {
                                         Column(Modifier.padding(10.dp)) {
                                             TextField(command, ::edit, Modifier.fillMaxWidth(),
-                                                placeholder = { Text(if (chat) "Draft a question…" else "Ask me to do something…") },
+                                                placeholder = { Text("Ask me to do something…") },
                                                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                                 keyboardActions = KeyboardActions(onSend = { submit(command) }),
                                                 colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent,
                                                     unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
+                                                TextButton({ account() }, Modifier.weight(1f)) {
                                                     Icon(painterResource(R.drawable.sg_layers), null)
-                                                    Text(if (page == Page.TOOLS) "Local commands" else route.label, Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                                                    Text(if (page == Page.TOOLS) "Tools" else "ChatGPT", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                     Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                                 }
                                                 val micColor by animateColorAsState(
                                                     if (voice.running) Color(0xffb12a2e) else palette.primary,
                                                     tween(180), label = "Microphone state"
                                                 )
-                                                IconButton({ if (chat && !voice.running) talk(command) else mic() },
+                                                IconButton({ mic() },
                                                     modifier = Modifier.background(micColor.copy(alpha = .10f), RoundedCornerShape(24.dp))) {
                                                     Icon(painterResource(if (voice.running) R.drawable.sg_stop else R.drawable.sg_mic), when {
-                                                        chat -> "Open voice conversation"
                                                         voice.running -> "Stop listening"
                                                         else -> "Speak until stopped"
                                                     }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
@@ -375,13 +400,14 @@ internal fun Home(host: Main) {
                                 }
                                 when (page) {
                                     Page.HOME -> {
-                                        Button({ if (voice.running || !host.connected) mic() else host.moveTaskToBack(true) },
-                                            Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                        Button({ if (inFlight != null) clear() else mic() },
+                                            Modifier.fillMaxWidth().animateContentSize().heightIn(min = 56.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = ink)) {
                                             Text(when {
                                                 voice.running -> "Stop listening"
-                                                host.connected -> "Show ${avatar.title}"
+                                                inFlight != null -> "Stop request"
                                                 phoneSpeech -> "Listen with phone speech"
+                                                model.isNotEmpty() -> "Speak to ChatGPT"
                                                 else -> "Listen until stopped"
                                             }, fontSize = 17.sp)
                                         }
@@ -409,11 +435,9 @@ internal fun Home(host: Main) {
                                     }
                                     Page.SETTINGS -> {
                                         Heading("Models")
-                                        Setting(R.drawable.sg_layers, "Model", route.label) { show(Sheet.MODEL) }
-                                        Setting(R.drawable.sg_send, "ChatGPT", "Account and model selection") {
+                                        Setting(R.drawable.sg_send, "ChatGPT", model.ifBlank { "Connect and choose a model" }) {
                                             host.startActivity(Intent(host, AccountActivity::class.java))
                                         }
-                                        Setting(R.drawable.sg_mic, "Talk on this phone", "On-device conversation") { talk() }
                                         Heading("Assistant")
                                         Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
                                         Text("Guidance uses visible labels with your approval. Screen images stay private.",
@@ -473,26 +497,13 @@ internal fun Home(host: Main) {
         sheet?.let { dialog ->
             HomeDialog(dialog, host, last, command, { sheet = null }, {
                 sheet = null
-                go(Page.HOME)
-                route = it
-                prefs.edit {
-                    if (route == Route.AUTO) remove("nano") else putBoolean("nano", route == Route.NANO)
-                }
-            }, {
-                sheet = null
                 submit(it)
             }, { app ->
                 sheet = null
                 selected = app
                 command = "Open ${app.title}"
                 review(PhoneResult.Preview(Destination.APP, app.title, command))
-            }, { go(Page.SETTINGS) }, { show(Sheet.SERVER) }, { task ->
-                go(Page.HOME)
-                if (task.target == Destination.APP) {
-                    command = "Open ${task.value}"
-                    show(Sheet.APPS)
-                } else review(task)
-            })
+            }, { go(Page.SETTINGS) })
         }
     }
 }
@@ -689,14 +700,11 @@ private fun Landscape(sun: Boolean, evening: Boolean) {
 }
 
 @Composable
-private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit, model: (Route) -> Unit,
-                       run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit,
-                       server: () -> Unit, review: (PhoneResult.Preview) -> Unit) {
+private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit,
+                       run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit) {
     var field by remember(sheet) { mutableStateOf(if (sheet == Sheet.APPS && command.startsWith("open ", true))
         command.drop(5) else "") }
     val title = when (sheet) {
-        Sheet.SERVER -> "Local model"
-        Sheet.MODEL -> "Choose a model"
         Sheet.APPS -> "My apps"
         Sheet.PLACE -> "Find a place"
         Sheet.TIMER -> "Set a timer"
@@ -708,17 +716,6 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (sheet) {
-                    Sheet.SERVER -> LocalPanel(command, review)
-                    Sheet.MODEL -> {
-                        Setting(R.drawable.sg_layers, "Auto", "Commands first, then Gemini Nano when available.") { model(Route.AUTO) }
-                        Setting(R.drawable.sg_grid, "Local commands", "Use shortcuts and calculations only.") { model(Route.LOCAL) }
-                        Setting(R.drawable.sg_mic, "Gemini Nano", "Ask questions on supported phones.") { model(Route.NANO) }
-                        Setting(R.drawable.sg_layers, "Local server", "Use an installed model on this phone.", server)
-                        Setting(R.drawable.sg_send, "ChatGPT", "Sign in and choose a model for text questions.") {
-                            close()
-                            host.startActivity(Intent(host, AccountActivity::class.java))
-                        }
-                    }
                     Sheet.APPS -> {
                         val apps by produceState<List<LauncherApp>?>(null) {
                             value = withContext(Dispatchers.IO) { runCatching { host.launchers() }.getOrDefault(emptyList()) }

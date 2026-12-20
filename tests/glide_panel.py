@@ -1,0 +1,107 @@
+"""Exercise the packaged WebView with simulated native events and plan responses."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+subprocess.run([sys.executable, "windows/build.py", "--ui"], cwd=root, check=True)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROME"))
+    page = browser.new_page(viewport={"width": 668, "height": 578}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(4000)
+    page.add_init_script("""
+      window.calls=[];window.prefs='';window.link=false;
+      window.answer={command:'open calculator'};
+      window.hostBridge=async msg=>{
+        const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
+        calls.push([op,arg,...rest])
+        if(op==='personal')return prefs
+        if(op==='savePersonal')prefs=arg
+        if(op==='look')return {id:5,labels:[['Edit',500,350]],title:'Draft'}
+        if(op==='account'){
+          const q=JSON.parse(arg)
+          if(q.Action==='connect')link=true
+          if(q.Action==='logout')link=false
+          if(q.Action==='ask'){
+            window.last=q
+            if(window.hold)await new Promise(resolve=>window.finish=resolve)
+          }
+          return JSON.stringify({Sharing:link,Label:link?'Test account':'',
+              Models:[{Slug:'first'},{Slug:'second'}], Answer:JSON.stringify(answer)})
+        }
+        return true
+      }
+    """)
+    page.goto((root / "dist/Windows/panel.html").as_uri())
+    def el(name):
+        return page.locator("#" + name)
+    def shot(name):
+        if "--gallery" in sys.argv:
+            page.screenshot(path=root / "website/windows" / (name + ".png"), animations="disabled")
+    def act_count():
+        return page.evaluate("calls.filter(c=>c[0]==='act').length")
+    def submit(text):
+        el("command").fill(text)
+        el("command").press("Enter")
+    expect(el("title")).to_have_text("Welcome to SkyGlide")
+    shot("welcome")
+    el("next").click()
+    expect(el("next")).to_be_disabled()
+    shot("account")
+    el("login").click()
+    el("model").select_option("second")
+    el("next").click()
+    shot("access")
+    el("check").click()
+    page.evaluate("signal('check:heard','Hello')")
+    expect(el("result")).to_contain_text("Hello")
+    assert not page.evaluate("window.last")
+    el("next").click()
+    shot("shortcut")
+    el("next").click()
+    page.set_viewport_size(dict(width=406, height=66))
+    expect(el("command")).to_be_visible()
+    el("mic").click()
+    page.evaluate("signal('micReady','')")
+    expect(el("command")).to_have_attribute("placeholder","Listening…")
+    page.evaluate("signal('heard','Open calculator')")
+    page.set_viewport_size(dict(width=406, height=235))
+    expect(el("approve")).to_be_visible()
+    assert page.evaluate("last.Model==='second' && !JSON.parse(last.Text).labels.length")
+    assert act_count() == 0
+    el("cancel").click()
+    submit("Open calculator")
+    el("approve").click()
+    assert act_count() == 1 and page.evaluate("calls.some(c=>c[0]==='act' && c[2]==='open' && c[3]==='calculator')")
+    submit("Open calculator")
+    expect(el("approve")).to_be_visible()
+    page.evaluate("signal('target','Other window')")
+    expect(el("approve")).to_be_hidden()
+    page.evaluate("window.hold=true")
+    submit("Open calculator")
+    page.wait_for_function("!!window.finish")
+    el("cancel").click()
+    page.evaluate("window.hold=false;finish()")
+    expect(el("approve")).to_be_hidden()
+    page.evaluate("window.answer={command:'type secret'}")
+    submit("Explain something")
+    expect(el("message")).to_contain_text("Unsupported")
+    assert act_count() == 1
+    page.set_viewport_size(dict(width=552,height=695))
+    el("gear").click()
+    el("share").check()
+    el("done").click()
+    page.evaluate("window.answer={answer:'Done reading'}")
+    submit("What can you see?")
+    expect(el("message")).to_have_text("Done reading")
+    assert page.evaluate("JSON.parse(last.Text).labels[0]==='Edit'")
+    el("gear").click()
+    el("logout").click()
+    expect(el("next")).to_be_disabled()
+    assert not errors, errors
+    browser.close()
+    print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")

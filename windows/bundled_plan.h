@@ -105,7 +105,7 @@ string classify(const string& request,int clauses,int gen){
 mutex accountLock;
 string account(const string& request,int gen){
  unique_lock<mutex> one(accountLock,try_to_lock);
- if(!one.owns_lock()||gen!=epoch||request.empty()||request.size()>3900)return {};
+ if(!one.owns_lock()||gen!=epoch||request.empty()||request.size()>32000)return {};
  auto exe=LocalVoice::path(L"SkyAccount.exe");
  return exchangeWithWorker(exe,L"\""+exe+L"\"",request,gen,524288,270000);
 }

@@ -14,9 +14,9 @@ func httpNotice(status int) accountNotice {
 	case 401:
 		return "Session expired. Reconnect your account."
 	case 403:
-		return "Your account, workspace or region does not allow this request. Local mode is available."
+		return "Your account, workspace or region does not allow this request."
 	case 429:
-		return "Usage limit reached. Try again later or use local mode."
+		return "Usage limit reached. Try again later."
 	}
 	if status >= 500 {
 		return "The service is unavailable. Try again later."

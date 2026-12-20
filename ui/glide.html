@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>SkyGlide</title>
+<style>
+:root{font:15px/1.48 "Segoe UI Variable","Segoe UI",sans-serif;color:#142b43;background:#f9fcff;--blue:#085f85;--stroke:#dce6ed}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}body{overflow:hidden;height:100vh}button,input,select{font:inherit;color:inherit;border:0;background:none}button{cursor:pointer;border-radius:13px;font-weight:600;padding:10px 17px;transition:background .18s,transform .2s}button:hover{background:#d9ecf6}button:active{transform:scale(.94)}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #5fc4ff}input{outline:0;min-width:0;flex:1;padding:8px 4px;font-size:17px}input::placeholder{color:#516577}
+[hidden]{display:none!important}section{height:100%;overflow:auto;animation:appear .36s cubic-bezier(.15,.7,.2,1)}.row,header,footer,.tile,form{display:flex;align-items:center;gap:10px}header,footer{padding:16px 25px;justify-content:space-between}header{height:62px;font-weight:650}header img{width:30px}header .row,#handle{cursor:move;user-select:none}footer{border-top:1px solid var(--stroke);margin-top:auto}small,p{color:#516577}p{margin:10px auto;max-width:48ch}small{display:block;font-size:13px}h1{font-size:29px;font-weight:660;letter-spacing:-1px;line-height:1.22}h2{font-size:19px;letter-spacing:-.4px}strong{font-weight:650}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.primary{background:var(--blue);color:#fff}.primary:hover{background:#064968}.icon{display:grid;place-items:center;padding:0;width:39px;height:39px;border-radius:50%;flex:none}.sheet{display:flex;flex-direction:column;background:linear-gradient(#eef7ff,#fff 60%)}.pad{padding:15px 30px 24px}.tile{border-radius:18px;background:white;border:1px solid var(--stroke);padding:15px 18px;margin:12px 0;text-align:left;box-shadow:0 4px 12px #12263b06}.tile>div{flex:1;min-width:0;overflow-wrap:anywhere}.tile button,select{font-size:14px;background:#e7f4ff;color:#075774;padding:9px 13px;border-radius:10px}select{max-width:58%}input[type=checkbox]{flex:none;accent-color:var(--blue);width:19px;height:19px}
+#scene{isolation:isolate;position:relative;display:grid;place-items:center;min-height:275px;flex:1;overflow:hidden;background:radial-gradient(ellipse at 30% 60%,#5ab4f7,transparent 55%),linear-gradient(170deg,#071938 4%,#194880 44%,#8c96c9 75%,#ffdbbc);color:white;cursor:move}
+#scene:before,#scene:after{content:"";position:absolute;inset:auto -10% -23% -5%;height:44%;border-radius:46% 74% 0 0;background:linear-gradient(155deg,#b0deff,#314f9288);z-index:-1;transform:rotate(-6deg);animation:drift 7s ease-in-out infinite alternate}#scene:after{bottom:-32%;background:linear-gradient(135deg,#3564a9,#8dc4f5);transform:rotate(7deg)}
+#scene .icon{position:absolute;right:16px;top:14px;background:#0b1c3944}
+.orb{position:relative;width:98px;height:98px;display:grid;place-items:center;border-radius:47% 53% 48% 52%;background:radial-gradient(ellipse at 42% 32%,#fcffff,#8fdbff 84%);box-shadow:0 0 55px #81ddffc9,0 0 0 10px #afffff22,0 0 0 21px #afffff14;animation:float 3s ease-in-out infinite alternate}
+.orb img{width:59%;filter:drop-shadow(0 5px 7px #15418555);animation:tilt 4s infinite alternate ease-in-out}.demo{display:flex;flex-direction:column;align-items:center;gap:19px}.demo .row{background:white;color:#153451;border-radius:40px;padding:10px 18px;box-shadow:0 8px 40px #10284a45}.wave{display:flex;align-items:center;gap:3px;height:20px}.wave b{width:3px;height:17px;border-radius:9px;background:#1789ac;animation:listen .44s alternate infinite}.wave b:nth-child(even){animation-delay:-.31s}.wave b:nth-child(3n){animation-duration:.32s}
+kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0 #abc1d7,0 12px 22px #031d5144;background:white;color:#142744;font:600 18px "Segoe UI",sans-serif;animation:key 2.7s infinite}kbd:nth-child(2){animation-delay:.16s}kbd:last-child{animation-delay:.32s}
+#intro{text-align:center;padding:26px 35px 15px}.dots{font-size:13px;color:#557084;letter-spacing:.4px}
+#bar{overflow:hidden;border-radius:19px;border:2px solid #6790b9;background:#f9fcff;display:flex;flex-direction:column}#bar:focus-within{border-color:#189ac2}#bar.pill{border-radius:50px}form{height:62px;flex:none;gap:3px;padding:0 10px 0 14px}#handle{width:32px;margin-right:6px}#details{padding:5px 21px 16px;overflow:auto;border-top:1px solid var(--stroke);overflow-wrap:anywhere}#message{white-space:pre-wrap;font-size:15px;margin:10px 0}#label{font-size:12px;color:#00638c;text-transform:uppercase;letter-spacing:1.3px;font-weight:700}#details .row{justify-content:space-between}#details button{font-size:14px;padding:7px 13px}
+#bar.listening #handle{animation:float 1.1s ease-in-out infinite alternate}#bar.listening #mic{background:#123351;color:white}#bar.busy #handle{animation:tilt .65s infinite alternate}#alert{color:#a12f21;font-size:14px;text-align:center;padding:0 18px 8px}
+@keyframes appear{from{opacity:.2;transform:translateY(7px)}}@keyframes float{to{transform:translateY(-7px) scale(1.08)}}@keyframes tilt{to{transform:rotate(20deg)}}@keyframes listen{to{transform:scaleY(.22)}}@keyframes drift{to{translate:5% 8%}}@keyframes key{20%,42%{background:#a8edff;transform:translateY(4px);box-shadow:0 1px 0 #acc}}
+@media(prefers-reduced-motion:reduce){*,*:after,*:before{animation:none!important;transition:none!important}}
+#command:placeholder-shown + #send,#command:disabled + #send{display:none}#send{background:#075e84;color:white}
+</style>
+<section id="setup" class="sheet">
+<div id="scene"><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button>
+<div id="example" class="demo"><div class="orb"><img src="LOGO" alt=""></div><div class="row"><span class="wave"><b></b><b></b><b></b><b></b><b></b></span><strong>Listening</strong></div></div>
+<div id="keys" class="row" hidden><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd></div></div>
+<div id="intro"><h1 id="title">Welcome to SkyGlide</h1><p id="copy">Speak or type a request. SkyGlide helps you find controls, arrange windows and work across apps.</p></div>
+<div class="pad" id="connect" hidden></div>
+<div class="pad" id="permissions" hidden>
+<div class="tile"><div><strong>Active window</strong><small>Share visible control names with ChatGPT for a request. Other apps may contain private information.</small></div><button id="grant">Allow</button></div>
+<div class="tile"><div><strong>Microphone</strong><small>Optional. Windows recognizes speech. Only the transcript goes to ChatGPT.</small></div><button id="check">Test mic</button></div>
+<p id="result" role="status"></p></div>
+<div id="alert" role="alert"></div>
+<footer><button id="prev">Back</button><span class="dots" id="progress">1 of 4</span><button class="primary" id="next">Get started</button></footer>
+</section>
+<section id="bar" class="pill" hidden>
+<form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
+<div id="details" hidden><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
+<section id="settings" hidden class="sheet"><header><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
+<div class="pad"><h1>Settings</h1><div id="accountSlot"></div>
+<div class="tile"><div><strong>Microphone</strong><small id="meter">Windows default input</small></div><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div>
+<label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
+<label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
+<small>Ctrl + Shift + Space opens SkyGlide. Ctrl + Shift + D toggles the mic. Press Esc twice to stop.</small></div>
+<footer><button id="quit">Quit</button><button id="hide">Hide to tray</button><button id="done" class="primary">Done</button></footer></section>
+<div id="account">
+<div class="tile"><div><strong id="identity">ChatGPT</strong><small id="notice" role="status"></small></div><button class="primary" id="login">Connect ChatGPT</button></div>
+<div class="tile" id="picker" hidden><div><strong>Model</strong><small>From your plan</small></div><select id="model" aria-label="ChatGPT model"></select><button id="refresh">Refresh</button></div>
+<div id="manage" class="row" hidden><button id="usage">Plan usage ↗</button><button id="logout">Sign out</button></div></div>
+<script>/*ENGINE*/</script><script>/*GLIDE*/</script></html>

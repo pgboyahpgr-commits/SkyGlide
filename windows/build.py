@@ -1,12 +1,13 @@
-import os, subprocess, sys, pathlib, hashlib, zipfile, tempfile, shutil
+import base64, os, subprocess, sys, pathlib, hashlib, zipfile, tempfile, shutil
 root=pathlib.Path(__file__).resolve().parents[1]
 os.chdir(root)
 def read(name): return (root/'ui'/name).read_text(encoding='utf-8')
-doc=read('index.html').replace('/*LOCAL_DRAFTS*/',read('local-drafts.js')).replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js').replace('/*TALK*/',read('talk.js')))
+logo='data:image/svg+xml;base64,'+base64.b64encode((root/'windows/skyglide.svg').read_bytes()).decode()
+doc=read('glide.html').replace('LOGO',logo).replace('/*ENGINE*/',read('engine.js')).replace('/*GLIDE*/',read('glide.js'))
 assert doc.count('@@TOKEN@@')==1
 pathlib.Path('windows/document.h').write_text('const char* page=R"GC('+doc+')GC";', encoding='utf-8')
-pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+read('studio.html')+')WEB";',encoding='utf-8')
-pathlib.Path('windows/live_page.h').write_text('const char* liveVoicePage=R"LIVE('+read('live-voice.html')+')LIVE";',encoding='utf-8')
+pathlib.Path('windows/settings_page.h').write_text('const char* settingsPage=R"WEB('+''+')WEB";',encoding='utf-8')
+pathlib.Path('windows/live_page.h').write_text('const char* liveVoicePage=R"LIVE('+''+')LIVE";',encoding='utf-8')
 out=root/'dist'/'Windows'
 out.mkdir(exist_ok=True,parents=True)
 (out/'panel.html').write_text(doc,encoding='utf-8')

@@ -89,9 +89,9 @@ def main():
     with zipfile.ZipFile(ROOT / "dist/SkyGlide-Windows-x64.zip") as archive:
         exe = archive.read("Windows/SkyGlide.exe")
         assert source == packaged_icons(exe)
-        packed_panel = re.search(r'<div id="brand">.*?SkyGlide</div>',
-                                 (ROOT / "ui/index.html").read_text(encoding="utf-8"), re.S)
-        assert packed_panel and packed_panel[0].encode("utf-8") in exe, "stale embedded UI emblem"
+        import base64
+        logo = base64.b64encode((ROOT / "windows/skyglide.svg").read_bytes())
+        assert logo in exe and b'id="composer"' in exe, "stale embedded UI emblem"
     print("PASS: the ZIP's actual Windows executable contains nine exact source icon images, 16–256 px.")
 
 

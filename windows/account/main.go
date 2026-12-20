@@ -36,7 +36,7 @@ type profile struct {
 	Host, Client, Subject, Label, ID, Access, Refresh, Scope string
 	Until                                                    int64
 }
-type request struct{ Action, Model, Text string }
+type request struct{ Action, Model, Text, Instructions string }
 type model struct {
 	Slug       string
 	Name       string `json:"display_name"`
@@ -243,7 +243,7 @@ func (p *profile) connect(launch func(string)) {
 		defer cancel()
 		srv.Shutdown(ctx)
 		if q.Get("error") == "access_denied" {
-			panic(accountNotice("Permission declined. Local mode is still available."))
+			panic(accountNotice("Permission declined. Reconnect when ready."))
 		}
 		need(!q.Has("error") && len(q["code"]) == 1 && q.Get("code") != "")
 		id := q.Get("client_id")
@@ -344,7 +344,7 @@ func main() {
 		}
 	}()
 	var q request
-	must(json.NewDecoder(io.LimitReader(os.Stdin, 16384)).Decode(&q))
+	must(json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&q))
 	var p profile
 	raw, err := os.ReadFile(path())
 	if err == nil {
@@ -390,7 +390,7 @@ func main() {
 		}
 	case "ask":
 		need(q.Model != "" && strings.TrimSpace(q.Text) != "")
-		data, e := json.Marshal(map[string]any{"model": q.Model, "store": false, "stream": true, "input": []map[string]string{{"role": "user", "content": q.Text}}})
+		data, e := json.Marshal(map[string]any{"model": q.Model, "instructions": q.Instructions, "store": false, "stream": true, "input": []map[string]string{{"role": "user", "content": q.Text}}})
 		must(e)
 		body, e := requestHTTP(api+"/responses", string(data), p.access())
 		must(e)

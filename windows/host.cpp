@@ -167,21 +167,22 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
 }
 void mic(int id,bool diagnostic){
+ // A rapid stop/start must not compete with the previous recognizer for the input.
+ static mutex audioLock;
+ unique_lock<mutex> lock(audioLock);
+ if(id!=micEpoch)return;
  CoInitializeEx(nullptr,COINIT_MULTITHREADED);
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
- Com<ISpObjectTokenCategory> cat;Com<ISpObjectToken> input;
- LPWSTR dev=nullptr;
+ Com<ISpMMSysAudio> input;
  bool ok=SUCCEEDED(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p))&&
- SUCCEEDED(CoCreateInstance(CLSID_SpObjectTokenCategory,0,CLSCTX_ALL,IID_ISpObjectTokenCategory,(void**)&cat.p))&&
- SUCCEEDED(cat->SetId(SPCAT_AUDIOIN,FALSE))&&SUCCEEDED(cat->GetDefaultTokenId(&dev))&&
- SUCCEEDED(CoCreateInstance(CLSID_SpObjectToken,0,CLSCTX_ALL,IID_ISpObjectToken,(void**)&input.p))&&
- SUCCEEDED(input->SetId(nullptr,dev,FALSE))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
+ SUCCEEDED(CoCreateInstance(CLSID_SpMMAudioIn,0,CLSCTX_INPROC_SERVER,IID_ISpMMSysAudio,(void**)&input.p))&&
+ SUCCEEDED(input->SetDeviceId(WAVE_MAPPER))&&SUCCEEDED(rec->SetInput(input.p,TRUE))&&
  SUCCEEDED(rec->CreateRecoContext(&ctx.p))&&SUCCEEDED(ctx->SetNotifyWin32Event())&&
  SUCCEEDED(ctx->SetInterest((SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL)),(SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END)|SPFEI(SPEI_SR_AUDIO_LEVEL))))&&
  SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&
  SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE))&&SUCCEEDED(rec->SetRecoState(SPRST_ACTIVE_ALWAYS));
- CoTaskMemFree(dev);
+
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
  if(ok){
@@ -194,7 +195,9 @@ void mic(int id,bool diagnostic){
  const auto started=GetTickCount64();
  while(ok&&id==micEpoch){
  if(diagnostic&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
- if(ctx->WaitForNotifyEvent(80)!=S_OK)continue;
+ HRESULT wake=ctx->WaitForNotifyEvent(80);
+ if(FAILED(wake)){post("micError","Windows lost the microphone. Check your input and retry.",id);break;}
+ if(wake!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
  while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
  if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
@@ -472,17 +475,18 @@ void revealFrame(){
  if(t>=1){KillTimer(bar,6);reveal.start=0;}
 }
 bool opening=false;
+int panelWidth=410;
 void resizeBar(int height){
  if(compactNative)height=dockHeight;
  RECT r{},desk;GetWindowRect(bar,&r);
  MONITORINFO mi{sizeof mi};GetMonitorInfo(MonitorFromWindow(bar,MONITOR_DEFAULTTONEAREST),&mi);desk=mi.rcWork;
  double k=GetDpiForWindow(bar)/96.;
- int w=min(int((compactNative?dockWidth:410)*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
+ int w=min(int((compactNative?dockWidth:panelWidth)*k),int(desk.right-desk.left)),h=min(int(height*k+0.9),int(desk.bottom-desk.top));
  int x=height==0?(desk.left+desk.right-w)/2:r.left,y=height==0?desk.top+12:r.top;
  if(!height)h=int(352*k+0.9);
  else if(w!=r.right-r.left)x=(r.left+r.right-w)/2;
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
- int radius=compactNative?h:int(38*k);
+ int radius=(compactNative||height==66)?h:int(38*k);
  bool expand=opening&&!compactNative&&height>66;
  if(!opening&&!compactNative&&height&&w==r.right-r.left&&h==r.bottom-r.top&&x==r.left&&y==r.top)return;
  KillTimer(bar,6);reveal.start=0;
@@ -511,6 +515,9 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
+ if(op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+  bad("Unavailable in this edition.");return;
+ }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
  bad("Windows is locked.");return;
  }
@@ -722,13 +729,14 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="embeddedSpeech"){done(LocalVoice::installed()?"true":"false");return;}
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
- if(op=="size")resizeBar(clamp(atoi(arg.c_str()),66,680));
+ if(op=="size"){panelWidth=clamp(atoi(a[3].c_str()),310,740);resizeBar(clamp(atoi(arg.c_str()),66,740));}
+ if(op=="micSettings"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:privacy-microphone",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
+ if(op=="inputs"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:sound",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
+ if(op=="hide"){++micEpoch;listening=false;halt();ShowWindow(bar,SW_HIDE);done("true");return;}
  if(op=="drag"){ReleaseCapture();PostMessage(bar,WM_NCLBUTTONDOWN,HTCAPTION,0);}
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  if(a[3]=="embedded"||(id!=checkEpoch&&a[3]=="whisper"))
-   thread(Speech::listen,id,a[4],a[3]=="embedded",id==checkEpoch,a[5],a[3]=="embedded"&&a[6]=="small").detach();
-  else thread(mic,id,id==checkEpoch).detach();
+  thread(mic,id,id==checkEpoch).detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
@@ -992,7 +1000,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  }
  if(locked&&(msg==WM_HOTKEY||msg==WM_TIMER||msg==WM_APP+44||msg==WM_APP+45))return 0;
  if(msg==taskbar){registerTray();return 0;}
- if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){SetForegroundWindow(bar);event("focus");}return 0;}
+ if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){ShowWindow(bar,SW_SHOW);SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();

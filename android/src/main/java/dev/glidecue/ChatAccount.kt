@@ -18,7 +18,7 @@ import javax.net.ssl.HttpsURLConnection
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A single workspace. No screen, speech, launcher or command access. */
+/** OAuth and proposal transport only. Execution stays in the review UI. */
 internal class ChatAccount(context: Context) {
     private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val auth = "https://auth.openai.com"
@@ -202,7 +202,7 @@ internal class ChatAccount(context: Context) {
                 } ?: continue
                 check(!closed)
                 if ("error" in callback.queryParameterNames) throw AccountFailure(
-                    if (callback.getQueryParameter("error") == "access_denied") "Permission declined. You can keep using local mode."
+                    if (callback.getQueryParameter("error") == "access_denied") "Permission declined. Reconnect when ready."
                     else "The browser could not complete sign-in. Try again with the same account.")
                 val code = callback.getQueryParameters("code").single()
                 val issued = callback.getQueryParameter("client_id") ?: client ?: error("Missing client")
@@ -242,12 +242,44 @@ internal class ChatAccount(context: Context) {
     fun models(): List<Pair<String,String>> = synchronized(sessionLock) {
         val list = JSONObject(request("$api/models",bearer=access())).getJSONArray("models")
         (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("visibility") == "list" }
-            .map { it.getString("slug") to it.getString("display_name") }
+            .map { it.getString("slug") to it.optString("display_name").ifBlank { it.getString("slug") } }
     }
-    fun ask(model: String, text: String): String = synchronized(sessionLock) {
+    fun ask(model: String, text: String, instructions: String = "Answer the user concisely."): String = synchronized(sessionLock) {
         require(model.isNotBlank() && text.isNotBlank() && text.length <= 3000)
         val message = JSONObject().put("role","user").put("content",text)
-        val body = JSONObject().put("model",model).put("input",JSONArray().put(message)).put("stream",true).put("store",false)
+        val body = JSONObject().put("model",model).put("instructions",instructions).put("input",JSONArray().put(message)).put("stream",true).put("store",false)
         request("$api/responses",body.toString(),access(),true)
     }
+}
+
+internal fun Context.planModel() = getSharedPreferences("account", Context.MODE_PRIVATE)
+    .getString("selectedModel", null).orEmpty()
+
+internal fun Context.choosePlanModel(model: String?) {
+    getSharedPreferences("account", Context.MODE_PRIVATE).edit().putString("selectedModel", model).apply()
+}
+
+internal fun ChatAccount.propose(model: String, goal: String): PhoneResult {
+    val policy = """Return one JSON object. Answer questions with {"answer":"brief answer"}.
+        For one device action reply with {"command":"..."} using only these commands:
+        Open camera, Open settings, Open Wi-Fi, Open APP, Timer for N minutes,
+        Find a place PLACE, Search for QUERY. Use exact user names. No URLs, credentials,
+        sending, payment or destructive steps. Never claim to have acted. Ask if unclear."""
+    val raw = ask(model, goal, policy).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+    return parseProposal(raw)
+}
+
+internal fun parseProposal(raw: String): PhoneResult {
+    val fields = runCatching { JSONObject(raw) }.getOrNull()
+        ?: return PhoneResult.Answer(raw.take(1400))
+    if (fields.length() == 1 && fields.opt("answer") is String)
+        return PhoneResult.Answer(fields.getString("answer").take(1400))
+    if (fields.length() == 1 && fields.opt("command") is String) {
+        val command = fields.getString("command")
+        if (command.length > 300 || command.any { it.isISOControl() } || "://" in command)
+            return PhoneResult.Answer("Try one short command without links.")
+        val action = PhoneCommands.parse(command, emptyList(), null)
+        if (action is PhoneResult.Preview) return action
+    }
+    return PhoneResult.Answer("No supported action found. Try a single task.")
 }
