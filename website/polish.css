@@ -243,3 +243,8 @@ html[data-motion=on] .screen-list button,html[data-motion=on] .chapters button{t
 .play-steps[aria-pressed=true]:before{width:4px;height:12px;border:solid currentColor;border-width:0 3px}
 html[data-motion=on] .play-steps[aria-pressed=true]{background:linear-gradient(90deg,#174ec4 50%,#133761 50%);background-size:200% 100%;animation:tour-progress 5.6s linear infinite}
 @keyframes tour-progress{from{background-position:100% 0}to{background-position:0 0}}
+
+/* Give the transparent Android overlay captures a phone wallpaper. */
+.capture img:is([src$="/bar.png"],[src$="/options.png"]){
+ background:linear-gradient(165deg,#809bc633,#4038754a),url(skyscape.webp) center bottom/cover
+}

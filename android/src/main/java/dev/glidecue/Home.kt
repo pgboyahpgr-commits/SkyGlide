@@ -520,7 +520,7 @@ internal fun Home(host: Main) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("Quick navigation")
-                                                Text("Open common apps, start timers and navigate directly. Private actions and model suggestions need review.",
+                                                Text("Open common apps, start timers and navigate directly. Glide checks suggested actions too. Review private or unfamiliar destinations.",
                                                     style = MaterialTheme.typography.bodySmall)
                                             }
                                             Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
@@ -530,7 +530,7 @@ internal fun Home(host: Main) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("Continuous listening")
-                                                Text("Stay on Home to listen until Stop. During review only Stop is accepted. A new request replaces a pending reply.",
+                                                Text("Say Stop or tap the square to finish. Wait for a reply before the next request. The floating guide stays in one window.",
                                                     style = MaterialTheme.typography.bodySmall)
                                             }
                                             Switch(continuous, { continuous = it; prefs.edit { putBoolean("continuous", it) } },

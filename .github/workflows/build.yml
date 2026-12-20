@@ -239,12 +239,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    # One approved RC17 release. All subsequent pushes only run checks.
-    if: >-
-      github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'push' && github.event.before == '4a4aec5c59e1a8fa4b2c82ec3d03c51d1e1d7ffc' &&
-        github.event.head_commit.message == 'Publish the approved RC17 preview after platform checks'))
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

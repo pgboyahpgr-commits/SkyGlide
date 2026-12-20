@@ -41,9 +41,9 @@
   const result = area.querySelector('#phone-result')
   const replies = {
     math: ['5 miles ≈ 8.05 km'],
-    timer: ['Set a 5-minute timer in Clock?', 'Clock would open here.'],
+    timer: ['Clock would start a 5-minute timer.'],
     camera: ['Open Camera?', 'Camera would open here.'],
-    draft: ['Open Wi-Fi settings?', 'Wi-Fi settings would open here.']
+    draft: ['Wi-Fi settings would open here.']
   }
   let current = examples[0]
   let effect
@@ -77,7 +77,9 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide Home with the Allow microphone button', 'Choose Allow microphone, then tap the mic to speak. You can also type. Home works without Accessibility.'],
+    home: ['Glide Home with the model picker, microphone and Set up Glide button', 'Tap the mic to allow recording, or type a request. Choose Set up Glide to use the floating bar over other apps.'],
+    bar: ['Floating Ask Glide bar with voice and text input', 'Tap the logo over an app. Type a request or tap the mic and say “Scroll down”. Say “Stop” to finish.'],
+    options: ['Glide bar settings with Quick navigation and Draw', 'Tap the sliders to change how Glide navigates. Choose Draw to sketch on the screen, or Hide to put the logo away.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
     settings: ['Android settings with Quick navigation enabled', 'Quick navigation opens common apps directly. Turn it off to review those shortcuts first.']
@@ -90,7 +92,7 @@
     ready: ['SkyGlide is ready', 'Open the bar and try “Draw a line from Start to Stop”. The labels disappear after 30 seconds.'],
     bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
     listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Review sensitive actions before approving.'],
-    settings: ['Windows recording device picker and sample account', 'Choose a microphone and press Test. The level meter shows input without running a command. You can also change your model and manage control sharing.'],
+    settings: ['Windows recording device picker and sample account', 'Replay setup, change models or check your input. Test shows the level and transcript without running a command.'],
     account: ['ChatGPT sign-in panel', 'Connect your plan for ChatGPT replies or continue with local shortcuts. You can test your microphone either way.']
   }
   let pauseTour

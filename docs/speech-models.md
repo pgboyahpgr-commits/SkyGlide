@@ -1,4 +1,4 @@
-> Historical developer notes for older builds. RC16 uses Windows speech and no longer offers a SkyGlide speech model download. See [current setup](../README.md#voice-and-writing).
+> Historical developer notes for older builds. RC17 uses Windows speech and no longer offers a SkyGlide speech model download. See [current setup](../README.md#voice-and-writing).
 
 # Choose a local speech model
 

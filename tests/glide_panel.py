@@ -27,7 +27,7 @@ with sync_playwright() as pw:
         if(op==='personal')return prefs
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
-        if(op==='look')return {id:5,labels:[['Edit',500,350]],title:'Draft'}
+        if(op==='look')return {id:5,labels:window.targets||[['Edit',500,350]],title:'Draft'}
         if(op==='account'){
           const q=JSON.parse(arg)
           if(q.Action==='connect')link=true
@@ -245,6 +245,21 @@ with sync_playwright() as pw:
     submit("Open Calculator")
     expect(el("approve")).to_be_hidden()
     expect(el("performance")).to_contain_text("median")
+    before = act_count()
+    page.evaluate("window.targets=[['Search',410,255],['Pay',345,240],['Send',238,190]]")
+    submit("Click Search")
+    expect(el("approve")).to_be_hidden()
+    page.wait_for_function("n=>calls.filter(c=>c[0]==='act').length===n",arg=before+1)
+    assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1).slice(2,7)")==["click","Search","410","255","invoke"]
+    submit("Click Send")
+    expect(el("approve")).to_be_visible()
+    el("cancel").click()
+    submit("Click Pay")
+    expect(el("message")).to_contain_text("sensitive")
+    page.evaluate("window.targets.push(['Search',120,345])")
+    submit("Click Search")
+    expect(el("message")).to_contain_text("exact name")
+    assert act_count()==before+1
     assert not errors, errors
     browser.close()
     print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")

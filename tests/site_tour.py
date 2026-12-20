@@ -49,7 +49,7 @@ with sync_playwright() as pw:
                 page.locator("#" + decision).click()
             assert page.locator(".console").get_attribute("data-phase") == expected
             page.locator("#reset").click()
-        for key in ["review", "tools", "settings", "home"]:
+        for key in ["bar", "options", "review", "tools", "settings", "home"]:
             button = page.locator("[data-screen=" + key + "]")
             button.focus()
             button.press("Enter")
@@ -84,17 +84,17 @@ with sync_playwright() as pw:
         starts = [round(scene["start"] / 24, 3) for scene in timeline]
         for chapter in page.locator(".chapters button").all():
             assert float(chapter.get_attribute("data-time")) in starts
-        for key, action in [("camera", "cancel"), ("timer", "confirm")]:
+        for key, action in [("camera", "cancel"), ("camera", "confirm")]:
             page.locator("[data-sample=" + key + "]").click()
             page.locator("#phone-" + action).click()
             assert page.locator(".phone-controls").get_attribute("hidden") is not None
-            assert ("Cancelled" if action == "cancel" else "Clock") in page.locator(
+            assert ("Cancelled" if action == "cancel" else "Camera") in page.locator(
                 "#phone-result"
             ).inner_text()
-        page.locator("[data-sample=draft]").press("Enter")
-        assert "Wi-Fi settings?" in page.locator("#phone-result").inner_text()
-        page.locator("#phone-cancel").press("Enter")
-        assert "Cancelled" in page.locator("#phone-result").inner_text()
+        for key, expected in [("timer", "Clock"), ("draft", "Wi-Fi settings")]:
+            page.locator("[data-sample=" + key + "]").press("Enter")
+            assert expected in page.locator("#phone-result").inner_text()
+            assert page.locator(".phone-controls").get_attribute("hidden") is not None
         page.locator("[data-sample=math]").click()
         assert "Example" in page.locator(".phone-demo small").inner_text()
         page.locator("#restricted summary").press("Enter")

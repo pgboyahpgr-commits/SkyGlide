@@ -37,6 +37,12 @@ class InstallerLaunchTest(unittest.TestCase):
             self.assertEqual(item['filename'], r'{app}\SkyGlide.exe')
             self.assertEqual(item['iconfilename'], item['filename'])
 
+    def test_only_interactive_installations_request_setup(self):
+        flag, = [item for item in entries('Registry') if item['valuename'] == 'ShowSetup']
+        self.assertEqual((flag['root'], flag['subkey']), ('HKCU', r'Software\GlideCue'))
+        self.assertEqual((flag['valuetype'], flag['valuedata']), ('dword', '1'))
+        self.assertEqual(flag['check'], 'not WizardSilent')
+
     def test_sign_in_remains_a_separate_opt_in(self):
         startup, = [task for task in entries('Tasks') if task['name'] == 'signin']
         self.assertIn('unchecked', startup['flags'].split())
