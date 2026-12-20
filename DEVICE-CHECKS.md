@@ -2,6 +2,18 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## Optional ChatGPT connection on both platforms
+
+These are functional checks. One request can use plan limits or credits. Use an eligible test account only with the owner's permission. Never record codes, credentials, callback URLs, real questions or account identifiers.
+
+1. Start in local mode with the microphone off. Open ChatGPT from Android home or the Windows panel. Back out without signing in and confirm local controls still work.
+2. Start sign-in. Review the browser address and the requested permissions before continuing. Cancel the first attempt and check that no model list or question form appears.
+3. If the browser offers sign-in without plan access, try it. Expect **Plan access is off** with no model list or question form. Sign out to review permissions again.
+4. With plan access enabled, list available models. Choose one and ask it to reply with the words “Open Camera”. Confirm the answer appears as text and no application launches. The mic should remain off.
+5. Check that **Manage usage** opens ChatGPT. Sign out, reopen the app and check that the previous question, reply and models are gone. If revocation could not be confirmed, review connected apps in ChatGPT settings.
+
+Report each platform and step separately. Simulated replies only check the interface. They cannot establish account eligibility or live model access.
+
 ## Windows
 
 Run **Tools → Test Windows microphone**. Read each phrase once. Check that Pictures stays closed, the active window stays in place and no grid appears. Repeat with a wrong phrase, silence, lock and microphone disconnect. The microphone should stop on exit, timeout or lock. Log confident matches and missed attempts separately. A missing provider callback must leave its metric empty.
