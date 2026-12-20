@@ -804,8 +804,9 @@ function show(state,msg,hint=''){
  if(!(compact&&dockEnabled)&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$(compact?'miniText':'message').animate([{opacity:.15,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
 }
 function view(id){
+ if(id!=='accountPane'&&!$('accountPane').hidden)leaveAccount()
  if(id!=='session')endCheck()
- for(const name of ['main','settings','archive','commands','session','whiteboard'])$(name).hidden=name!==id
+ for(const name of ['main','settings','archive','commands','session','whiteboard','arrival','accountPane'])$(name).hidden=name!==id
  $('mini').hidden=!compact;$('full').hidden=compact
  draw()
 }
@@ -1815,7 +1816,7 @@ function renderCommands(){
  list.replaceChildren()
  for(const [category,phrases] of Object.entries({
  'Windows':['Snap left','Snap right','Maximize','Center this window','List windows','Show desktop','Restore windows'],
- 'Offline answers':['18 times 4','5 miles to km','What time is it?'],
+ 'Offline answers':['5 miles to km','What time is it?'],
  'Text only':['Ask how a binary search works','Follow up with an example'],
  'Try saying':['Where can I find Search?','Circle it','Make the text bigger','The other way','A little further'],
  'Spoken sessions':['Hey SkyGlide, scroll down','Go to sleep','Start hands free','Start local conversation','Follow visible text','Explain as I scroll','Watch this window','Stop listening'],
@@ -1927,7 +1928,84 @@ $('historyBtn').onclick=()=>{
 $('clear').onclick=()=>{discardWorkspace();lastChat=[];searchContext=null;recent=[];timings.clear();history=[];$('log').textContent='Session cleared.';$('heard').textContent='';show('Ready','What can I do for you?')}
 $('back').onclick=()=>view('main')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){stop();compact=false;view('main')}})
-call('tour').then(value=>{offerTour=value==='new'})
+const firstRun=call('tour').catch(()=>null)
+const steps=[
+ ['Welcome to SkyGlide','Control your computer','Speak or type to arrange windows, find a control or point out a detail. Start with your microphone off.','Get started'],
+ ['Choose what to share','Screen access','Local commands work without sending screen images. Review any image before sharing it with a provider.','Continue'],
+ ['Bring Glide back','Ctrl + Shift + Space','Press the shortcut to open the bar. Ctrl + Shift + D toggles the microphone. Stop ends a task.','Open SkyGlide']
+]
+let arrivalIndex=0
+function arrival(index){
+ arrivalIndex=index
+ const [title,sample,note,next]=steps[index]
+ $('arrivalTitle').textContent=title
+ $('flightSample').lastElementChild.textContent=sample
+ $('arrivalNote').textContent=note
+ $('arrivalNext').textContent=next
+ compact=false;view('arrival')
+ if(index&&!quietMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  $('flightSample').animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:280})
+}
+function chooseLocal(){
+ endTour();compact=false;view('main')
+ show('Local mode','What can I do on your PC?',hasBundledPlanner?'Whisper and Qwen are available in Tools.':'Type a request or tap the mic.')
+ $('text').focus()
+}
+$('arrivalNext').onclick=()=>arrivalIndex===steps.length-1?chooseLocal():arrival(arrivalIndex+1)
+$('useLocal').onclick=chooseLocal
+let accountEpoch=0
+const planButtons=['connectPlan','listPlan','sendPlan','logoutPlan','switchPlan']
+function leaveAccount(){
+ accountEpoch++
+ $('planText').value='';$('identity').textContent='';$('accountReply').textContent=''
+ $('choicePlan').replaceChildren();$('planQuestion').hidden=true
+ $('planControls').hidden=$('switchPlan').hidden=true
+ $('connectPlan').hidden=false
+}
+async function accountTask(Action){
+ if($('accountPane').hidden)return
+ const ticket=++accountEpoch
+ const payload={Action}
+ if(Action==='ask'){
+  payload.Model=$('choicePlan').value
+  payload.Text=$('planText').value.trim()
+  if(!payload.Model||!payload.Text)return
+ }
+ planButtons.forEach(id=>$(id).disabled=true)
+ $('accountReply').textContent=Action==='connect'?'Finish in your browser, then return to SkyGlide.':'Checking…'
+ try{
+  const data=JSON.parse(await call('account',JSON.stringify(payload)))
+  if(ticket!==accountEpoch)return
+  if(typeof data.Label==='string'){
+   $('identity').textContent=data.Label
+   $('connectPlan').hidden=!!data.Label
+   $('planControls').hidden=!data.Label
+   $('switchPlan').hidden=!!data.Label||!data.Registered
+   if(!data.Label){$('planText').value='';$('planQuestion').hidden=true;$('choicePlan').replaceChildren()}
+  }
+  if(Action==='models'){
+   $('choicePlan').replaceChildren(...(data.Models||[]).map(m=>new Option(m.display_name,m.Slug)))
+   $('planQuestion').hidden=!$('choicePlan').options.length
+  }
+  $('accountReply').textContent=data.Answer||data.Notice||''
+ }catch{
+  if(ticket===accountEpoch)$('accountReply').textContent='Couldn’t finish. Check your connection and the SkyAccount installation.'
+ }finally{
+  if(ticket===accountEpoch)planButtons.forEach(id=>$(id).disabled=false)
+ }
+}
+$('backLocal').onclick=()=>{leaveAccount();stop(true);compact=false;view('main')}
+$('linkChat').onclick=$('accountOpen').onclick=async()=>{
+ if(busy||pending||sharing||listening||watching||talk||live||!$('endCloudVoice').hidden){
+  show('Finish your task','Stop voice and screen sharing before opening ChatGPT.');return
+ }
+ endTour();leaveAccount();compact=false;view('accountPane');accountTask('status')
+}
+$('connectPlan').onclick=()=>accountTask('connect')
+$('listPlan').onclick=()=>accountTask('models')
+$('logoutPlan').onclick=()=>accountTask('logout')
+$('switchPlan').onclick=()=>accountTask('forget')
+$('planQuestion').onsubmit=e=>{e.preventDefault();accountTask('ask')}
 const initialGeneration=gen
 const loadedPersonal=call('personal').catch(()=>null)
 Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').catch(()=>false),call('speechSmallAvailable').catch(()=>false),call('bundledPlanner').catch(()=>false)]).then(([title,c,data,available,small,planner])=>{
@@ -1945,6 +2023,9 @@ Promise.all([call('init'),call('config'),loadedPersonal,call('embeddedSpeech').c
   if(!saved.inputDevice&&saved.voiceModel!=='small')saved.speechInput='windows'
  }
  current=title;applyConfig(c,true)
+ firstRun.then(value=>{
+  if(value==='new'&&gen===initialGeneration&&!listening&&!busy&&compact&&!saved.launchMic&&!saved.standby)arrival(0)
+ })
  if((saved.standby||saved.launchMic)&&speechRoute()!=='whisper'&&c?.flags&&!listening&&!busy&&gen===initialGeneration){
   startupOnly=!!saved.launchMic;hands=false;setMic(true)
  }

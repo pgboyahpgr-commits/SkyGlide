@@ -153,18 +153,20 @@ void paintDock(HWND h){
  outline.AddArc(dockWidth-43,1,42,42,270.f,180.f);outline.CloseFigure();
  Pen edge(Color(65,73,83),1.f);g.DrawPath(&edge,&outline);
 
- // Original six-lobed companion. No imported image or indefinite ambient
+ // SkyGlide mark with no indefinite ambient
  // animation: only measured input moves the listening halo, never the text.
  const float level=(listening&&!reduced)?clamp(meter.level,0.f,1.f):0.f;
  const float ox=26.f,oy=22.f;
  const bool overMic=dockHot==DockPart::Mic;
  if(overMic){SolidBrush ho(Color(50,58,71));g.FillEllipse(&ho,8,4,36,36);}
  if(listening){
-  SolidBrush halo(Color(35+int(level*55),255,150,75));
+  SolidBrush halo(Color(75+int(level*115),86,181,255));
   float radius=13.7f+level*3.f;
   g.FillEllipse(&halo,ox-radius,oy-radius,2*radius,2*radius);
  }
- drawEmber(g,listening,!listening,false,(!reduced&&overMic)?-.75f:0.f);
+ SolidBrush blue(Color(36,91,224));
+ g.FillEllipse(&blue,12,8,28,28);
+ drawJoy(g,16.f,12.f-((!reduced&&overMic)?.75f:0.f)-level,21.f);
  FontFamily family(L"Segoe UI");
  Font body(&family,13.f,FontStyleRegular,UnitPixel),caption(&family,10.f,FontStyleRegular,UnitPixel),button(&family,12.f,FontStyleRegular,UnitPixel);
  SolidBrush ink(Color(239,243,248)),muted(Color(181,193,200));

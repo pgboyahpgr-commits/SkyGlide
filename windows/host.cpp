@@ -524,6 +524,14 @@ void bridge(const char* id,const char* raw,void*){
   endWatch();halt();++micEpoch;checkEpoch=-1;listening=false;meter={};
   done(launchSettings(true)?"true":"false");return;
  }
+ if(op=="account"){
+  if(listening||dockTalk||watch.hwnd||armed){bad("Stop voice and sharing before opening ChatGPT.");return;}
+  thread([seq=string(id),request=arg,gen=int(epoch)](){
+   string result=BundledPlan::account(request,gen);
+   bool ok=gen==epoch&&!result.empty();
+   reply(web,seq.c_str(),ok?0:1,quote(ok?result:"Account request interrupted. Check SkyAccount.exe is installed.").c_str());
+  }).detach();return;
+ }
  if(op=="preferences"){done(launchSettings()?"true":"false");return;}
  if(op=="tour"){
  DWORD flag=0,n=sizeof flag;

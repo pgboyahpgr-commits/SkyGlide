@@ -5,8 +5,8 @@ AppName=SkyGlide
 AppVersion=0.12.0
 VersionInfoProductTextVersion=0.12.0
 #else
-AppVersion=0.12.0-rc.3
-VersionInfoProductTextVersion=0.12.0-rc.3
+AppVersion=0.12.0-rc.9
+VersionInfoProductTextVersion=0.12.0-rc.9
 #endif
 VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
@@ -39,6 +39,8 @@ Source: "..\dist\Windows\llama.cpp-LICENSE.txt"; DestDir: "{app}"; Flags: ignore
 Source: "update.ps1"; DestDir: "{app}"
 Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\SkyAccount.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\Go-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\webview.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Windows\WebviewPy-License.txt"; DestDir: "{app}"
 Source: "..\dist\Windows\LICENSE"; DestDir: "{app}"

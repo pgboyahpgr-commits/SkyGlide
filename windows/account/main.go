@@ -1,0 +1,364 @@
+// SkyAccount handles one explicit request over inherited pipes. No credentials
+// are returned to the WebView, written to logs or put on the command line.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const auth = "https://auth.openai.com"
+const api = "https://api.openai.com/v1"
+
+var client = &http.Client{Timeout: 75 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var invalid = errors.New("invalid response")
+var codec = base64.RawURLEncoding
+
+type profile struct {
+	Host, Client, Subject, Label, ID, Access, Refresh, Scope string
+	Until                                                    int64
+}
+type request struct{ Action, Model, Text string }
+type model struct {
+	Slug       string
+	Name       string `json:"display_name"`
+	Visibility string
+}
+type result struct {
+	Label, Answer, Notice string
+	Registered            bool
+	Models                []model
+}
+type grant struct {
+	Access  string `json:"access_token"`
+	ID      string `json:"id_token"`
+	Refresh string `json:"refresh_token"`
+	Scope   string
+	Expires int64 `json:"expires_in"`
+}
+
+func must(err error) {
+	if err != nil {
+		panic(invalid)
+	}
+}
+func need(ok bool) {
+	if !ok {
+		panic(invalid)
+	}
+}
+func random() string {
+	var b [32]byte
+	_, err := rand.Read(b[:])
+	must(err)
+	return codec.EncodeToString(b[:])
+}
+func sum(s string) []byte { v := sha256.Sum256([]byte(s)); return v[:] }
+func requestHTTP(endpoint string, body string, token string) (io.ReadCloser, error) {
+	method := "GET"
+	if body != "" {
+		method = "POST"
+	}
+	req, err := http.NewRequest(method, endpoint, strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		typ := "application/x-www-form-urlencoded"
+		if endpoint == api+"/responses" {
+			typ = "application/json"
+		}
+		req.Header.Set("Content-Type", typ)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != 200 {
+		res.Body.Close()
+		return nil, invalid
+	}
+	return res.Body, nil
+}
+func read(endpoint string, form url.Values, token string, out any) {
+	body, err := requestHTTP(endpoint, form.Encode(), token)
+	must(err)
+	defer body.Close()
+	must(json.NewDecoder(io.LimitReader(body, 4<<20)).Decode(out))
+}
+
+func verify(raw, issued, nonce string) (string, string) {
+	parts := strings.Split(raw, ".")
+	need(len(parts) == 3)
+	decode := func(s string) []byte { v, e := codec.DecodeString(s); must(e); return v }
+	var header struct{ Kid, Alg string }
+	must(json.Unmarshal(decode(parts[0]), &header))
+	need(header.Alg == "RS256" && header.Kid != "")
+	var keys struct {
+		Keys []struct{ Kty, Kid, E, N string }
+	}
+	read(auth+"/.well-known/jwks.json", nil, "", &keys)
+	verified := false
+	for _, k := range keys.Keys {
+		if k.Kty != "RSA" || k.Kid != header.Kid {
+			continue
+		}
+		key := rsa.PublicKey{N: new(big.Int).SetBytes(decode(k.N)), E: int(new(big.Int).SetBytes(decode(k.E)).Int64())}
+		must(rsa.VerifyPKCS1v15(&key, crypto.SHA256, sum(parts[0]+"."+parts[1]), decode(parts[2])))
+		verified = true
+		break
+	}
+	need(verified)
+	var c struct {
+		Sub, Email, Iss, Nonce, Azp string
+		Aud                         any
+		Exp                         int64
+	}
+	must(json.Unmarshal(decode(parts[1]), &c))
+	audience := c.Aud == issued
+	if list, ok := c.Aud.([]any); ok {
+		for _, a := range list {
+			if a == issued {
+				audience = true
+			}
+		}
+	}
+	need(audience && (c.Azp == "" || c.Azp == issued) && c.Iss == auth && c.Sub != "" && c.Exp > time.Now().Unix() && (nonce == "" || c.Nonce == nonce))
+	if c.Email == "" {
+		c.Email = "Connected account"
+	}
+	return c.Sub, c.Email
+}
+func (p *profile) exchange(v url.Values, nonce string) {
+	v.Set("client_id", p.Client)
+	v.Set("resource", api)
+	var g grant
+	read(auth+"/api/accounts/oauth/token", v, "", &g)
+	need(g.Access != "" && g.Expires > 0)
+	if nonce != "" || g.ID != "" {
+		subject, label := verify(g.ID, p.Client, nonce)
+		need(p.Subject == "" || subject == p.Subject)
+		p.Subject = subject
+		p.Label = label
+		p.ID = g.ID
+	}
+	if g.Refresh != "" || nonce != "" {
+		p.Refresh = g.Refresh
+	}
+	if g.Scope != "" || nonce != "" {
+		p.Scope = g.Scope
+	}
+	p.Access = g.Access
+	p.Until = time.Now().Unix() + g.Expires
+	p.save()
+}
+func (p *profile) connect() {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	must(err)
+	defer ln.Close()
+	callback := "http://" + ln.Addr().String() + "/auth/callback"
+	state, nonce, verifier := random(), random(), random()
+	args := url.Values{"client_id": {p.Client}, "ext_agent_host_id": {p.Host}, "response_type": {"code"}, "redirect_uri": {callback},
+		"scope": {"openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"}, "resource": {api}, "state": {state}, "nonce": {nonce},
+		"code_challenge_method": {"S256"}, "code_challenge": {codec.EncodeToString(sum(verifier))}}
+	if p.Client == "" {
+		args.Set("client_id", "dynamic_agent_client")
+		args.Set("agent_name_hint", "SkyGlide")
+	}
+	ch := make(chan url.Values, 1)
+	srv := &http.Server{ReadTimeout: 4 * time.Second, WriteTimeout: 4 * time.Second, MaxHeaderBytes: 16384, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.Method != "GET" || r.Host != ln.Addr().String() || r.URL.Path != "/auth/callback" || len(q["state"]) != 1 || q.Get("state") != state {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprint(w, "Return to SkyGlide to check your connection.")
+		select {
+		case ch <- q:
+		default:
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	openBrowser(auth + "/api/accounts/authorize?" + args.Encode())
+	select {
+	case q := <-ch:
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		srv.Shutdown(ctx)
+		need(!q.Has("error") && len(q["code"]) == 1 && q.Get("code") != "")
+		id := q.Get("client_id")
+		if p.Client == "" {
+			need(id != "" && id != "dynamic_agent_client")
+			p.Client = id
+			p.save()
+		} else {
+			need(id == "" || id == p.Client)
+		}
+		p.exchange(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "code_verifier": {verifier}, "redirect_uri": {callback}}, nonce)
+	case <-time.After(180 * time.Second):
+		panic(invalid)
+	}
+}
+func (p *profile) access() string {
+	need(p.Access != "")
+	if p.Until <= time.Now().Unix()+90 {
+		need(p.Refresh != "")
+		p.exchange(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {p.Refresh}}, "")
+	}
+	need(strings.Contains(" "+p.Scope+" ", " chatgpt.tokens.use.direct "))
+	return p.Access
+}
+func (p *profile) logout() bool {
+	confirmed := false
+	if p.Refresh != "" {
+		v := url.Values{"token": {p.Refresh}, "token_type_hint": {"refresh_token"}, "client_id": {p.Client}}
+		for i := 0; i < 2; i++ {
+			body, e := requestHTTP(auth+"/api/accounts/oauth/revoke", v.Encode(), "")
+			if e == nil {
+				body.Close()
+				confirmed = true
+				break
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	*p = profile{Host: p.Host, Client: p.Client, Subject: p.Subject}
+	p.save()
+	return confirmed
+}
+func stream(r io.Reader) (string, error) {
+	s := bufio.NewScanner(r)
+	s.Buffer(nil, 2<<20)
+	var reply strings.Builder
+	for s.Scan() {
+		if !bytes.HasPrefix(s.Bytes(), []byte("data:")) {
+			continue
+		}
+		var ev struct{ Type, Delta string }
+		if json.Unmarshal(s.Bytes()[5:], &ev) != nil {
+			return "", invalid
+		}
+		switch ev.Type {
+		case "response.output_text.delta", "response.refusal.delta":
+			reply.WriteString(ev.Delta)
+		case "response.completed":
+			if reply.Len() > 0 {
+				return reply.String(), nil
+			}
+			return "", invalid
+		case "response.failed", "error", "response.incomplete":
+			return "", invalid
+		}
+		if reply.Len() > 60000 {
+			return "", invalid
+		}
+	}
+	return "", invalid
+}
+func path() string {
+	dir, err := os.UserConfigDir()
+	must(err)
+	return filepath.Join(dir, "SkyGlide", "account.bin")
+}
+func (p *profile) save() {
+	data, e := json.Marshal(p)
+	must(e)
+	dest := path()
+	must(os.MkdirAll(filepath.Dir(dest), 0700))
+	tmp, e := os.CreateTemp(filepath.Dir(dest), "session-")
+	must(e)
+	defer os.Remove(tmp.Name())
+	_, e = tmp.Write(protect(data, true))
+	must(e)
+	must(tmp.Close())
+	must(os.Rename(tmp.Name(), dest))
+}
+func main() {
+	defer func() {
+		if recover() != nil {
+			fmt.Print(`{"Notice":"Check your connection, eligibility and plan access. If needed, sign out and reconnect."}`)
+		}
+	}()
+	var q request
+	must(json.NewDecoder(io.LimitReader(os.Stdin, 16384)).Decode(&q))
+	var p profile
+	raw, err := os.ReadFile(path())
+	if err == nil {
+		must(json.Unmarshal(protect(raw, false), &p))
+	} else if !os.IsNotExist(err) {
+		panic(invalid)
+	}
+	var out result
+	switch q.Action {
+	case "status":
+	case "connect":
+		need(p.Access == "")
+		if p.Host == "" {
+			b := sum(random())
+			b[6] = b[6]&15 | 64
+			b[8] = b[8]&63 | 128
+			p.Host = fmt.Sprintf("urn:uuid:%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:16])
+			p.save()
+		}
+		p.connect()
+	case "logout":
+		if !p.logout() {
+			out.Notice = "Cleared locally. Check the connection in ChatGPT Settings."
+		}
+	case "forget":
+		need(p.Access == "")
+		p = profile{Host: p.Host}
+		p.save()
+	case "models":
+		var list struct{ Models []model }
+		read(api+"/models", nil, p.access(), &list)
+		for _, m := range list.Models {
+			if m.Visibility == "list" && m.Slug != "" {
+				out.Models = append(out.Models, m)
+			}
+		}
+		if len(out.Models) == 0 {
+			out.Notice = "No eligible models available."
+		}
+	case "ask":
+		need(q.Model != "" && strings.TrimSpace(q.Text) != "")
+		data, e := json.Marshal(map[string]any{"model": q.Model, "store": false, "stream": true, "input": []map[string]string{{"role": "user", "content": q.Text}}})
+		must(e)
+		body, e := requestHTTP(api+"/responses", string(data), p.access())
+		must(e)
+		defer body.Close()
+		out.Answer, e = stream(body)
+		must(e)
+	default:
+		panic(invalid)
+	}
+	out.Label = p.Label
+	out.Registered = p.Client != ""
+	data, err := json.Marshal(out)
+	must(err)
+	os.Stdout.Write(data)
+}

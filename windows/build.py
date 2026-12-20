@@ -11,6 +11,11 @@ out=root/'dist'/'Windows'
 out.mkdir(exist_ok=True,parents=True)
 (out/'panel.html').write_text(doc,encoding='utf-8')
 if '--ui' in sys.argv: sys.exit()
+# The optional account helper has no external Go dependencies.
+subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags=-s -w','-o',str(out/'SkyAccount.exe'),'.'],
+               cwd=root/'windows'/'account',env=dict(os.environ, GOOS='windows',GOARCH='amd64',CGO_ENABLED='0'),check=True)
+shutil.copy(pathlib.Path(subprocess.check_output(['go','env','GOROOT'],text=True).strip())/'LICENSE',out/'Go-LICENSE.txt')
+
 with tempfile.TemporaryDirectory() as td:
     if 'WHEEL' in os.environ: wheel=pathlib.Path(os.environ['WHEEL'])
     else:
@@ -30,5 +35,5 @@ for name in ['README.md','PRIVACY.md','ROADMAP.md','LICENSE','NOTICE.txt']:
     if (root/name).exists(): shutil.copy(root/name,out)
 # Never package a previous recording, a local key or any unrelated build output.
 with zipfile.ZipFile(root/'dist'/'SkyGlide-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as archive:
-    for name in ['SkyGlide.exe','webview.dll','WebviewPy-License.txt','README.md','PRIVACY.md','ROADMAP.md','LICENSE','NOTICE.txt']:
+    for name in ['SkyGlide.exe','SkyAccount.exe','Go-LICENSE.txt','webview.dll','WebviewPy-License.txt','README.md','PRIVACY.md','ROADMAP.md','LICENSE','NOTICE.txt']:
         if (out/name).exists(): archive.write(out/name,'Windows/'+name)

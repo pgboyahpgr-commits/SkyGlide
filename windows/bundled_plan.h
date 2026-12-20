@@ -32,12 +32,9 @@ bool installed(){
    !(m.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&!m.nFileSizeHigh&&m.nFileSizeLow==modelSize;
 }
 mutex flight;
-string classify(const string& request,int clauses,int gen){
- unique_lock<mutex> one(flight,try_to_lock);
- if(!one.owns_lock()||gen!=epoch||clauses<1||clauses>4||!LocalPlan::valid(request)||!installed())return {};
- auto exe=LocalVoice::path(L"SkyPlan.exe"),model=LocalVoice::path(modelFile);
- // Send the user's utterance through stdin, never as an argument or on disk.
- wstring args=L"\""+exe+L"\" \""+model+L"\" "+to_wstring(clauses);
+// Run an installed helper in a kill-on-close job with only two inherited pipes.
+string exchangeWithWorker(const wstring& exe,wstring args,const string& request,int gen,
+                          size_t cap,ULONGLONG timeout){
  SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE};
  Handle childIn,parentIn,parentOut,childOut,job,process,primary;
  if(!CreatePipe(&childIn.h,&parentIn.h,&security,0)||
@@ -72,13 +69,13 @@ string classify(const string& request,int clauses,int gen){
  if(!WriteFile(parentIn.h,line.data(),DWORD(line.size()),&count,nullptr)||count!=line.size())return {};
  parentIn.reset();
  string output;
- const auto until=GetTickCount64()+18000;
+ const auto until=GetTickCount64()+timeout;
  while(gen==epoch&&GetTickCount64()<until){
   DWORD available=0;
   if(PeekNamedPipe(parentOut.h,nullptr,0,nullptr,&available,nullptr)&&available){
-   if(output.size()+available>128)return {};
-   char chunk[128];
-   if(!ReadFile(parentOut.h,chunk,available,&count,nullptr))return {};
+   if(output.size()+available>cap)return {};
+   char chunk[4096];
+   if(!ReadFile(parentOut.h,chunk,min<DWORD>(available,4096),&count,nullptr))return {};
    output.append(chunk,count);
    continue;
   }
@@ -89,10 +86,27 @@ string classify(const string& request,int clauses,int gen){
    DWORD code=1;
    if(gen!=epoch||!GetExitCodeProcess(process.h,&code)||code||output.empty()||
       output.front()!='{'||output.back()!='}')return {};
-   return "{\"done\":true,\"message\":{\"content\":"+quote(output)+"}}";
+   return output;
   }
   if(wait!=WAIT_TIMEOUT)return {};
  }
  return {};
+}
+string classify(const string& request,int clauses,int gen){
+ unique_lock<mutex> one(flight,try_to_lock);
+ if(!one.owns_lock()||gen!=epoch||clauses<1||clauses>4||!LocalPlan::valid(request)||!installed())return {};
+ auto exe=LocalVoice::path(L"SkyPlan.exe"),model=LocalVoice::path(modelFile);
+ // Send the user's utterance through stdin, never as an argument or on disk.
+ wstring args=L"\""+exe+L"\" \""+model+L"\" "+to_wstring(clauses);
+ auto output=exchangeWithWorker(exe,args,request,gen,128,18000);
+ if(output.empty())return {};
+   return "{\"done\":true,\"message\":{\"content\":"+quote(output)+"}}";
+}
+mutex accountLock;
+string account(const string& request,int gen){
+ unique_lock<mutex> one(accountLock,try_to_lock);
+ if(!one.owns_lock()||gen!=epoch||request.empty()||request.size()>3900)return {};
+ auto exe=LocalVoice::path(L"SkyAccount.exe");
+ return exchangeWithWorker(exe,L"\""+exe+L"\"",request,gen,524288,270000);
 }
 }
