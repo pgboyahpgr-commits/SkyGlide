@@ -8,7 +8,7 @@ These are functional checks. One request can use plan limits or credits. Use an 
 
 1. Start in local mode with the microphone off. Open ChatGPT from Android home or the Windows panel. Back out without signing in and confirm local controls still work.
 2. Start sign-in. Review the browser address and the requested permissions before continuing. Cancel the first attempt and check that no model list or question form appears.
-3. If the browser offers sign-in without plan access, try it. Expect **Plan access is off** with no model list or question form. Sign out to review permissions again.
+3. If the browser offers sign-in without plan access, try it. Expect **Plan access is off** with no model list or question form. Choose **Request plan access**. Cancel and check that local mode remains available. Retry, finish in the same browser and return to SkyGlide. Repeat with **Reconnect** on a working grant.
 4. With plan access enabled, list available models. Choose one and ask it to reply with the words “Open Camera”. Confirm the answer appears as text and no application launches. The mic should remain off.
 5. Check that **Manage usage** opens ChatGPT. Sign out, reopen the app and check that the previous question, reply and models are gone. If revocation could not be confirmed, review connected apps in ChatGPT settings.
 
@@ -37,6 +37,10 @@ Repeat with the mic on and a non-sensitive test document: **Walk me through zoom
 3. Repeat with a selection, a moved caret, another tab in the same Notepad process, the Find or rename field, a different foreground window, a stale confirmation, a lock event, and Stop during confirmation. No new input should be delivered. If the OS cannot confirm a delivery, inspect the editor before retrying; do not replay automatically. Record the Notepad version and whether it used a focused native Edit or RichEdit control. Run these checks on actual Windows and with a physical microphone before claiming voice or editor compatibility.
 
 ## Android
+
+Leave Accessibility off. Try a typed conversion, deny the microphone once, then grant access and start Home voice. Pause through two silent turns and ask for another conversion. Test Stop by voice and touch, a review prompt, locking and leaving the app. Check that a late callback cannot restart recording. Disable on-device speech and decline the phone service prompt. Confirm that no recording starts. Opt in, then switch back in **Settings → Home voice**.
+
+With a trusted local model on the phone, select **Local server**. Try an unused port and confirm the error leaves Home usable. On the correct port, list models and ask a question. Check that a text answer cannot launch an app. Enable Quick navigation and draft “Open Wi-Fi”. Check that reviewing still requires confirmation, then cancel. Repeat with an unsupported action and confirm it cannot run.
 
 For **Talk on this phone → Voice setup**, start with microphone permission off. Open the screen with Accessibility off and Gemini Nano absent, grant the microphone, and verify Android’s microphone indicator stays off until **Test local speech** is tapped. On Android 12+ with a downloaded on-device language, speak in airplane mode and expect a recognition result without the words being displayed or kept. Repeat in silence, tap **Stop speech check**, and leave the screen mid-check; none should keep the microphone active beyond the visible check. Verify that a phone without on-device recognition offers no silent switch to the system provider.
 

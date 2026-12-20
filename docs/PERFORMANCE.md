@@ -8,7 +8,7 @@ Run `node tools/benchmark-commands.js` from the repo root. It warms up the Windo
 
 ## Windows desktop response
 
-In the [RC9 build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50592245682), the scripted desktop test measured a median of **11 ms** and a p95 of **90 ms** over nine actions on the hosted Windows runner. These values cover the interval between Working and Listening or Next step. They exclude recognition and rendering. With nine observations the p95 reflects the slowest action. The desktop-capture artifact contains timings.json and timeline.log.
+In the [RC11 build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50620312646), the scripted desktop test measured a median of **14 ms** and a p95 of **82 ms** over nine actions on the hosted Windows runner. These values cover the interval between Working and Listening or Next step. They exclude recognition and rendering. With nine observations the p95 reflects the slowest action. The desktop-capture artifact contains timings.json and timeline.log.
 
 ## Real devices
 
