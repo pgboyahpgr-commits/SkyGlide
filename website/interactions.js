@@ -77,10 +77,10 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide Home with ChatGPT and the voice button', 'Tap a model in Settings to use it on Home. Type or speak a request, then review the action. Home works without Accessibility.'],
+    home: ['SkyGlide Home with the Allow microphone button', 'Choose Allow microphone, then tap the mic to speak. You can also type. Home works without Accessibility.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
-    settings: ['Model, screen access and microphone options', 'Choose Home voice to switch speech services. Phone speech may send audio to the provider.']
+    settings: ['Android settings with Quick navigation enabled', 'Quick navigation opens common apps directly. Turn it off to review those shortcuts first.']
   }
   const panels = {
     welcome: ['SkyGlide welcome with a listening example', 'The animated welcome shows how listening works. Your microphone stays off until you turn it on.'],

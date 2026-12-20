@@ -10,14 +10,14 @@ Use your voice or keyboard to open apps, arrange windows or write labels on the 
 
 **RC16** adds microphone setup, recovery after a device change, quick navigation and animated screen labels. SkyGlide uses Windows speech without a separate model download. See [build checks](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml) and [all previews](https://github.com/sivasaiboggu/SkyGlide/releases) for newer versions.
 
-**Published downloads below are RC15.** Get RC16 build artifacts from [Build and check](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml). The setup and voice instructions below describe the RC16 source.
+**[RC16 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.16)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50653437228)
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.16/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.16/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.15)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.16/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.16)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
