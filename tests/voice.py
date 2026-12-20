@@ -46,7 +46,7 @@ try:
     assert status in (1, 2) and b'american' in result.value.lower()
     assert engine.sky_decode(ctx, bytes(32000), 16000, b'en', result, len(result), None, None) == 0
     assert not result.value
-    passed = 0
+    passed = recognized = 0
     clips = list(fixtures.glob('*.wav'))
     for path in clips:
         with wave.open(str(path)) as audio:
@@ -56,9 +56,11 @@ try:
         status = engine.sky_decode(ctx, pcm, len(pcm)//2, b'en', result, len(result), None, None)
         matched = status == 2 and result.value.decode().lower().strip().rstrip('.!?') == path.stem
         # Wake and cancellation fixtures must not mask a navigation regression.
+        recognized += matched
         passed += matched and path.stem in ('open pictures', 'scroll down', 'show grid')
         print('Voice check synthetic', path.stem, status, result.value, round(time.monotonic()-start, 3))
     if clips:
+        print("Exact confident matches on synthetic clips", recognized, "of", len(clips))
         assert passed >= 1, 'No synthetic navigation commands matched confidently'
 finally:
     engine.sky_close(ctx)

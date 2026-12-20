@@ -10,7 +10,14 @@ import android.speech.SpeechRecognizer
 
 internal fun localSpeechRequest(language: String, partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    if (language.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.ifBlank { java.util.Locale.getDefault().toLanguageTag() })
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,
+            arrayListOf("SkyGlide", "Calculator", "Search", "scroll down", "scroll up", "set a timer"))
+    }
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial)
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
 }

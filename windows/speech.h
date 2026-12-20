@@ -1,5 +1,6 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
 #include "voice/capture_watch.h"
+#include "voice/audio_frames.h"
 namespace Speech {
 string request(bool decode,string body,int generation){
  Handle session{WinHttpOpen(L"SkyGlide/0.12",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
@@ -45,18 +46,12 @@ string multipart(const string& pcm,const string& language){
  return part+"language\"\r\n\r\n"+language+"\r\n"+part+"response_format\"\r\n\r\njson\r\n"+
    part+"file\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n"+wav+"\r\n--SkyGlideAudioBoundary--\r\n";
 }
-// Track the idle noise floor only between utterances. A lower release
-// threshold keeps quieter syllables in the same utterance.
-struct VoiceGate {
- float floor=105.f;
- int onset() const {return clamp(int(floor*3.2f),135,1000);}
- bool start(int volume){
-  if(volume>onset())return true;
-  floor+=.035f*(min(volume,400)-floor);
-  return false;
- }
- bool voiced(int volume) const {return volume>onset()*2/3;}
-};
+// Tune between 600 and 800 ms without changing the interface.
+int endpointMs(){
+ wchar_t value[8]{};
+ DWORD n=GetEnvironmentVariableW(L"SKYGLIDE_END_SILENCE_MS",value,8);
+ return n==3?clamp(_wtoi(value),600,800):650;
+}
 // Enumerate active capture endpoints only. IDs stay inside the local panel.
 string inputs(){
  Com<IMMDeviceEnumerator> api;
@@ -142,13 +137,13 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  short frame[160]{};unsigned used=0;
  bool ok=true,running=true;
- const UINT original=preferredInput();
+ const UINT original=defaultInput();
  auto lastCheck=GetTickCount64();
  bool changed=false;
  while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
-  if(!playback&&choice.empty()&&GetTickCount64()-lastCheck>=1000){
+  if(!playback&&choice.empty()&&GetTickCount64()-lastCheck>=350){
    lastCheck=GetTickCount64();
-   if(preferredInput()!=original){changed=true;break;}
+   if(defaultInput()!=original){changed=true;break;}
   }
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){ok=false;break;}
@@ -165,7 +160,9 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
     if(FAILED(hr=capture->ReleaseBuffer(frames)))ok=false;
     break;
    }
-   if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)used=0;
+   if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY){
+    used=0;invalidate();
+   }
    const bool silent=status&AUDCLNT_BUFFERFLAGS_SILENT;
    if(!silent&&!bytes){
     capture->ReleaseBuffer(frames);ok=false;break;
@@ -214,57 +211,53 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    return;
   }
  }
- if(language!="te"&&language!="hi"&&language!="en")language="auto";
+ if(language!="te"&&language!="hi"&&language!="en")language="en";
  WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
- VoiceGate gate;VoiceAnchor anchor{};
- auto invalidate=[&](){if(engine)++engine->revision;};
- string pre,clip;int silence=0,voiced=0;unsigned index=0;bool previewed=false;
+ VoiceCapture::Detector gate(endpointMs());VoiceAnchor anchor{};
+ string pre,clip;
+ unsigned index=0;
+ auto invalidate=[&](){
+  if(engine)++engine->revision;
+  SecureZeroMemory(clip.data(),clip.size());SecureZeroMemory(pre.data(),pre.size());
+  pre.clear();clip.clear();gate=VoiceCapture::Detector(gate.endpoint*10);
+ };
  auto consume=[&](const short* samples,DWORD length){
-  int volume=0;
-  for(DWORD j=0;j<length/2;j++)volume+=abs(int(samples[j]));
-  index++;
-  volume/=160;
-  if(index%2==0||(clip.empty()&&volume>gate.onset()))post("level",to_string(min(100,volume/15)),id);
-  if(meterOnly)return;
-  if(!*decoding){
-   bool onset=clip.empty()&&gate.start(volume);
-   if(clip.empty()){
-    if(onset){
-     if(engine)anchor={GetForegroundWindow(),voiceFocusEpoch.load(),epoch.load()};
-     clip.swap(pre);previewed=false;post("soundStart","",id);
-    }
-    else{pre.append((const char*)samples,length);if(pre.size()>6400)pre.erase(0,pre.size()-6400);}
+  if(length!=320)return;
+  auto event=gate.feed(samples);
+  using D=VoiceCapture::Detector;
+  if(++index%3==0||event==D::start)post("level",to_string(min(100,gate.level/15)),id);
+  if(meterOnly||*decoding)return;
+  if(event==D::idle){
+   pre.append((const char*)samples,length);
+   if(pre.size()>D::preRollBytes)pre.erase(0,pre.size()-D::preRollBytes);
+   return;
+  }
+  if(event==D::start){
+   anchor={GetForegroundWindow(),voiceFocusEpoch.load(),epoch.load()};
+   clip.swap(pre);post("soundStart","",id);
+  }
+  clip.append((const char*)samples,length);
+  if(engine&&gate.voiced>=45&&gate.frames%80==50&&!gate.quiet){
+   LocalVoice::dispatchClip(engine,clip,language,true,anchor);
+  }
+  if(event==D::complete||event==D::reject){
+   post("soundEnd","",id);
+   if(event==D::reject||clip.size()>480000){
+    invalidate();post("unclear","",id);
+   }else if(engine)LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
+   else{
+    *decoding=true;
+    thread([pcm=std::move(clip),id,language,decoding](){
+     string result=request(true,multipart(pcm,language),id);
+     if(result.empty())post("micError","Start whisper-server on 127.0.0.1:8080 with a multilingual model.",id);
+     else post("whisper",result,id);
+     *decoding=false;
+    }).detach();
    }
-   if(!clip.empty()||onset){
-    clip.append((const char*)samples,length);
-    if(gate.voiced(volume)){silence=0;voiced++;}else ++silence;
-    if(engine&&!previewed&&voiced>=70&&!silence){
-     previewed=true;
-     LocalVoice::dispatchClip(engine,clip,language,true);
-    }
-    if(silence>=(engine?36:27)||clip.size()>=480000){
-     if(engine){
-      if(voiced>=12){
-       post("soundEnd","",id);
-       if(clip.size()>=480000){
-        ++engine->revision;post("unclear","",id);
-       }else LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
-      }
-     }else if(voiced>=14){
-      *decoding=true;
-      thread([pcm=std::move(clip),id,language,decoding](){
-       string result=request(true,multipart(pcm,language),id);
-       if(result.empty())post("micError","Start whisper-server on 127.0.0.1:8080 with a multilingual model.",id);
-       else post("whisper",result,id);
-       *decoding=false;
-      }).detach();
-     }
-     clip.clear();pre.clear();voiced=silence=0;
-    }
-   }
+   clip.clear();pre.clear();
   }
  };
  if(pinned==WAVE_MAPPER&&signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){

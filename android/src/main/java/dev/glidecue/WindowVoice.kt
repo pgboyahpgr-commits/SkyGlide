@@ -201,11 +201,9 @@ class WindowVoice : Service() {
                 }
             })
             recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                getSharedPreferences("appearance", MODE_PRIVATE).getString("language", null)?.takeIf { it.isNotBlank() }?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                if (route != GuideSpeech.SYSTEM) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                val language = getSharedPreferences("appearance", MODE_PRIVATE).getString("language", "").orEmpty()
+                putExtras(localSpeechRequest(language, true))
+                if (route == GuideSpeech.SYSTEM) removeExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE)
             })
         } catch (_: RuntimeException) { end() }
     }

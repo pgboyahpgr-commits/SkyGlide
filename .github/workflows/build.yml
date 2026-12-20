@@ -28,6 +28,7 @@ jobs:
       - run: python -m pip install ziglang==0.13.0 playwright
       - run: python -m playwright install --with-deps chromium
       - run: node --test tests/*.test.js
+      - run: g++ -std=c++17 -Wall -Wextra -pedantic tests/audio_frames.cpp -o /tmp/audio_frames && /tmp/audio_frames
       - name: Check price label parsing and comparison
         run: g++ -std=c++17 -Wall -Wextra -pedantic tests/price_labels.cpp -o /tmp/price-labels && /tmp/price-labels
       - name: Check microphone packet readiness and stall timeouts
@@ -174,6 +175,12 @@ jobs:
         with:
           name: SkyGlide-Windows
           path: dist
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          path: upstream-whisper
+          persist-credentials: false
       - name: Check package and compile per-user installer
         shell: pwsh
         run: |
@@ -181,6 +188,7 @@ jobs:
           $expected = (Get-Content "$zip.sha256" -Raw).Split(' ')[0]
           if ((Get-FileHash $zip).Hash -ne $expected) { throw 'Package digest mismatch' }
           Expand-Archive $zip dist
+          ./windows/voice/build.ps1 -WhisperSource upstream-whisper
           if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and !(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
@@ -225,11 +233,11 @@ jobs:
               if ($link.TargetPath -ne (Join-Path $dest 'SkyGlide.exe')) { throw 'Incorrect sign-in target' }
             } elseif (Test-Path $shortcut) { throw 'Sign-in launch remained active' }
           }
-          foreach ($name in 'SkyGlide.exe','SkyAccount.exe','Go-LICENSE.txt','webview.dll') {
+          foreach ($name in 'SkyGlide.exe','SkyAccount.exe','Go-LICENSE.txt','webview.dll','SkyVoice.dll','ggml-base-q5_1.bin','Whisper-LICENSE.txt','whisper.cpp-LICENSE.txt') {
             if ((Get-FileHash "$dest/$name").Hash -ne (Get-FileHash "dist/Windows/$name").Hash) { throw "Installed file mismatch for $name" }
           }
-          if (Get-ChildItem $dest -Include *.gguf,*.bin,SkyPlan.exe -Recurse) { throw "Unexpected local model component" }
-          if ((Get-Item $setup).Length -gt 20MB) { throw 'Unexpected installer size' }
+          if (Get-ChildItem $dest -Include *.gguf,SkyPlan.exe -Recurse) { throw "Unexpected local model component" }
+          if ((Get-Item $setup).Length -gt 95MB) { throw 'Unexpected installer size' }
           (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() + "  SkyGlide-Setup-x64-unsigned.exe" | Set-Content "$setup.sha256" -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

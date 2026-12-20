@@ -12,8 +12,7 @@ wstring path(const wchar_t* name){
 }
 wstring modelFolder();
 wstring basePath(){
- auto folder=modelFolder();
- return folder.empty()?wstring{}:folder+L"\\ggml-base-q5_1.bin";
+ return path(L"ggml-base-q5_1.bin");
 }
 bool installed(){
  // The packaged MSVC backend targets AVX2. Windows speech remains
@@ -82,11 +81,11 @@ struct Decoder {
   int state=decode(ctx,(const short*)pcm.data(),int(pcm.size()/2),language.c_str(),
                    text,sizeof text,stale,&turn);
   if(!stale(&turn)){
-   if(preview){if(state==2)post("draft",text,generation);}
+   if(preview){if(state==2)post("partial",text,generation,anchor);}
    else if(state<0)post("micError","Local speech failed. In Settings, choose Windows speech and retry.",generation);
    // Preserve provenance for the standby wake gate. This is a final local
    // draft, not a command; provisional transcripts still use "draft".
-   else post(state==2?"heard":state==1?"embeddedUncertain":"unclear",text,generation,anchor);
+   else post(state==2?"heard":state==1?"uncertain":"unclear",text,generation,anchor);
   }
   SecureZeroMemory(text,sizeof text);
  }

@@ -31,6 +31,8 @@ internal class Natural {
         if (q in below) return Command("down")
         if (q in above) return Command("up")
         if (q in titles) return Command("headings")
+        Regex("""(?i)^where(?:['’]s| is) (?:the )?(.{1,70}?) button[?.!]?$""")
+            .matchEntire(text)?.let { return Command("find", it.groupValues[1]) }
         locate.matchEntire(text)?.let { return Command("find", it.groupValues[1].trim()) }
         return parseCommand(text)
     }

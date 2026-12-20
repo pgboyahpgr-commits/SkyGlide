@@ -142,6 +142,11 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
   }
   // Purge native audio and revoke any armed input before the WebView round trip.
   if(m->a=="draft"&&interruption(m->b))m->a="partial";
+  // Never let a provisional correction revoke its own final transcript.
+  if(m->a=="partial"&&interruption(m->b)){
+   auto words=wide(m->b);CharLowerBuffW(words.data(),DWORD(words.size()));
+   if(words.find(L"wait")==words.find_first_not_of(L" \t")&&words.find(L"wait")!=wstring::npos){event("partial",m->b);return;}
+  }
   if((m->a=="partial"||m->a=="heard"||m->a=="uncertain"||embeddedUncertain)&&interruption(m->b))halt();
   if(lost){event("voiceAnchorLost");if(m->a=="heard")m->a="uncertain";}
   event(m->a,m->b);
@@ -205,13 +210,15 @@ string inputName(UINT index){
  if(waveInGetDevCapsW(index,&caps,sizeof caps)!=MMSYSERR_NOERROR)return {};
  return utf(caps.szPname);
 }
+wstring endpointID(UINT index);
 string recordingInputs(){
  string result="[";
  for(UINT i=0,n=waveInGetNumDevs();i<n;i++){
   string name=inputName(i);
   if(name.empty())continue;
   if(result.size()>1)result+=",";
-  result+="["+to_string(i)+","+quote(name)+"]";
+  auto endpoint=endpointID(i);
+  result+="["+(endpoint.empty()?to_string(i):quote(utf(endpoint)))+","+quote(name)+"]";
  }
  return result+"]";
 }
@@ -279,6 +286,8 @@ HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device){
  }
  return rec->SetInput(audio.p,TRUE);
 }
+void localCapture(int id,bool diagnostic,const string& endpoint);
+bool useLocalCapture();
 void mic(int id,bool diagnostic,string selection,bool continuous,string engine,string profile,bool shortcutsOnly){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
@@ -292,14 +301,27 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  UINT device=defaultInput();
  if(!waveInGetNumDevs()){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
  if(!selection.empty()){
-  device=UINT(atoi(selection.c_str()));
-  const auto name=inputName(device);
-  if(name.empty()||selection!=to_string(device)+":"+name){
+  // Endpoint identity survives device renumbering and duplicate headset names.
+  // A legacy index/name is accepted only if the name is unique.
+  device=WAVE_MAPPER;
+  int names=0;
+  for(UINT i=0,n=waveInGetNumDevs();i<n;i++){
+   auto name=inputName(i);
+   if(name.empty())continue;
+   auto endpoint=endpointID(i);
+   if(!endpoint.empty()&&selection==utf(endpoint)+":"+name){device=i;names=1;break;}
+   if(selection==to_string(i)+":"+name)device=i;
+   if(selection.substr(selection.find(':')+1)==name)names++;
+  }
+  if(device==WAVE_MAPPER||names!=1){
    post("micRetry","Selected microphone unavailable. Reconnect it or choose Automatic.",id);return;
   }
  }
  if(diagnostic&&engine=="meter"){testLevel(id,device,false);return;}
  const auto endpoint=endpointID(device);
+ if(profile.empty()&&!shortcutsOnly&&useLocalCapture()&&(selection.empty()||!endpoint.empty())){
+  localCapture(id,diagnostic,selection.empty()?"":utf(endpoint));return;
+ }
  string failure;
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
@@ -326,8 +348,8 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  }
  bool dictation=ok&&!shortcutsOnly&&SUCCEEDED(ctx->CreateGrammar(1,&grammar.p))&&
   SUCCEEDED(grammar->LoadDictation(nullptr,SPLO_STATIC))&&SUCCEEDED(grammar->SetDictationState(SPRS_ACTIVE));
- bool shortcuts=ok&&commandGrammar(ctx.p,commands);
- if(ok&&!dictation&&!shortcuts){ok=false;failure="Windows has no usable speech grammar. ";}
+ bool shortcuts=ok&&shortcutsOnly&&commandGrammar(ctx.p,commands);
+ if(ok&&!dictation&&!shortcuts){ok=false;failure="Speech profile unavailable. Choose Windows default or another speech language. ";}
  if(ok)ok=id==micEpoch&&step(rec->SetRecoState(SPRST_ACTIVE_ALWAYS),"Speech input could not start");
  if(!ok&&hr==HRESULT(0x80045002L)){
   post("micError","Windows already bound another input. Choose Automatic in Settings or reconnect the selected device.",id);
@@ -340,7 +362,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
  if(ok){
-  rec->SetPropertyNum(L"ResponseSpeed",450);
+  rec->SetPropertyNum(L"ResponseSpeed",650);
   rec->SetPropertyNum(L"ComplexResponseSpeed",1100);
  }
  const auto started=GetTickCount64();
@@ -359,7 +381,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  if(now-checked>=500){
   checked=now;
   if((selection.empty()&&device!=defaultInput())||endpointID(device)!=endpoint||
-     (!selection.empty()&&selection!=to_string(device)+":"+inputName(device))){
+     (!selection.empty()&&endpoint.empty()&&selection!=to_string(device)+":"+inputName(device))){
    post("routeChanged","",id);break;
   }
   // Silent PCM advances these counters. Never end a session just for being quiet.
@@ -386,7 +408,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
   ok=false;break;
  }
  lastProgress=GetTickCount64();notifyReady();
- if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
+ if(e.eEventId==SPEI_SOUND_END){post("soundEnd","",id);continue;}
  if(e.eEventId==SPEI_SOUND_START){
   onset={GetForegroundWindow(),voiceFocusEpoch.load(),epoch.load()};
   post("soundStart","",id);continue;
@@ -673,6 +695,15 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
 void halt();
 #include "local_voice.h"
 #include "speech.h"
+bool useLocalCapture(){
+ return LocalVoice::installed();
+}
+void localCapture(int id,bool diagnostic,const string& endpoint){
+ wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+ GetUserDefaultLocaleName(locale,LOCALE_NAME_MAX_LENGTH);
+ string language=!_wcsnicmp(locale,L"te",2)?"te":!_wcsnicmp(locale,L"hi",2)?"hi":"en";
+ Speech::listen(id,language,true,diagnostic,endpoint,false);
+}
 void testLevel(int id,UINT device,bool playback){
  Speech::listen(id,"",false,true,"",false,device,true,playback);
 }
