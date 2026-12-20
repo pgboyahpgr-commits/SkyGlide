@@ -77,7 +77,7 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide Home with ChatGPT and the voice button', 'Tap the mic or type a request. Home works without Accessibility. Choose a ChatGPT model in Settings for plan access.'],
+    home: ['SkyGlide Home with ChatGPT and the voice button', 'Tap a model in Settings to use it on Home. Type or speak a request, then review the action. Home works without Accessibility.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
     settings: ['Model, screen access and microphone options', 'Choose Home voice to switch speech services. Phone speech may send audio to the provider.']
@@ -87,16 +87,52 @@
     access: ['Choose what to share', 'Choose whether to share control names for button requests. Test your microphone without sending a command.'],
     shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
     bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
-    settings: ['Windows settings with a sample account and model', 'Use the gear to change your model, check Windows input, manage control sharing and turn spoken replies on or off. Sample account shown.'],
+    listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Check the proposed action before you approve it.'],
+    settings: ['Windows recording device picker and sample account', 'Choose a microphone and press Test. The level meter shows input without running a command. You can also change your model and manage control sharing.'],
     account: ['ChatGPT sign-in panel', 'Sign in through your browser, select a model from your plan and review suggested actions before they run.']
   }
+  let pauseTour
   function gallery(selector, attribute, folder, summary, entries) {
     const capture = document.querySelector(selector)
     const img = capture.querySelector('img')
     const controls = [...document.querySelectorAll('[data-' + attribute + ']')]
     let active = 0, effect
+    const play = document.getElementById(attribute + '-play')
+    const title = play.textContent
+    let next
+    function stop() {
+      clearTimeout(next)
+      next = undefined
+      play.textContent = title
+      play.setAttribute('aria-pressed', 'false')
+      if (pauseTour === stop) pauseTour = null
+    }
+    function advance() {
+      next = setTimeout(() => {
+        if (active === controls.length - 1) return stop()
+        show(active + 1)
+        advance()
+      }, 5600)
+    }
+    play.hidden = false
+    play.addEventListener('click', () => {
+      if (next) return stop()
+      pauseTour?.()
+      pauseTour = stop
+      if (active === controls.length - 1) show(0)
+      play.textContent = title.replace('Play', 'Pause')
+      play.setAttribute('aria-pressed', 'true')
+      advance()
+    })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop() })
+    document.querySelector('#film video').addEventListener('play', stop)
     controls.forEach((button, index) => button.addEventListener('click', () => {
+      pauseTour?.()
+      show(index)
+    }))
+    function show(index) {
       if (active === index) return
+      const button = controls[index]
       const direction = Math.sign(index - active)
       active = index
       controls.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
@@ -111,8 +147,11 @@
           {transform:'translateX(0) rotate(0)',opacity:1}
         ], {duration:360,easing:'cubic-bezier(.17,.8,.2,1)'})
       }
-    }))
-    document.addEventListener('skyglide:motionchange', () => effect?.cancel())
+    }
+    document.addEventListener('skyglide:motionchange', () => {
+      stop()
+      effect?.cancel()
+    })
 
     // A short horizontal swipe changes screens. Vertical movement still scrolls the page.
     let touch

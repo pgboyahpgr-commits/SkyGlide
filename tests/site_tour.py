@@ -62,14 +62,21 @@ with sync_playwright() as pw:
             assert page.locator(".capture img").evaluate(
                 "(img)=>img.naturalWidth===320 && !img.getAnimations().length"
             )
-        for key in ("account", "access", "shortcut", "bar", "settings", "welcome"):
+        for key in ("account", "access", "shortcut", "bar", "listening", "settings", "welcome"):
             page.locator("[data-panel=" + key + "]").press("Enter")
             assert page.locator("[data-panel][aria-pressed=true]").count() == 1
             assert page.locator(".panel-shot").get_attribute("href") == f"windows/{key}.png"
             shot = page.locator(".panel-shot img")
             shot.scroll_into_view_if_needed()
             shot.evaluate("(img)=>img.decode()")
-            assert shot.evaluate("(img)=>img.naturalWidth>350 && !img.getAnimations().length")
+            assert shot.evaluate("(img)=>img.naturalWidth>=(img.src.endsWith('/listening.png') ? 320 : 351) && !img.getAnimations().length")
+        if width == 390:
+            page.locator("#panel-play").click()
+            page.wait_for_selector('[data-panel="account"][aria-pressed=true]')
+            page.locator("#screen-play").click()
+            assert page.locator("#panel-play").get_attribute("aria-pressed") == "false"
+            page.locator("[data-screen=review]").click()
+            assert page.locator("#screen-play").get_attribute("aria-pressed") == "false"
         links = page.locator('a[href*="/releases/"]').evaluate_all("a=>a.map(l=>l.href)")
         assert set(links) == downloads | {release + "tag/" + tag}, links
         assert page.locator("video").get_attribute("preload") == "none"

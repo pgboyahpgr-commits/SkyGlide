@@ -8,20 +8,22 @@ Ask by voice or keyboard, review the proposed step, then decide whether to run i
 
 ## Download SkyGlide
 
-**RC12** introduces the compact Windows bar, microphone checks and ChatGPT plan commands. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50630751999).
+**RC13** adds a Windows microphone picker, a live input meter and a shorter listening bar. Android now saves your model when you tap it. Both apps check the completed ChatGPT reply before showing an action for review. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50633928278).
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer · 4.76 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK · 1.83 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer · 4.76 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.12)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.13)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
 ## Windows
 
 ![SkyGlide command bar](website/windows/bar.png)
+
+![Compact listening bar with input level, Stop and Settings](website/windows/listening.png)
 
 <img src="website/windows/welcome.png" width="550" alt="SkyGlide welcome with an animated listening example">
 
@@ -37,15 +39,17 @@ These are test builds. Check the file hash before installing. A temporary Androi
 | Ctrl + Shift + , | Open settings from the bar |
 | Ctrl + Shift + . or double Esc | Stop a pending request |
 
-The gear beside the microphone opens account, model, input, voice output and control sharing settings. The logo is a drag handle. SkyGlide marks targets with a glider without replacing your Windows pointer. Clicking a named button requires an exact control name and a compatible Windows UI Automation target. Avoid sensitive apps and check every preview. A stop cannot undo input that has already reached another app.
+The gear beside the microphone opens account, model, input, voice output and control sharing settings. The logo is a drag handle. SkyGlide uses its logo to mark targets. Your normal Windows pointer stays available. Clicking a named button requires an exact control name and a compatible Windows UI Automation target. Avoid sensitive apps and check every preview. A stop cannot undo input that has already reached another app.
 
-**If the mic stays silent**, choose **Input** to check the default recording device and **Access** to allow desktop microphone access. Check that a compatible Windows speech language is installed. Test again or type. If sign-in succeeds but the model list is empty, check plan access and reconnect. No API key, language model download or local model server is required for the new build.
+**If the mic stays silent**, open the gear, choose a recording device under **Microphone** and press **Test**. Speak a short phrase and watch the level meter. A test ends after a result or a 30-second timeout. Use **Input** to check Windows sound settings and **Access** to check desktop microphone permission. If the meter moves but no words appear, check your installed speech language. Try a short command like “Open Calculator” or type in the bar.
+
+**If you can sign in but commands fail**, check that a model is selected, try “Open Calculator” by typing, then review the proposed action. Incomplete or conflicting replies cannot authorize an action. If sign-in succeeds but the model list is empty, check plan access and reconnect. No API key, language model download or local model server is required for the new build.
 
 ## Android
 
-Open **Settings → ChatGPT**, continue in the browser on the same phone, then select a model and tap **Use … on Home**. Return to Home and try “Timer for 5 minutes” or “Open Wi-Fi”. Review the proposed destination before confirming. For an app launch, select the actual app from the chooser. Supported commands hand off to installed apps. The destination app may require another tap.
+Open **Settings → ChatGPT**, continue in the browser on the same phone, then tap a model and choose **Back to Home**. Tapping a model saves it immediately and enables sending Home requests to ChatGPT. Check its name on Home. Return to Home and try “Timer for 5 minutes” or “Open Wi-Fi”. Review the proposed destination before confirming. A unique app match goes straight to review. If several match, pick the app first. Supported commands hand off to installed apps. The destination app may require another tap.
 
-Use **Settings → Voice setup and speech test** to check recognition. Allow the mic when prompted. If on-device recognition is unavailable, you can type or opt in to the phone speech service. The latter may send audio to its provider. Home works without Accessibility. Enable **Screen access** only if you want the separate floating guide.
+Use **Settings → Voice setup and speech test** to check recognition. Allow the mic when prompted. New installs follow the device’s speech language. Switch to a specific language in Settings if needed. If on-device recognition is unavailable, you can type or opt in to the phone speech service. The latter may send audio to its provider. Home works without Accessibility. Enable **Screen access** only if you want the separate floating guide.
 
 Phone tools and signed-out shortcuts still work without a model. ChatGPT gets Home text or transcripts only after you select a model. It cannot run arbitrary code or operate every screen. Reconnect if plan access expires.
 

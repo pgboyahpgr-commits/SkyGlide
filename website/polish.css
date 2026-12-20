@@ -235,4 +235,11 @@ html[data-motion=on] .screen-list button,html[data-motion=on] .chapters button{t
 @media(max-width:800px){#windows{grid-template-columns:1fr}.panel-shot{min-height:min(86vw,490px)}.panel-shot img{width:min(100%,520px)}}
 
 .panel-shot img[src$="/settings.png"]{width:min(100%,390px);max-height:none}
-.panel-shot img[src$="/bar.png"]{border-radius:999px}
+.panel-shot img:is([src$="/bar.png"],[src$="/listening.png"]){border-radius:999px}
+.panel-shot img[src$="/listening.png"]{width:min(100%,390px)}
+.play-steps{cursor:pointer;margin:4px 0 18px;padding:12px 20px;border:none;border-radius:32px;font:inherit;font-weight:700;background:#133761;color:white}
+.play-steps:hover{background:#174ec4}
+.play-steps:before{content:"";display:inline-block;margin-right:10px;border:6px solid transparent;border-right:none;border-left:10px solid currentColor}
+.play-steps[aria-pressed=true]:before{width:4px;height:12px;border:solid currentColor;border-width:0 3px}
+html[data-motion=on] .play-steps[aria-pressed=true]{background:linear-gradient(90deg,#174ec4 50%,#133761 50%);background-size:200% 100%;animation:tour-progress 5.6s linear infinite}
+@keyframes tour-progress{from{background-position:100% 0}to{background-position:0 0}}

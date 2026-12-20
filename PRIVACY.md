@@ -2,7 +2,7 @@
 
 ## Current preview on main
 
-**Microphone.** The welcome animation is a demonstration. Audio starts only when you request a test or voice input. Windows uses its speech recognizer and default input. Android can use on-device recognition or, with your choice, a phone speech service which may send audio off the phone. A microphone check does not submit a ChatGPT task. Typed input is available without a mic.
+**Microphone.** The welcome animation is a demonstration. Audio starts only when you request a test or voice input. Windows uses its speech recognizer and the default input unless you choose another device in Settings. The selected microphone name and index stay on the PC. Android can use on-device recognition or, with your choice, a phone speech service which may send audio off the phone. A microphone check does not submit a ChatGPT task. Typed input is available without a mic.
 
 **ChatGPT.** Browser sign-in uses OpenAI authorization with a local callback and PKCE. Credentials are stored on the device with Windows DPAPI or Android Keystore protection. Select an eligible model to send requests with your plan. Text, including recognized speech, and short action instructions go to OpenAI. The client requests streaming replies with storage disabled. Provider data policies and workspace controls still apply. Sign out in the app to remove local access. Review the connection in ChatGPT settings if revocation fails.
 
