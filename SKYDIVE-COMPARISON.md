@@ -2,7 +2,7 @@
 
 SkyGlide is an independent MIT-licensed Windows assistant and Android companion, not a port of Skydive. The goal is to keep the parts that make the interaction useful: talk or type, see what will happen, correct it while it is pending, and stop. It does not promise the same model, speed, or app coverage.
 
-OpenAI [added Skydive to ChatGPT for Windows on December 18, 2026](https://openai.com/index/meet-skydive/). It is distinct from SkyGlide's [independent Windows preview](README.md#download-the-latest-windows-preview).
+OpenAI [added Skydive to ChatGPT for Windows on December 18, 2026](https://openai.com/index/meet-skydive/). It is distinct from SkyGlide's [independent Windows preview](README.md#download-skyglide).
 
 ## What each platform does
 
@@ -12,7 +12,7 @@ OpenAI [added Skydive to ChatGPT for Windows on December 18, 2026](https://opena
 | Seeing and explaining | Live desktop video plus an overlay for instructions and drawings. | Local UI Automation, a visible overlay and a scoped Live Guide. The optional image path shares approved, masked snapshots with the selected provider. It is not a continuous desktop video feed. | The separate Voice guide can highlight accessible controls with permission. Focus needs neither Accessibility nor a screen capture. |
 | Acting and steering | OpenAI describes navigating apps, visibly carrying out requests, taking guidance mid-task and stopping on demand. | The source adds two to four reviewed navigation steps, with the remaining plan visible. Revising a pending step replaces its approval. Stop cancels pending work, not an action already sent. | The source adds an editable in-memory Focus card and a separate handoff to Android's Calendar editor. The user saves or discards in Calendar; SkyGlide cannot confirm the outcome. |
 
-The Windows reviewed plan is in the current Windows preview; the older RC3 downloads predate these changes. Windows does not offer unrestricted model-driven clicks, shell execution, or a guarantee that every app exposes usable controls. Android's calendar handoff does not create an event in the background or operate another app's private fields.
+RC9 includes reviewed plans on Windows. Optional ChatGPT on both platforms accepts typed questions and returns text. It cannot execute a plan. Windows does not offer unrestricted model-driven clicks, shell execution, or a guarantee that every app exposes usable controls. Android's calendar handoff does not create an event in the background or operate another app's private fields.
 
 ## Architecture
 
