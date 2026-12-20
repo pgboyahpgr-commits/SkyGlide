@@ -2,6 +2,14 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## RC14 voice and setup checks
+
+- On Windows at 100%, 150% and 200% display scaling, drag each setup step by the header. Resize from the lower right. Check that Back and Continue remain reachable. Open a browser over setup, hide setup and restore it with Ctrl + Shift + Space. Check Stop and Ready with reduced motion on and off.
+- Start listening on Automatic. Change the Windows default from the laptop mic to a headset and back. Wait for the listening indicator before speaking again. Compare against an explicitly pinned device. Record missing audio, incorrect words, duplicate results and recovery time separately.
+- Say “Draw a line from Start to Stop”, then “Write Thank you on my desktop”. Check both labels and the lower caption, click through to a test window and wait 30 seconds. Repeat with double Esc and session lock. Verify the overlay clears and nothing is typed.
+- On both platforms try two spoken questions in a row, then a command requiring approval. Verify that a partial transcript never triggers a command. Disable continuous listening and repeat. Confirm no microphone activity after Stop, lock or leaving Android Home.
+- Compare the time from the last spoken word to review for spoken local shortcuts and a plan request. Verify no local speech test consumes plan usage. On Android interrupt a slow answer with a new request and check that only the newer result is shown.
+
 ## RC13 and later
 
 Use only a test account with permission to spend plan usage. Do not capture login codes, tokens or private windows in recordings. Check the final app on hardware before reporting voice or plan access as verified.

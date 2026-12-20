@@ -86,6 +86,8 @@
     welcome: ['SkyGlide welcome with a listening example', 'The animated welcome shows how listening works. Your microphone stays off until you turn it on.'],
     access: ['Choose what to share', 'Choose whether to share control names for button requests. Test your microphone without sending a command.'],
     shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
+    stop: ['Stop listening or cancel a task', 'Press Esc twice to stop and clear desktop labels. You can also tap the square while listening.'],
+    ready: ['SkyGlide is ready', 'Open the bar and try “Draw a line from Start to Stop”. The labels disappear after 30 seconds.'],
     bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
     listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Check the proposed action before you approve it.'],
     settings: ['Windows recording device picker and sample account', 'Choose a microphone and press Test. The level meter shows input without running a command. You can also change your model and manage control sharing.'],

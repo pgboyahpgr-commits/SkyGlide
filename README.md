@@ -8,14 +8,14 @@ Ask by voice or keyboard, review the proposed step, then decide whether to run i
 
 ## Download SkyGlide
 
-**RC13** adds a Windows microphone picker, a live input meter and a shorter listening bar. Android now saves your model when you tap it. Both apps check the completed ChatGPT reply before showing an action for review. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50633928278).
+**RC14** adds repeated voice turns, movable setup and temporary Windows desktop labels. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50640878425).
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer · 4.76 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer · 4.77 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.13/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.13)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.14/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.14)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
@@ -26,6 +26,8 @@ These are test builds. Check the file hash before installing. A temporary Androi
 ![Compact listening bar with input level, Stop and Settings](website/windows/listening.png)
 
 <img src="website/windows/welcome.png" width="550" alt="SkyGlide welcome with an animated listening example">
+
+Drag the top strip to move any setup step or Settings. Drag the lower right corner to resize. The minus button hides setup while you sign in. Press **Ctrl + Shift + Space** to return. The command bar stays above other windows and moves by its logo.
 
 1. Run the installer and leave **Open SkyGlide** selected on the last page.
 2. Choose **Get started** and **Connect ChatGPT**. Finish sign-in in your browser on this PC. Choose an available model. Availability and usage limits depend on your account and workspace.
@@ -39,7 +41,22 @@ These are test builds. Check the file hash before installing. A temporary Androi
 | Ctrl + Shift + , | Open settings from the bar |
 | Ctrl + Shift + . or double Esc | Stop a pending request |
 
+### Voice and writing
+
+Tap the mic once. **Continuous listening** is on by default after you start. The app pauses during processing, read-aloud and review, then listens again after a reply or successful approval. Say **Stop** while listening or press **Esc twice** at any time. Turn Continuous listening off for single requests. Short spoken navigation requests can go directly to review without waiting for the plan. Other requests use your selected ChatGPT model.
+
+| Try saying | What happens |
+| --- | --- |
+| Draw a line from Start to Stop | Two labels appear with a connecting line. |
+| Write Thank you on my desktop | A centered label appears below the line. |
+| Clear labels | Removes the overlay. |
+| Type Thank you | Proposes typing in the active app for review. |
+
+Labels are local and click-through. They disappear after 30 seconds or on Stop. Keep private details off shared screens. Long labels may be shortened.
+
 The gear beside the microphone opens account, model, input, voice output and control sharing settings. The logo is a drag handle. SkyGlide uses its logo to mark targets. Your normal Windows pointer stays available. Clicking a named button requires an exact control name and a compatible Windows UI Automation target. Avoid sensitive apps and check every preview. A stop cannot undo input that has already reached another app.
+
+**Automatic input** follows the Windows preferred recording device. If Windows selects a connected headset, SkyGlide restarts the active input. Repeat any interrupted sentence. A manually selected device stays pinned and may need reselection after hardware changes. Recognition depends on Windows speech support and the installed language.
 
 **If the mic stays silent**, open the gear, choose a recording device under **Microphone** and press **Test**. Speak a short phrase and watch the level meter. A test ends after a result or a 30-second timeout. Use **Input** to check Windows sound settings and **Access** to check desktop microphone permission. If the meter moves but no words appear, check your installed speech language. Try a short command like “Open Calculator” or type in the bar.
 
@@ -48,6 +65,8 @@ The gear beside the microphone opens account, model, input, voice output and con
 ## Android
 
 Open **Settings → ChatGPT**, continue in the browser on the same phone, then tap a model and choose **Back to Home**. Tapping a model saves it immediately and enables sending Home requests to ChatGPT. Check its name on Home. Return to Home and try “Timer for 5 minutes” or “Open Wi-Fi”. Review the proposed destination before confirming. A unique app match goes straight to review. If several match, pick the app first. Supported commands hand off to installed apps. The destination app may require another tap.
+
+On Home, tap the microphone once for repeated turns. A newer spoken request replaces a pending model reply. Review, Stop or leaving Home ends capture. Change **Settings → Continuous listening** for single turns. Android manages headset routing. Unclear results with low reported confidence ask you to retry. Spoken timers, basic calculations and common settings shortcuts can use local rules.
 
 Use **Settings → Voice setup and speech test** to check recognition. Allow the mic when prompted. New installs follow the device’s speech language. Switch to a specific language in Settings if needed. If on-device recognition is unavailable, you can type or opt in to the phone speech service. The latter may send audio to its provider. Home works without Accessibility. Enable **Screen access** only if you want the separate floating guide.
 
