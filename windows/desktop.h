@@ -186,7 +186,8 @@ LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
  Pen ink(Color(21,44,89),9),white(Color(248,255,255),6),blue(Color(30,125,255),4);
  SolidBrush mint(Color(137,250,217)),tail(Color(78,155,255)),navy(Color(17,37,64));
  if(ripple){
-  int r=10+int(52*min(1.f,age/330.f));
+  g.SetSmoothingMode(SmoothingModeAntiAlias);
+  int r=9+int(30*min(1.f,age/550.f));
   g.DrawEllipse(&blue,-r,-r,r*2,r*2);
   g.DrawEllipse(&white,5-r,5-r,r*2-10,r*2-10);
  }else if(t==1){
@@ -208,7 +209,8 @@ LRESULT CALLBACK pointerProc(HWND h,UINT m,WPARAM w,LPARAM l){
    g.DrawString(caption.c_str(),-1,&font,RectF(float(x+5),float(y),182,30),&fmt,&mint);
   }
  }
- if(!ripple){
+ {
+  // Keep the branded pointer visible through the action pulse.
   // The pearl tip stays on the action coordinate throughout the flight.
   if(!reduced){
    SolidBrush halo(Color(49,129,242));

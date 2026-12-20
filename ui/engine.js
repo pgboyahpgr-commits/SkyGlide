@@ -1,6 +1,6 @@
 const Engine=(()=>{
 const apps=['edge','word','excel','powerpoint','firefox','brave','spotify','whatsapp','teams','outlook','comet','postman','antigravity','zoom','discord','vs code','chrome','terminal','notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
-const keys=['enter','tab','up','down','left','right','escape','space','backspace','page up','page down','find','new tab','address bar','select all','undo','copy','paste','next tab','previous tab','zoom in','zoom out','reset zoom','go back','go forward','refresh','home','end','full screen','large icons','details view','next desktop','previous desktop']
+const keys=['enter','tab','up','down','left','right','escape','space','backspace','page up','page down','find','new tab','close tab','reopen tab','address bar','select all','undo','copy','paste','next tab','previous tab','zoom in','zoom out','reset zoom','go back','go forward','refresh','home','end','full screen','large icons','details view','next desktop','previous desktop']
 const arrangements=['snap left','snap right','maximize','minimize','restore','center','show desktop','restore windows','task view','undo layout']
 const sound=['volume up','volume down','toggle mute','play pause','next track','previous track']
 const kinds=['answer','point','click','double','key','type','scroll','open','window','switch','media','search','grid','list']
@@ -279,6 +279,13 @@ function direct(text){
  if(arrangements.includes(nav))return {kind:'window',value:nav}
  const music=k.replace(/^(?:turn |raise |increase )(?:the )?volume(?: up)?$/,'volume up').replace(/^(?:lower |decrease )(?:the )?volume$/,'volume down').replace(/^(?:mute|unmute|toggle mute)(?: audio| sound)?$/,'toggle mute').replace(/^(?:pause|play|resume)(?: music| media| playback)?$/,'play pause')
  if(sound.includes(music))return {kind:'media',value:music}
+ // Explicit tab verbs only. Never reinterpret "close the window" as Ctrl+W.
+ if(/^(?:close|dismiss) (?:(?:the |my )?(?:current |active |browser )?|this |this browser )tab$/.test(k)||/^(?:press )?(?:ctrl|control)[ +]+w$/.test(k))return {kind:'key',value:'close tab'}
+ if(/^(?:open|create|start) (?:a )?new (?:browser )?tab$/.test(k))return {kind:'key',value:'new tab'}
+ if(/^(?:reopen|restore|undo closing) (?:the )?(?:last )?(?:closed )?tab$/.test(k))return {kind:'key',value:'reopen tab'}
+ if(/^(?:go|move|switch) to (?:the )?(next|previous) tab$/.test(k))return {kind:'key',value:k.includes('next')?'next tab':'previous tab'}
+ if(/^(?:refresh|reload) (?:this |the |current |the current )?(?:page|tab)$/.test(k))return {kind:'key',value:'refresh'}
+ if(/^(?:go|scroll) to (?:the )?(top|bottom)(?: of (?:this |the )?page)?$/.test(k))return {kind:'key',value:k.includes('top')?'home':'end'}
  const focus=q.match(/^(?:switch(?: back)? to|focus|bring up|go to) (?:the )?(.+)/)
  if(focus)return {kind:'switch',value:focus[1]}
  const chrome=q.match(/^open chrome and (?:search for|google) (.+)$/)
@@ -299,6 +306,17 @@ function direct(text){
  if(m)return {kind:m[1]==='click'?'click':m[1]==='double click'?'double':'point',label:m[2].replace(/ button$/,'')}
 }
 // Only explicit, local, reversible navigation is eligible for unattended execution.
+// Unaddressed free dictation may be another speaker or the PC's own audio.
+function voiceRequest(raw){
+ const words=raw.trim().replace(/[.?!]+$/,'')
+ const address=/^(?:hey +)?sky *glide[ ,:]+/i
+ const body=words.replace(address,'').trim()
+ if(!body||body.length>500||/[\x00-\x1f]/.test(body))return ''
+ if(address.test(words))return body
+ const q=body.replace(/^(?:(?:could|would|can) you )?(?:please )?/i,'')
+ if(direct(q)||/^(?:open|start|launch|bring up|pull up|write|draw|connect|label|clear|display|share (?:this |the )?window|explain|describe|summari[sz]e|what|why|how|when|where|which|who|tell me|help me|calculate|translate|compare|read)\b/i.test(q))return body
+ return ''
+}
 function quick(a){
  return !!a&&!['undo layout','terminal','chrome','vs code'].includes(a.value)&&(['window','switch','list','grid','scroll','media'].includes(a.kind)||
    (a.kind==='open'&&!['browser','snipping tool'].includes(a.value))||
@@ -535,6 +553,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {priceGuide,planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {voiceRequest,priceGuide,planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine

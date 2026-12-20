@@ -38,11 +38,12 @@ Both apps check GitHub at startup and every six hours while running. The apps de
 
 Drag the top strip to move any setup step or Settings. Drag the lower right corner to resize. The minus button hides setup while you sign in. Press **Ctrl + Shift + Space** to return. The command bar stays above other windows and moves by its logo.
 
-1. Run the installer and leave **Open SkyGlide** selected on the last page. The six setup screens appear again after an interactive reinstall. Use **Settings → Replay setup** anytime. Silent updates preserve completed setup.
+1. Run the installer and leave **Open SkyGlide** selected on the last page. The seven setup screens appear again after an interactive reinstall. Use **Settings → Replay setup** anytime. Silent updates preserve completed setup.
 2. Choose **Connect ChatGPT** and select a model, or choose **Continue with local commands**. A workspace policy can block plan access. This does not prevent local speech or app launches.
 3. On **Check your microphone**, select **Automatic** or your headset. Choose **Allow & test mic** and say “Open Calculator”. Watch for the meter and transcript. This test runs no commands. If Windows blocks recording, open **Access** and allow desktop apps to use your microphone.
-4. Follow the keyboard shortcut, double-Esc stop lesson and parachute screen.
-5. Select **Open SkyGlide**. Try “Open Calculator”, “Open Microsoft Edge” or “Snap left”. Turn **Quick navigation** off in Settings if you prefer to review shortcuts. Additional apps can be opened by their exact Windows Start name after review. Duplicate and missing matches fail safely.
+4. In **Screen sharing**, choose whether to send control names and whether to enable single-window previews. Both start off. Keep them off when working with private information.
+5. Follow the keyboard shortcut, double-Esc stop lesson and parachute screen.
+6. Select **Open SkyGlide**. Try “Open Calculator”, “Open Microsoft Edge” or “Snap left”. Turn **Quick navigation** off in Settings if you prefer to review shortcuts. Additional apps can be opened by their exact Windows Start name after review. Duplicate and missing matches fail safely.
 
 | Shortcut | Action |
 | --- | --- |
@@ -53,11 +54,16 @@ Drag the top strip to move any setup step or Settings. Drag the lower right corn
 
 ### Voice and writing
 
-Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. A newer final request can replace a pending reply. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
+The following steps describe the RC18 source build. For packaged versions, check the release number above.
+
+Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. While SkyGlide works, say “Stop” before starting another request. Unclear speech prompts a retry. Start open-ended requests with “Hey SkyGlide” to help separate them from background speech. This is a phrase filter, not speaker identification. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
 
 | Try saying | What happens |
 | --- | --- |
 | Open Calculator and Notepad | Starts both apps. Name up to four common apps together. Private or unknown destinations need separate requests. |
+| Close this tab | Sends Ctrl+W to a supported, focused browser. Check for unsaved work first. |
+| Reopen the last closed tab | Asks the browser to restore a tab. |
+| Share window — explain this chart | Opens a private preview when enabled. Only **Share once** sends the image to ChatGPT. |
 | Draw a line from Start to Stop | Two labels appear with a connecting line. |
 | Write Thank you on my desktop | A centered label appears below the line. |
 | Clear labels | Removes the overlay. |

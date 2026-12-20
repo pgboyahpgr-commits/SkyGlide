@@ -36,7 +36,7 @@ type profile struct {
 	Host, Client, Subject, Label, ID, Access, Refresh, Scope string
 	Until                                                    int64
 }
-type request struct{ Action, Model, Text, Instructions string }
+type request struct{ Action, Model, Text, Instructions, Image string }
 type model struct {
 	Slug       string
 	Name       string `json:"display_name"`
@@ -292,6 +292,25 @@ func (p *profile) logout() bool {
 	p.save()
 	return confirmed
 }
+
+// A single explicitly previewed JPEG is the only supported image input.
+func userContent(q request) (any, error) {
+	if len(q.Text) > 30000 || len(q.Instructions) > 6000 {
+		return nil, invalid
+	}
+	if q.Image == "" {
+		return q.Text, nil
+	}
+	if len(q.Image) > 1900000 {
+		return nil, invalid
+	}
+	data, err := base64.StdEncoding.Strict().DecodeString(q.Image)
+	if err != nil || !bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}) || !bytes.HasSuffix(data, []byte{0xff, 0xd9}) {
+		return nil, invalid
+	}
+	return []map[string]string{{"type": "input_text", "text": q.Text}, {"type": "input_image", "image_url": "data:image/jpeg;base64," + q.Image}}, nil
+}
+
 func stream(r io.Reader) (string, error) {
 	s := bufio.NewScanner(io.LimitReader(r, 8<<20))
 	s.Buffer(nil, 2<<20)
@@ -376,7 +395,7 @@ func main() {
 		}
 	}()
 	var q request
-	must(json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&q))
+	must(json.NewDecoder(io.LimitReader(os.Stdin, 2<<20)).Decode(&q))
 	if q.Action == "updates" || q.Action == "stageUpdate" {
 		data, err := json.Marshal(maintain(q.Action))
 		must(err)
@@ -428,7 +447,9 @@ func main() {
 		}
 	case "ask":
 		need(q.Model != "" && strings.TrimSpace(q.Text) != "")
-		data, e := json.Marshal(map[string]any{"model": q.Model, "instructions": q.Instructions, "store": false, "stream": true, "input": []map[string]string{{"role": "user", "content": q.Text}}})
+		content, e := userContent(q)
+		must(e)
+		data, e := json.Marshal(map[string]any{"model": q.Model, "instructions": q.Instructions, "store": false, "stream": true, "input": []map[string]any{{"role": "user", "content": content}}})
 		must(e)
 		body, e := requestHTTP(api+"/responses", string(data), p.access())
 		must(e)

@@ -367,3 +367,18 @@ test('Notepad dictation cannot become ordinary navigation or generic typing',()=
  for(const text of ['Dictate in Notepad:', 'Dictate in Notepad: A\nB', 'Dictate in Notepad: A\u202eB',
  'Dictate in Notepad: '+ 'a'.repeat(241)])assert.throws(()=>E.notepadDraft(text))
 })
+
+test('browser commands distinguish tabs from windows and questions',()=>{
+ for(const s of ['Close this tab','close the current tab','close my tab','close tab','Ctrl+W'])assert.equal(E.direct(s).value,'close tab')
+ for(const s of ['close everything','close current window','how do I close this tab?','do not close this tab','close this tab and pay'])assert.notEqual(E.direct(s)?.value,'close tab')
+ assert.equal(E.direct('open a new tab').value,'new tab')
+ assert.equal(E.direct('go to the next tab').value,'next tab')
+ assert.equal(E.direct('reopen the last closed tab').value,'reopen tab')
+ assert.equal(E.direct('refresh this page').value,'refresh')
+ assert.equal(E.direct('scroll to the bottom').value,'end')
+})
+test('ambient fragments stay off the command and model paths',()=>{
+ for(const s of ['But Neil them a long','some background words','  ','SkyGlide, '])assert.equal(E.voiceRequest(s),'')
+ for(const s of ['Open Chrome','Close this tab','What time is it','Write thank you on my screen'])assert.equal(E.voiceRequest(s),s)
+ assert.equal(E.voiceRequest('Hey Sky Glide, plan a trip'),'plan a trip')
+})

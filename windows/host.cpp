@@ -157,7 +157,10 @@ bool commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
      L"snap left",L"snap right",L"maximize",L"minimize",L"scroll up",L"scroll down",
      L"open Chrome",L"open Notepad",L"open Calculator",L"open Paint",L"open Settings",
      L"open the browser",L"open Microsoft Edge",L"open Word",L"open Excel",L"open PowerPoint",
-     L"open WhatsApp",L"open Spotify",L"open Brave",L"open VS Code",L"open Firefox",L"press tab",L"open Explorer"}){
+     L"open WhatsApp",L"open Spotify",L"open Brave",L"open VS Code",L"open Firefox",L"press tab",L"open Explorer",
+     L"close this tab",L"close the current tab",L"close tab",L"open a new tab",L"next tab",
+     L"previous tab",L"reopen closed tab",L"refresh this page",L"go back",L"go forward",
+     L"zoom in",L"zoom out",L"scroll to the top",L"scroll to the bottom",L"show desktop"}){
   if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
  }
  return SUCCEEDED(grammar->Commit(0))&&SUCCEEDED(grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE));
@@ -211,11 +214,11 @@ void testLevel(int id,UINT device,bool playback);
 // SAPI audio input tokens already bind a device. Setting their ID a second
 // time can return SPERR_ALREADY_INITIALIZED (0x80045002). Select by identity
 // before calling SetInput. A pinned device may never fall back to another mic.
-HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device, bool automatic){
+HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device){
  auto matches=[&](ISpMMSysAudio* audio){
   UINT current=0;
   return audio && SUCCEEDED(audio->GetDeviceId(&current)) &&
-    (current==device || (automatic && current==WAVE_MAPPER));
+    (current==device);
  };
  Com<ISpObjectTokenCategory> category;
  Com<IEnumSpObjectTokens> entries;
@@ -237,7 +240,7 @@ HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device, bool automatic){
      IID_ISpMMSysAudio,(void**)&audio.p);
  if(FAILED(hr))return hr;
  if(!matches(audio.p)){
-  hr=audio->SetDeviceId(automatic?WAVE_MAPPER:device);
+  hr=audio->SetDeviceId(device);
   if(FAILED(hr)&&!matches(audio.p))return hr;
  }
  return rec->SetInput(audio.p,TRUE);
@@ -261,7 +264,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
    post("micRetry","Selected microphone unavailable. Reconnect it or choose Automatic.",id);return;
   }
  }
- if(diagnostic&&engine=="meter"){testLevel(id,selection.empty()?WAVE_MAPPER:device,false);return;}
+ if(diagnostic&&engine=="meter"){testLevel(id,device,false);return;}
  const auto endpoint=endpointID(device);
  string failure;
  {
@@ -279,7 +282,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
   SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END);
  bool ok=step(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p),"Speech engine unavailable")&&
   step(rec->SetRecognizer(nullptr),"No default speech recognizer")&&
-  step(bindRecordingInput(rec.p,device,selection.empty()),"Could not connect this microphone")&&
+  step(bindRecordingInput(rec.p,device),"Could not connect this microphone")&&
   step(rec->CreateRecoContext(&ctx.p),"Speech context unavailable")&&
   step(ctx->SetNotifyWin32Event(),"Speech notifications unavailable")&&id==micEpoch;
  if(ok){
@@ -309,6 +312,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  auto checked=started,lastProgress=started;
  ULONGLONG position=0;
  bool ready=false;
+ VoiceAnchor onset{};
  auto notifyReady=[&](){
   if(ready)return;
   ready=true;
@@ -348,17 +352,28 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  }
  lastProgress=GetTickCount64();notifyReady();
  if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
- if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
+ if(e.eEventId==SPEI_SOUND_START){
+  onset={GetForegroundWindow(),voiceFocusEpoch.load(),epoch.load()};
+  post("soundStart","",id);continue;
+ }
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
- if(e.eEventId==SPEI_FALSE_RECOGNITION){post("unclear","",id);if(r)r->Release();continue;}
+ if(e.eEventId==SPEI_FALSE_RECOGNITION){onset={};post("unclear","",id);if(r)r->Release();continue;}
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
- bool low=false;
+ bool low=true;
  if(e.eEventId==SPEI_RECOGNITION){
   SPPHRASE* phrase=nullptr;
-  if(SUCCEEDED(r->GetPhrase(&phrase))&&phrase){low=phrase->Rule.Confidence<0;CoTaskMemFree(phrase);}
+  if(SUCCEEDED(r->GetPhrase(&phrase))&&phrase){
+   const auto& rule=phrase->Rule;
+   low=rule.Confidence<0||!phrase->pElements||!rule.ulCountOfElements||rule.ulCountOfElements>128;
+   for(ULONG i=0;!low&&i<rule.ulCountOfElements;i++){
+    if(phrase->pElements[rule.ulFirstElement+i].ActualConfidence<0)low=true;
+   }
+   CoTaskMemFree(phrase);
+  }
  }
- post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id);CoTaskMemFree(words);}
+ post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id,onset);CoTaskMemFree(words);}
+ if(e.eEventId==SPEI_RECOGNITION)onset={};
  if(r)r->Release();
  }}
  }
@@ -476,7 +491,7 @@ void mark(POINT p,string style,string label,int duration,bool click=false){
  if(flightMs)GetCursorPos(&departure);
  animateMarker();
  if(!reduced)SetTimer(bar,3,16,nullptr);
- SetTimer(bar,2,click?330:4500,nullptr);
+ SetTimer(bar,2,click?550:4500,nullptr);
 }
 bool speechPreview=false;
 void unmark(){namedPreview=speechPreview=false;Ink::clear();KillTimer(bar,3);hideGrid();ShowWindow(marker,SW_HIDE);KillTimer(bar,2);}
@@ -511,7 +526,17 @@ bool same(){
  RECT r;return bound==target&&region(bound,r)&&EqualRect(&r,&area)&&title(bound)==boundTitle;
 }
 bool hit(POINT p){return GetAncestor(WindowFromPoint(p),GA_ROOT)==bound;}
+// Ctrl+W can close an entire document elsewhere. Only target known browser windows.
+bool browserWindow(HWND w){
+ auto path=executable(w);
+ auto base=path.substr(path.find_last_of(L"\\/")+1);
+ for(auto app:{L"chrome.exe",L"msedge.exe",L"firefox.exe",L"brave.exe",L"vivaldi.exe",L"opera.exe",L"comet.exe"})
+  if(!_wcsicmp(base.c_str(),app))return true;
+ return false;
+}
 bool keyInput(string arg){
+ if(arg=="close tab")return browserWindow(bound)&&shortcut({VK_CONTROL,'W'});
+ if(arg=="reopen tab")return browserWindow(bound)&&shortcut({VK_CONTROL,VK_SHIFT,'T'});
  if(arg=="next tab")return shortcut({VK_CONTROL,VK_TAB});
  if(arg=="previous tab")return shortcut({VK_CONTROL,VK_SHIFT,VK_TAB});
  if(arg=="go back")return shortcut({VK_MENU,VK_LEFT});
@@ -1024,6 +1049,9 @@ void bridge(const char* id,const char* raw,void*){
   }
   liveTicket=watch.version;arg="image";
  }
+ // Resolve the actual foreground app even if a request beats the polling timer.
+ HWND foreground=GetForegroundWindow();
+ if(foreground!=bar&&valid(foreground))target=foreground;
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  if(sensitiveApp(target)){bad("This app is protected or could not be identified.");return;}
  bound=target;boundPid=processId(bound);boundTitle=title(bound);
@@ -1131,6 +1159,9 @@ void bridge(const char* id,const char* raw,void*){
  if(!launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("No unique app opened. Check the name in Windows Start.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||sensitiveApp(bound)||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
+ if(kind=="key"&&(value=="new tab"||value=="close tab"||value=="reopen tab"||value=="address bar")&&!browserWindow(bound)){
+  bad("Select a supported browser window first, then try the tab command again.");return;
+ }
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
  if((kind=="grid"||kind=="buttons")&&op=="mark"){showGrid(kind=="buttons");done("true");return;}
  POINT p=xy(x,y);
@@ -1205,7 +1236,12 @@ void bridge(const char* id,const char* raw,void*){
  if(kind=="scroll"){in[0].mi.dwFlags=MOUSEEVENTF_WHEEL;in[0].mi.mouseData=value=="up"?360:-360;count=1;}
  else for(int i=0;i<count;i++)in[i].mi.dwFlags=i%2?MOUSEEVENTF_LEFTUP:MOUSEEVENTF_LEFTDOWN;
  ok=SendInput(count,in,sizeof(INPUT))==count;lastPoint=p;
- if(ok&&!reduced&&kind!="scroll")mark(p,"","",0,true);
+ if(ok&&!reduced)mark(p,"","",0,true);
+ }
+ if(ok&&!at&&!reduced&&bound==GetForegroundWindow()){
+  POINT cue{};
+  if(!GetCursorPos(&cue)||!PtInRect(&area,cue))cue={area.left+64,area.top+64};
+  mark(cue,"","",0,true);
  }
  ticket++;if(!ok){bad("Windows could not deliver that input.");return;}
  }

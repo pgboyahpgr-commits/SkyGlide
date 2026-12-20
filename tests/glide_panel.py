@@ -32,7 +32,8 @@ with sync_playwright() as pw:
         if(op==='personal')return prefs
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
-        if(op==='look')return {id:5,labels:window.targets||[['Edit',500,350]],title:'Draft'}
+        if(op==='look'&&window.noFocus)throw Error('Select a window first.')
+        if(op==='look')return {id:5,image:arg==='image'?'/9j/2Q==':'',labels:window.targets||[['Edit',500,350]],title:'Draft'}
         if(op==='account'){
           const q=JSON.parse(arg)
           if(q.Action==='connect')link=true
@@ -81,6 +82,12 @@ with sync_playwright() as pw:
     expect(el("result")).to_contain_text("Hello")
     assert not page.evaluate("window.last")
     el("next").click()
+    expect(el("title")).to_have_text("Screen sharing")
+    expect(el("pictures")).not_to_be_checked()
+    expect(el("grant")).not_to_be_checked()
+    shot("sharing")
+    el("pictures").check()
+    el("next").click()
     shot("shortcut")
     el("next").click()
     expect(el("title")).to_have_text("Stopping SkyGlide")
@@ -102,6 +109,9 @@ with sync_playwright() as pw:
     page.evaluate("signal('level','65');signal('partial','Open')")
     expect(el("heard")).to_have_text("Open")
     assert page.evaluate("document.getElementById('level').value===65")
+    page.evaluate("signal('heard','But Neil them a long')")
+    expect(el("heard")).to_contain_text("Hey SkyGlide")
+    assert not page.evaluate("window.last") and act_count()==0
     page.evaluate("signal('heard','Open calculator')")
     page.set_viewport_size(dict(width=406, height=235))
     expect(el("approve")).to_be_hidden()
@@ -109,6 +119,17 @@ with sync_playwright() as pw:
     assert act_count() == 1 and page.evaluate("calls.some(c=>c[0]==='act' && c[2]==='open' && c[3]==='calculator')")
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
     page.evaluate("signal('heard','Stop')")
+    submit("Share window explain this chart")
+    expect(el("approve")).to_have_text("Share once")
+    assert not page.evaluate("window.last")
+    el("cancel").click()
+    assert not page.evaluate("window.last")
+    expect(el("preview")).to_be_hidden()
+    submit("Share window explain this chart")
+    el("approve").click()
+    expect(el("label")).to_have_text("ChatGPT")
+    assert page.evaluate("last.Image==='/9j/2Q==' && last.Text==='explain this chart'")
+    assert act_count()==1
     submit("Start My Editor")
     expect(el("approve")).to_be_visible()
     el("cancel").click()
@@ -207,7 +228,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
     assert act_count()==2
-    page.evaluate("window.updateTag='v0.12.0-rc.17'")
+    page.evaluate("window.updateTag='v0.12.0-rc.19'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()
@@ -215,7 +236,7 @@ with sync_playwright() as pw:
     el("logout").click()
     expect(el("next")).to_be_disabled()
     el("local").click()
-    for _ in range(4):
+    for _ in range(5):
         el("next").click()
     submit("Open Microsoft Edge")
     assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]==='edge'")
@@ -265,6 +286,23 @@ with sync_playwright() as pw:
     submit("Click Search")
     expect(el("message")).to_contain_text("exact name")
     assert act_count()==before+1
+    page.evaluate("window.limited=false;window.last=null")
+    submit("Could you please close this tab?")
+    expect(el("message")).to_have_text("Input sent.")
+    assert act_count()==before+2
+    assert page.evaluate("!window.last && calls.filter(c=>c[0]==='act').at(-1)[3]==='close tab'")
+    page.evaluate("window.answer={command:'close tab'}")
+    submit("What is this shortcut?")
+    expect(el("message")).to_contain_text("Ask explicitly")
+    assert act_count()==before+2
+    page.evaluate("window.noFocus=true")
+    submit("Close the current tab")
+    expect(el("message")).to_have_text("Select a window first.")
+    submit("Open a new tab")
+    expect(el("message")).to_have_text("Select a window first.")
+    assert act_count()==before+2
+    submit("Share window")
+    expect(el("message")).to_contain_text("Enable Window previews")
     assert not errors, errors
     browser.close()
     print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")
