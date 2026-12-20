@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun versionOrder() {
+        assertFalse(newerVersion("v0.12.0-rc.9", "v0.12.0-rc.15"))
+        assertTrue(newerVersion("v0.12.0", "v0.12.0-rc.15"))
+        assertFalse(newerVersion("v2.0.0/../", "v0.12.0"))
+    }
+
     @Test fun lowConfidenceDoesNotSubmit() {
         assertTrue(needsRepeat(.2f))
         assertFalse(needsRepeat(.9f))

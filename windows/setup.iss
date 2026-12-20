@@ -5,8 +5,8 @@ AppName=SkyGlide
 AppVersion=0.12.0
 VersionInfoProductTextVersion=0.12.0
 #else
-AppVersion=0.12.0-rc.14
-VersionInfoProductTextVersion=0.12.0-rc.14
+AppVersion=0.12.0-rc.15
+VersionInfoProductTextVersion=0.12.0-rc.15
 #endif
 VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
@@ -28,6 +28,9 @@ MinVersion=10.0
 LicenseFile=..\LICENSE
 
 [Files]
+Source: "..\dist\Windows\SkyVoice.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Windows\Whisper-LICENSE.txt"; DestDir: "{app}"
+Source: "..\dist\Windows\whisper.cpp-LICENSE.txt"; DestDir: "{app}"
 Source: "update.ps1"; DestDir: "{app}"
 Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -46,10 +49,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "signin"; Description: "Open SkyGlide when I sign in to Windows"; Flags: unchecked
 
 [InstallDelete]
-Type: files; Name: "{app}\SkyVoice.dll"
 Type: files; Name: "{app}\ggml-base-q5_1.bin"
-Type: files; Name: "{app}\Whisper-LICENSE.txt"
-Type: files; Name: "{app}\whisper.cpp-LICENSE.txt"
 Type: files; Name: "{app}\SkyPlan.exe"
 Type: files; Name: "{app}\qwen2.5-0.5b-instruct-q4_k_m.gguf"
 Type: files; Name: "{app}\Qwen2.5-LICENSE.txt"

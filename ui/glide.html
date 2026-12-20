@@ -57,6 +57,9 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 }
 @media(max-height:490px){#scene{min-height:175px}.orb{width:70px;height:70px}#intro{padding-top:10px}}
 @media(prefers-reduced-motion:reduce){#landing,#stopping .row:after{animation:none}}
+#gear.update{box-shadow:inset -4px 4px #009585}
+.inputCard .row{flex-wrap:wrap;margin:8px 0}.inputCard select{min-width:0;max-width:100%}
+#repair{background:#075e84;color:white}#updateState,#packState{margin:6px 0}
 </style>
 <section id="setup" class="sheet">
 <header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
@@ -70,7 +73,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="pad" id="permissions" hidden>
 <div class="tile"><div><strong>Active window</strong><small>Share visible control names with ChatGPT for a request. Other apps may contain private information.</small></div><button id="grant">Allow</button></div>
 <div class="tile"><div><strong>Microphone</strong><small>Optional. Windows recognizes speech. Only the transcript goes to ChatGPT.</small></div><button id="check">Test mic</button></div>
-<p id="result" role="status"></p></div>
+<p id="result" role="status"></p><button id="setupRepair" hidden>Download offline speech · 60 MB</button></div>
 <div id="alert" role="alert"></div>
 <footer><button id="prev">Back</button><span class="dots" id="progress">1 of 6</span><button class="primary" id="next">Get started</button><button class="grip" aria-label="Drag to resize">◢</button></footer>
 </section>
@@ -79,10 +82,22 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div id="details" hidden><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
 <section id="settings" hidden class="sheet"><header id="settingsDrag"><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
 <div class="pad"><h1>Settings</h1><div id="accountSlot"></div>
-<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button></div></div>
+<div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
+<div class="row"><button id="meterOnly">Test input level</button><button id="playback">Test system audio</button></div>
+<small>Level tests last six seconds. System audio only measures playback and never sends commands.</small></div>
+<div class="tile inputCard"><strong>Speech recognition</strong>
+<div class="row"><select id="engine" aria-label="Speech engine"><option value="auto">Automatic</option><option value="windows">Windows</option><option value="offline">Offline speech</option></select>
+<select id="language" aria-label="Offline speech language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option><option value="auto">Detect language</option></select></div>
+<small id="packState" role="status">Optional Whisper Base pack from Hugging Face. Speech stays on this PC.</small>
+<button id="repair">Download offline speech · 60 MB</button></div>
 <label class="tile"><div><strong>Continuous listening</strong><small>After you start the mic, listen again after each reply or approved action. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
+<div class="tile inputCard"><strong>Updates · RC15</strong>
+<div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
+<div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
+<small id="updateState" role="status">Installation requires your confirmation.</small>
+<div class="row"><button id="checkUpdate">Check now</button><button id="releases">Releases ↗</button><button id="folder" hidden>Show download</button></div></div>
 <small>Ctrl + Shift + Space opens SkyGlide. Ctrl + Shift + D toggles the mic. Press Esc twice to stop.</small></div>
 <footer><button id="quit">Quit</button><button id="hide">Hide to tray</button><button id="done" class="primary">Done</button><button class="grip" aria-label="Drag to resize">◢</button></footer></section>
 <div id="account">

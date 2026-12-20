@@ -70,7 +70,8 @@ string exchangeWithWorker(const wstring& exe,wstring args,const string& request,
  parentIn.reset();
  string output;
  const auto until=GetTickCount64()+timeout;
- while(gen==epoch&&GetTickCount64()<until){
+ // Only fixed public maintenance requests outlive a command cancellation.
+ while((gen==-1||gen==epoch)&&GetTickCount64()<until){
   DWORD available=0;
   if(PeekNamedPipe(parentOut.h,nullptr,0,nullptr,&available,nullptr)&&available){
    if(output.size()+available>cap)return {};
@@ -84,7 +85,7 @@ string exchangeWithWorker(const wstring& exe,wstring args,const string& request,
    // The child might have written between the peek and the exit.
    if(PeekNamedPipe(parentOut.h,nullptr,0,nullptr,&available,nullptr)&&available)continue;
    DWORD code=1;
-   if(gen!=epoch||!GetExitCodeProcess(process.h,&code)||code||output.empty()||
+   if((gen!=-1&&gen!=epoch)||!GetExitCodeProcess(process.h,&code)||code||output.empty()||
       output.front()!='{'||output.back()!='}')return {};
    return output;
   }

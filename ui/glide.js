@@ -27,7 +27,7 @@ function report(text='',label=''){
  layout()
 }
 function save(){
- prefs.glide={model,device,share:$('share').checked,speak:$('speak').checked,continuous:$('continuous').checked,ready:step===6}
+ prefs.glide={model,device,engine:$('engine').value,language:$('language').value,autoUpdate:$('autoUpdate').checked,stage:$('stage').checked,share:$('share').checked,speak:$('speak').checked,continuous:$('continuous').checked,ready:step===6}
  return call('savePersonal',JSON.stringify(prefs)).then(ok=>{if(!ok)throw Error('Could not save settings.')})
 }
 function wizard(n){
@@ -102,7 +102,66 @@ $('inputs').onclick=()=>call('inputs')
 $('minimize').onclick=()=>{stopMic();call('hide')}
 for(const grip of document.querySelectorAll('.grip'))grip.onmousedown=e=>{e.preventDefault();call('resize')}
 for(const id of ['scene','setupDrag','settingsDrag','handle'])$(id).onmousedown=e=>{if(e.button===0&&!e.target.closest('button')){e.preventDefault();call('drag')}}
+let levelTest='',peak=0,pack='available',checking=false
+async function packStatus(){
+ pack=await call('speechStatus')
+ const unavailable=pack==='unsupported'
+ $('repair').hidden=unavailable
+ $('engine').querySelector('[value=offline]').disabled=unavailable
+ if(unavailable){
+  $('engine').value='windows'
+  $('packState').textContent='Offline speech needs the Windows installer and an AVX2 processor.'
+ }else if(pack==='ready'){
+  $('repair').textContent='Verify or repair pack'
+  $('packState').textContent='Offline speech installed. Automatic uses it if Windows recognition cannot start.'
+ }
+}
+$('speechSettings').onclick=()=>call('speechSettings')
+$('setupRepair').onclick=$('repair').onclick=async()=>{
+ await stopMic()
+ $('repair').disabled=$('setupRepair').disabled=true
+ const status=msg=>{$('packState').textContent=$('result').textContent=msg}
+ status('Downloading and verifying speech pack…')
+ try{
+  const r=await call('maintenance','speechPack')
+  if(!r.Ready)throw Error(r.Notice||'Speech download failed.')
+  await packStatus()
+  if(pack!=='ready')throw Error('Restart SkyGlide and check the speech pack.')
+  $('engine').value='offline'
+  if(step===6)await save()
+  status('Offline speech ready. Press Test and speak a short phrase.')
+  $('setupRepair').hidden=true
+ }catch(e){status(error(e))}
+ finally{$('repair').disabled=$('setupRepair').disabled=false}
+}
+async function checkUpdates(){
+ if(checking)return
+ checking=true
+ $('checkUpdate').disabled=true
+ $('updateState').textContent='Checking GitHub…'
+ try{
+  const r=await call('maintenance',$('stage').checked?'stageUpdate':'updates')
+  if(typeof r?.Tag!=='string')throw Error('Update check unavailable.')
+  $('gear').classList.toggle('update',!!r.Tag)
+  $('gear').title=r.Tag?'Update available · '+r.Tag:'Settings'
+  $('folder').hidden=!r.Ready
+  $('updateState').textContent=r.Notice||(r.Ready?r.Tag+' downloaded and checksum verified. Review before installing.':r.Tag?r.Tag+' available on GitHub.':'Up to date.')
+ }catch(e){$('updateState').textContent=error(e)}
+ finally{checking=false;$('checkUpdate').disabled=false}
+}
+$('checkUpdate').onclick=checkUpdates
+$('releases').onclick=()=>call('releases')
+$('folder').onclick=()=>call('downloads')
+$('autoUpdate').onchange=()=>{
+ $('stage').disabled=!$('autoUpdate').checked
+ if($('stage').disabled)$('stage').checked=false
+}
+$('engine').onchange=$('language').onchange=()=>stopMic()
+$('meterOnly').onclick=()=>listen(true,false,'meter')
+$('playback').onclick=()=>listen(true,false,'playback')
 function stopMic(){
+ levelTest=''
+ $('meterOnly').textContent='Test input level';$('playback').textContent='Test system audio'
  clearTimeout(timeout)
  const active=mic;mic=''
  $('level').value=0;$('heard').textContent=''
@@ -123,18 +182,21 @@ function resume(delay=200){
  if(!handsFree||review||running||mic||waitingVoice||page!=='bar')return
  resumeTimer=setTimeout(()=>{if(handsFree&&!mic&&!review&&!running&&page==='bar')listen(false,true)},delay)
 }
-async function listen(test=false,again=false){
+async function listen(test=false,again=false,probe=''){
  if(mic){if(!test)return cancel();await stopMic();feedback(page==='bar'?'Control computer':'Microphone stopped');return}
  if(running||review||authBusy)return
  if(!test&&(!connected||!model))return report('Connect and select a model in Settings.','ChatGPT')
  if(!test){handsFree=$('continuous').checked;if(!again)report();$('command').value='';call('say','')}
- mic=test?'test':'on';heardSound=false
+ mic=test?'test':'on';heardSound=false;levelTest=probe;peak=0
  if(!test){$('mic').setAttribute('aria-label','Stop listening');layout()}
  $('mic').innerHTML=stopIcon;$('bar').classList.add('listening')
  $('test').textContent=$('check').textContent='Stop'
  feedback('Starting microphone…')
- if(test||!handsFree)timeout=setTimeout(()=>{if(mic)window.signal(test?'check:timeout':'timeout','')},30000)
- try{await call('mic',mic,'windows',device,!test&&handsFree?'continuous':'once')}catch(e){stopMic();if(test)feedback(error(e));else report(error(e),'Microphone')}
+ if(probe){
+  $(probe==='meter'?'meterOnly':'playback').textContent='Stop test'
+  timeout=setTimeout(()=>{stopMic();feedback(peak?'Audio detected · peak '+peak+'%':'No signal. Check the selected device and volume.')},6000)
+ }else if(test||!handsFree)timeout=setTimeout(()=>{if(mic)window.signal(test?'check:timeout':'timeout','')},30000)
+ try{await call('mic',mic,probe||$('engine').value,device,!test&&handsFree?'continuous':'once',$('language').value)}catch(e){stopMic();if(test)feedback(error(e));else report(error(e),'Microphone')}
 }
 $('mic').onclick=()=>listen()
 $('test').onclick=$('check').onclick=()=>listen(true)
@@ -263,16 +325,25 @@ window.signal=(name,data)=>{
  if(!mic||name.startsWith('check:')!==(mic==='test'))return
  name=name.replace(/^check:/,'')
  if(name==='routeChanged'){
-  const test=mic==='test'
+  const test=mic==='test',probe=levelTest
   stopMic()
   if(device){handsFree=false;inputs();return page==='bar'?report('Input changed. Check your selected microphone.','Microphone'):feedback('Check your recording device and retry.')}
-  return listen(test,true)
+  return listen(test,true,probe)
  }
- if(name==='micReady')feedback(data||'Listening…')
+ if(name==='speechUnavailable'){
+  $('setupRepair').hidden=pack==='unsupported'
+  if(pack==='unsupported')data='Windows recognition unavailable. Check installed languages under Speech.'
+  if(page==='bar')data+=' Open Settings with the gear.'
+  name='micError'
+ }
+ if(name==='loadingSpeech')feedback(data)
+ if(name==='micReady')feedback(levelTest?'Measuring audio…':['shared','communications','compatibility'].includes(data)?'Listening · offline':data||'Listening…')
+ if(name==='draft')name='partial'
+ if(name==='embeddedUncertain')name='uncertain'
  if(name==='soundStart'){heardSound=true;feedback('Hearing you…')}
  if(name==='level'){
   const n=Math.max(0,Math.min(100,Number(data)||0))
-  $('level').value=n
+  peak=Math.max(n,peak);$('level').value=n
   $('listeningState').style.setProperty('--level',(4+n*.17)+'px')
  }
  if(name==='timeout')data=heardSound?'Audio detected but no words recognized. Check your speech language.':'No speech detected. Choose a microphone in Settings and check Access.'
@@ -295,6 +366,14 @@ async function boot(){
  stopMic()
  try{prefs=JSON.parse(await call('personal')||'{}')||{}}catch{}
  model=prefs.glide?.model||'';device=prefs.glide?.device||''
+ $('engine').value=prefs.glide?.engine||'auto'
+ $('language').value=prefs.glide?.language||'en'
+ $('autoUpdate').checked=prefs.glide?.autoUpdate!==false
+ $('stage').checked=!!prefs.glide?.stage
+ $('autoUpdate').onchange()
+ packStatus().catch(()=>{})
+ const auto=()=>{if($('autoUpdate').checked)checkUpdates()}
+ auto();setInterval(auto,21600000)
  $('continuous').checked=prefs.glide?.continuous!==false
  $('share').checked=!!prefs.glide?.share;$('speak').checked=!!prefs.glide?.speak
  if(model&&prefs.glide?.ready){step=6;view('bar');report('Checking your ChatGPT plan…','Connecting');await session();if(connected)report();else wizard(1)}

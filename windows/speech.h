@@ -93,7 +93,7 @@ const char* captureFailure(const VoiceCapture::Watch& health){
 }
 constexpr char micAccess[]="Windows denied microphone access. In Windows microphone privacy settings, allow microphone access for desktop apps, then retry.";
 template<class Consume,class Invalidate>
-VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,Invalidate invalidate,const string& choice,bool diagnostic){
+VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume consume,Invalidate invalidate,const string& choice,bool diagnostic,bool playback=false){
  using VoiceCapture::Start;
  Com<IMMDeviceEnumerator> devices;
  Com<IMMDevice> device;
@@ -101,18 +101,18 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  Com<IAudioCaptureClient> capture;
  AudioClientProperties props{};
  props.cbSize=sizeof props;props.eCategory=AudioCategory_Communications;
- const DWORD flags=AUDCLNT_STREAMFLAGS_EVENTCALLBACK|AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|
+ const DWORD flags=(playback?AUDCLNT_STREAMFLAGS_LOOPBACK:0)|AUDCLNT_STREAMFLAGS_EVENTCALLBACK|AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|
                    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
  HRESULT hr;
  auto failed=[&](){return hr==E_ACCESSDENIED?Start::denied:Start::unavailable;};
  if(FAILED(hr=CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
          IID_IMMDeviceEnumerator,(void**)&devices.p))||
-    FAILED(hr=choice.empty()?devices->GetDefaultAudioEndpoint(eCapture,eConsole,&device.p):
+    FAILED(hr=choice.empty()?devices->GetDefaultAudioEndpoint(playback?eRender:eCapture,eConsole,&device.p):
       devices->GetDevice(wide(choice).c_str(),&device.p)))return failed();
  Com<IMMEndpoint> endpoint;
  EDataFlow flow=eRender;
  if(FAILED(hr=device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
-    FAILED(hr=endpoint->GetDataFlow(&flow))||flow!=eCapture)return failed();
+    FAILED(hr=endpoint->GetDataFlow(&flow))||flow!=(playback?eRender:eCapture))return failed();
  if(id!=micEpoch)return Start::handled;
  auto begin=[&](bool processing,const VoiceCapture::Watch* startup=nullptr)->HRESULT{
   auto active=[&](){return id==micEpoch&&(!startup||!startup->expired(GetTickCount64()));};
@@ -128,7 +128,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
   // the deadline or after Stop invalidates this generation.
   return active()?client->Start():HRESULT_FROM_WIN32(ERROR_CANCELLED);
  };
- bool processing=true;
+ bool processing=!playback;
  hr=begin(processing);
  // Communications effects aren't supported by every USB/headset driver.
  // Retry the same endpoint's ordinary shared stream once. A denied or
@@ -142,7 +142,14 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  short frame[160]{};unsigned used=0;
  bool ok=true,running=true;
+ const UINT original=preferredInput();
+ auto lastCheck=GetTickCount64();
+ bool changed=false;
  while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
+  if(!playback&&choice.empty()&&GetTickCount64()-lastCheck>=1000){
+   lastCheck=GetTickCount64();
+   if(preferredInput()!=original){changed=true;break;}
+  }
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){ok=false;break;}
   // Some shared-mode drivers queue PCM but miss the event notification.
@@ -184,9 +191,10 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  invalidate();
  if(running)client->Stop();
  SecureZeroMemory(frame,sizeof frame);
- if(id==micEpoch&&ok&&health.timeUp(GetTickCount64()))post("timeout","",id);
+ if(id==micEpoch&&changed)post("routeChanged","",id);
+ else if(id==micEpoch&&ok&&health.timeUp(GetTickCount64()))post("timeout","",id);
  else if(id==micEpoch){
-  const char* error=hr==E_ACCESSDENIED?micAccess:
+  const char* error=playback?"Play sound on the default output and retry the system audio test.":hr==E_ACCESSDENIED?micAccess:
     !ok&&running?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
   post("micError",error,id);
  }
@@ -194,7 +202,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
-void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small){
+void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small,UINT pinned=WAVE_MAPPER,bool meterOnly=false,bool playback=false){
  shared_ptr<LocalVoice::Decoder> engine;
  if(embedded){
   engine=make_shared<LocalVoice::Decoder>(id,small);
@@ -202,7 +210,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   if(!engine->ctx){
    post("micError",small?
     "Whisper Small could not be loaded. Check the model file, use the matching installer, or select Base. No microphone was opened.":
-    "Reinstall SkyGlide or select Windows speech under Tools.",id);
+    "Speech pack missing or damaged. Download it again in Settings.",id);
    return;
   }
  }
@@ -220,6 +228,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   index++;
   volume/=160;
   if(index%2==0||(clip.empty()&&volume>gate.onset()))post("level",to_string(min(100,volume/15)),id);
+  if(meterOnly)return;
   if(!*decoding){
    bool onset=clip.empty()&&gate.start(volume);
    if(clip.empty()){
@@ -258,8 +267,8 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    }
   }
  };
- if(signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
-  auto result=communications(id,fmt,signal,consume,invalidate,choice,diagnostic);
+ if(pinned==WAVE_MAPPER&&signal&&SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
+  auto result=communications(id,fmt,signal,consume,invalidate,choice,diagnostic,playback);
   CoUninitialize();
   if(result!=VoiceCapture::Start::unavailable){
    CloseHandle(signal);
@@ -268,17 +277,18 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   }
  }
  if(id!=micEpoch){if(signal)CloseHandle(signal);return;}
+ if(playback){if(signal)CloseHandle(signal);post("micError","System audio unavailable. Play sound on your default output and retry.",id);return;}
  // An explicitly chosen mic is a privacy boundary. Do not try another one.
  if(!choice.empty()){
   if(signal)CloseHandle(signal);
   post("micError","Selected mic unavailable. Reconnect it or choose an input in Tools.",id);
   return;
  }
- MMRESULT open=signal?waveInOpen(&input,WAVE_MAPPER,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT):MMSYSERR_ERROR;
+ MMRESULT open=signal?waveInOpen(&input,pinned,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT):MMSYSERR_ERROR;
  if(open){
   if(signal)CloseHandle(signal);
   const char* error=open==MMSYSERR_ALLOCATED?"The Windows input is busy. Close other recording apps, then retry.":
-    open==WAVERR_BADFORMAT?"The default mic could not provide 16 kHz audio. Select an input in Tools and retry.":
+    open==WAVERR_BADFORMAT?"This mic could not provide 16 kHz audio. Select an input in Settings and retry.":
     "Could not open the Windows input. Test it in Windows Sound > Input and check microphone privacy settings.";
   post("micError",error,id);return;
  }
@@ -322,6 +332,6 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  SecureZeroMemory(frame,sizeof frame);
  if(id==micEpoch&&running&&health.timeUp(GetTickCount64()))post("timeout","",id);
  else if(id==micEpoch)post("micError",running?captureFailure(health):
-  "Could not start or continue recording from the default microphone. Test it in Windows Sound > Input, then retry.",id);
+  "Could not start or continue recording from this microphone. Test it in Windows Sound > Input, then retry.",id);
 }
 }

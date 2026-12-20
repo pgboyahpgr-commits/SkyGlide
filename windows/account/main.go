@@ -374,6 +374,12 @@ func main() {
 	}()
 	var q request
 	must(json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&q))
+	if q.Action == "speechPack" || q.Action == "updates" || q.Action == "stageUpdate" {
+		data, err := json.Marshal(maintain(q.Action))
+		must(err)
+		os.Stdout.Write(data)
+		return
+	}
 	var p profile
 	raw, err := os.ReadFile(path())
 	if err == nil {

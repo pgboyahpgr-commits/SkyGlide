@@ -13,7 +13,7 @@ cmake --build $build --config Release --target SkyVoice --parallel 4
 if ($LASTEXITCODE) { throw 'Voice compilation failed' }
 $model = "$build/ggml-base-q5_1.bin"
 if (!(Test-Path $model) -or (Get-FileHash $model).Hash -ne $sha) {
-    curl.exe --fail --silent --show-error --proto '=https' --proto-redir '=https' -L --retry 3 --max-time 240 -o $model 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin'
+    curl.exe --fail --silent --show-error --proto '=https' --proto-redir '=https' -L --retry 3 --max-time 240 -o $model 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin?download=true'
     if ($LASTEXITCODE -or (Get-FileHash $model).Hash -ne $sha) { throw 'Speech model download or checksum failed' }
 }
 Copy-Item "$build/Release/SkyVoice.dll",$model,"$PSScriptRoot/Whisper-LICENSE.txt" -Destination $out

@@ -83,6 +83,30 @@ internal fun Home(host: Main) {
     var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
     var avatar by remember { mutableStateOf(host.avatar()) }
     val scope = rememberCoroutineScope()
+    var automatic by remember { mutableStateOf(prefs.getBoolean("updates", true)) }
+    var release by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    fun checkNow() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            release = withContext(Dispatchers.IO) {
+                try { checkRelease() } catch (_: Exception) { "Unavailable" }
+            }
+            checking = false
+        }
+    }
+    LaunchedEffect(automatic) {
+        while (automatic) {
+            checkNow()
+            delay(21_600_000L)
+        }
+    }
+    fun releases() {
+        val link = if (newerVersion(release, releaseTag)) "$releasePage/tag/$release" else releasePage
+        runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+            .onFailure { feedback = "Open SkyGlide releases on GitHub in a browser." }
+    }
     var inFlight by remember { mutableStateOf<Job?>(null) }
     var generation by remember { mutableIntStateOf(0) }
     var model by remember { mutableStateOf(host.planModel()) }
@@ -337,6 +361,9 @@ internal fun Home(host: Main) {
                             }
                             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (page == Page.HOME && newerVersion(release, releaseTag) && !voice.running) {
+                                    TextButton({ releases() }) { Text("Update available · $release ↗") }
+                                }
                                 if (page != Page.SETTINGS) {
 
                                     Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
@@ -510,6 +537,23 @@ internal fun Home(host: Main) {
                                             }
                                         }
                                         Action("Voice setup and speech test") { talk() }
+                                        Heading("App updates")
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Check GitHub automatically", Modifier.weight(1f))
+                                            Switch(automatic, { automatic = it; prefs.edit { putBoolean("updates", it) } },
+                                                Modifier.semantics { contentDescription = "Automatic updates" })
+                                        }
+                                        Text(when {
+                                            checking -> "Checking for updates…"
+                                            release == releaseTag -> "Up to date · $releaseTag"
+                                            release == "Unavailable" -> "Update check unavailable. Try again later."
+                                            release.isBlank() -> releaseTag
+                                            else -> "Available · $release"
+                                        })
+                                        Row {
+                                            TextButton({ checkNow() }, enabled = !checking) { Text("Check now") }
+                                            TextButton({ releases() }) { Text("Releases ↗") }
+                                        }
                                         AvatarPicker(avatar) {
                                             prefs.edit { putString("avatar", it.name) }
                                             avatar = it

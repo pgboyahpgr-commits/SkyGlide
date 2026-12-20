@@ -1,0 +1,21 @@
+package main
+
+import (
+ "os"
+ "path/filepath"
+ "testing"
+)
+func TestReleaseOrder(t *testing.T){
+ for tag,want:=range map[string]bool{"v0.12.0-rc.9":false,"v0.12.0-rc.12":false,"v0.12.0-rc.13":true,"v0.12.0":true,"v0.11.0":false,"v1.0.0":true,"v0.12.0-rc.13/../":false}{
+  if newer(tag,"v0.12.0-rc.12")!=want{t.Fatal(tag)}
+ }
+ asset:=[]releaseAsset{{Name:previewName,State:"uploaded"}}
+ tag,_:=latest([]publishedRelease{{"v9.0.0",true,asset},{"v8.0.0",false,nil},{"v7.0.0",false,asset},{"v6.0.0",false,asset}})
+ if tag!="v7.0.0"{t.Fatal(tag)}
+}
+func TestDownloadValidation(t *testing.T){
+ file:=filepath.Join(t.TempDir(),"fixture")
+ if err:=os.WriteFile(file,[]byte("abc"),0600);err!=nil{t.Fatal(err)}
+ const hash="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+ if !matches(file,hash,3)||matches(file,hash,2)||matches(file,speechDigest,100){t.Fatal("file verification")}
+}

@@ -17,8 +17,10 @@
 #define API extern "C" __declspec(dllexport)
 // Check the bytes we actually pass to whisper.cpp. Never parse an unverified
 // user-installed model or let a same-name file silently change recognition.
-static bool verifiedSmall(const std::vector<char>& bytes) {
-    if (bytes.size() != SpeechModel::smallBytes) return false;
+static bool verifiedModel(const std::vector<char>& bytes, bool small) {
+    if (small && bytes.size() != SpeechModel::smallBytes) return false;
+    const char* expected = small ? SpeechModel::smallSha256 :
+        "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
     HCRYPTPROV prov = 0;
     HCRYPTHASH hash = 0;
     BYTE digest[32]{};
@@ -32,8 +34,8 @@ static bool verifiedSmall(const std::vector<char>& bytes) {
     if (!ok) return false;
     constexpr char hex[] = "0123456789abcdef";
     for (size_t i = 0; i < sizeof digest; ++i) {
-        if (hex[digest[i] >> 4] != SpeechModel::smallSha256[2*i] ||
-            hex[digest[i] & 15] != SpeechModel::smallSha256[2*i+1]) return false;
+        if (hex[digest[i] >> 4] != expected[2*i] ||
+            hex[digest[i] & 15] != expected[2*i+1]) return false;
     }
     return true;
 }
@@ -46,7 +48,7 @@ static whisper_context* openModel(const wchar_t* path, bool useSmallModel) noexc
             fseek(file.get(), 0, SEEK_SET)) return nullptr;
         std::vector<char> model(bytes);
         if (fread(model.data(), 1, bytes, file.get()) != size_t(bytes)) return nullptr;
-        if (useSmallModel && !verifiedSmall(model)) return nullptr;
+        if (!verifiedModel(model, useSmallModel)) return nullptr;
         auto options = whisper_context_default_params();
         options.use_gpu = false;
         return whisper_init_from_buffer_with_params(model.data(), model.size(), options);

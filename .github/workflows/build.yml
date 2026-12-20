@@ -174,6 +174,12 @@ jobs:
         with:
           name: SkyGlide-Windows
           path: dist
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          path: whisper-source
+          persist-credentials: false
       - name: Check package and compile per-user installer
         shell: pwsh
         run: |
@@ -181,6 +187,9 @@ jobs:
           $expected = (Get-Content "$zip.sha256" -Raw).Split(' ')[0]
           if ((Get-FileHash $zip).Hash -ne $expected) { throw 'Package digest mismatch' }
           Expand-Archive $zip dist
+          ./windows/voice/build.ps1 -WhisperSource ./whisper-source
+          # Only the decoder ships. Users opt in to the verified weights from Settings.
+          Move-Item dist/Windows/ggml-base-q5_1.bin dist/voice-build/tested-base.bin
           if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and !(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
@@ -225,10 +234,10 @@ jobs:
               if ($link.TargetPath -ne (Join-Path $dest 'SkyGlide.exe')) { throw 'Incorrect sign-in target' }
             } elseif (Test-Path $shortcut) { throw 'Sign-in launch remained active' }
           }
-          foreach ($name in 'SkyGlide.exe','SkyAccount.exe','Go-LICENSE.txt','webview.dll') {
+          foreach ($name in 'SkyGlide.exe','SkyAccount.exe','SkyVoice.dll','Go-LICENSE.txt','webview.dll') {
             if ((Get-FileHash "$dest/$name").Hash -ne (Get-FileHash "dist/Windows/$name").Hash) { throw "Installed file mismatch for $name" }
           }
-          if (Get-ChildItem $dest -Include *.gguf,*.bin,SkyVoice.dll,SkyPlan.exe -Recurse) { throw "Unexpected local model component" }
+          if (Get-ChildItem $dest -Include *.gguf,*.bin,SkyPlan.exe -Recurse) { throw "Unexpected local model component" }
           if ((Get-Item $setup).Length -gt 20MB) { throw 'Unexpected installer size' }
           (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() + "  SkyGlide-Setup-x64-unsigned.exe" | Set-Content "$setup.sha256" -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -250,7 +259,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.14
+      TAG: v0.12.0-rc.15
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -303,6 +312,6 @@ jobs:
             done
           done
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 14" \
-            --notes "RC14 adds continuous voice turns, automatic input refresh, movable setup and desktop labels. Choose a model on an eligible plan to use ChatGPT. Test live sign-in and your microphone on a test device. No bundled language models. Preview only. Windows is unsigned and the APK uses a temporary key." \
+            --title "SkyGlide 0.12.0 release candidate 15" \
+            --notes "RC15 adds an optional verified offline Windows speech pack and automatic update checks on both platforms. Choose a model on an eligible plan to use ChatGPT. Test live sign-in and your microphone on a test device. No bundled language models. Preview only. Windows is unsigned and the APK uses a temporary key." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png

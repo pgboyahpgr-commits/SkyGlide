@@ -22,6 +22,7 @@ engine.sky_open_small.restype = c.c_void_p
 with tempfile.TemporaryDirectory() as tmp:
     invalid = Path(tmp) / 'ggml-small-q5_1.bin'
     invalid.write_bytes(b'not a Whisper model')
+    assert not engine.sky_open(str(invalid))
     assert not engine.sky_open_small(str(invalid))
     with invalid.open('wb') as fake:
         fake.truncate(190085487)

@@ -19,6 +19,11 @@ with sync_playwright() as pw:
       window.hostBridge=async msg=>{
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
         calls.push([op,arg,...rest])
+        if(op==='speechStatus')return window.packInstalled?'ready':'available'
+        if(op==='maintenance'){
+          if(arg==='speechPack'){window.packInstalled=true;return {Ready:true}}
+          return {Tag:window.updateTag||'',Ready:arg==='stageUpdate'}
+        }
         if(op==='personal')return prefs
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
@@ -163,6 +168,27 @@ with sync_playwright() as pw:
     expect(el("mic")).to_have_accessible_name("Microphone")
     assert act_count()==1
     el("gear").click()
+    el("meterOnly").click()
+    page.evaluate("signal('check:level','80')")
+    assert el("level").evaluate("e=>e.value") == 80
+    el("meterOnly").click()
+    el("playback").click()
+    assert page.evaluate("calls.some(c=>c[0]==='mic' && c[1]==='test' && c[2]==='playback')")
+    el("playback").click()
+    el("test").click()
+    page.evaluate("signal('check:speechUnavailable','Speech engine missing')")
+    expect(el("meter")).to_contain_text("Speech engine missing")
+    el("repair").click()
+    expect(el("engine")).to_have_value("offline")
+    el("test").click()
+    page.evaluate("signal('check:heard','Open Calculator')")
+    expect(el("meter")).to_contain_text("Open Calculator")
+    assert act_count()==1
+    page.evaluate("window.updateTag='v0.12.0-rc.16'")
+    el("stage").check()
+    el("checkUpdate").click()
+    expect(el("folder")).to_be_visible()
+    expect(el("updateState")).to_contain_text("checksum verified")
     el("logout").click()
     expect(el("next")).to_be_disabled()
     assert not errors, errors

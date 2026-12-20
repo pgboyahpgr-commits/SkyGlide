@@ -10,12 +10,17 @@ wstring path(const wchar_t* name){
  auto pos=file.rfind(L'\\');
  return pos==wstring::npos?wstring{}:file.substr(0,pos+1)+name;
 }
+wstring modelFolder();
+wstring basePath(){
+ auto folder=modelFolder();
+ return folder.empty()?wstring{}:folder+L"\\ggml-base-q5_1.bin";
+}
 bool installed(){
  // The packaged MSVC backend targets AVX2. Windows speech remains
  // available on machines that cannot execute those instructions.
  return IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)&&
         GetFileAttributesW(path(L"SkyVoice.dll").c_str())!=INVALID_FILE_ATTRIBUTES&&
-        GetFileAttributesW(path(L"ggml-base-q5_1.bin").c_str())!=INVALID_FILE_ATTRIBUTES;
+        GetFileAttributesW(basePath().c_str())!=INVALID_FILE_ATTRIBUTES;
 }
 // Optional weights live outside the app, in the current user's model folder.
 // Reading availability never creates a directory, downloads or opens a mic.
@@ -61,7 +66,7 @@ struct Decoder {
   auto open=(Open)GetProcAddress(library,small?"sky_open_small":"sky_open");
   decode=(Decode)GetProcAddress(library,"sky_decode");
   close=(Close)GetProcAddress(library,"sky_close");
-  if(open&&decode&&close)ctx=open((small?smallPath():path(L"ggml-base-q5_1.bin")).c_str());
+  if(open&&decode&&close)ctx=open((small?smallPath():basePath()).c_str());
  }
  ~Decoder(){if(ctx)close(ctx);if(library)FreeLibrary(library);}
  struct Turn{Decoder* owner;int version;};
@@ -78,7 +83,7 @@ struct Decoder {
                    text,sizeof text,stale,&turn);
   if(!stale(&turn)){
    if(preview){if(state==2)post("draft",text,generation);}
-   else if(state<0)post("micError","Local speech failed. In Tools, choose Windows speech and retry.",generation);
+   else if(state<0)post("micError","Local speech failed. In Settings, choose Windows speech and retry.",generation);
    // Preserve provenance for the standby wake gate. This is a final local
    // draft, not a command; provisional transcripts still use "draft".
    else post(state==2?"heard":state==1?"embeddedUncertain":"unclear",text,generation,anchor);
