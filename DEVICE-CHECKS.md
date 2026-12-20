@@ -2,11 +2,16 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
-## RC18 Windows acceptance checks
+## RC19 Windows acceptance checks
+
+- Test two available speech profiles on the same input. Repeat with Commands only enabled. After a restart verify both selections persist. Compare correct, rejected and wrong transcripts over the same phrases. Check that diagnostic phrases never run.
+- Start with empty test documents. Try “Open Calculator then snap left then open Notepad then snap right”. Verify both placements. Repeat with Stop during startup, a delayed window and a different foreground app. No later input should reach an unexpected window.
+- Test “Open Notepad then type Red and blue” against a blank document, existing text, a selection and the Find box. Only the verified blank document may receive automatic text. Check that “Open Calculator then press Enter” sends neither step.
+- With a connected test account, ask for Calculator and Notepad side by side. Compare the requested app, observed target and step order. Use a test form to check that Cancel or review expiry ends the rest of a sequence.
 
 - Select the headset by name. Say “Open Calculator” in the setup test and check the transcript. Repeat with quiet speech, nearby conversation and speaker playback. Record false activations separately from missed requests. The setup test must never dispatch input.
 - In continuous mode, try “But Neil them a long” and verify that it does not start a request. Try “Hey SkyGlide, explain this window”. Change focus during speech, then repeat with a stable window. Stop must cancel the request.
-- Open two disposable browser tabs. With Quick navigation on, try “Close this tab”, then “Reopen the last closed tab”. Repeat in a plain text editor. The browser action must be refused there. Try the same browser command with Quick navigation off, then cancel the review.
+- Open two disposable browser tabs. Try “Close this tab”, then “Reopen the last closed tab”. Repeat in a plain text editor. The browser action must be refused there. Confirm that a normal browser tab does not trigger review.
 - Leave both sharing choices off and try “Share window”. Enable only window previews, then try it in a sample window. Cancel, switch targets and wait for expiry in separate runs. No image should leave the PC. With a test account, choose Share once and verify exactly one image is sent and the reply cannot run a command.
 - Try pointing to a visible button, then scrolling. Check that the glider marks the target and disappears. Compare the same test with reduced motion. Confirm sensitive buttons still require manual action.
 
@@ -27,13 +32,13 @@ Use only a test account with permission to spend plan usage. Do not capture logi
 1. Complete a normal installation. Check that the welcome animation is visible with the microphone off. Cancel the first browser sign-in. The setup must stay on the account step. Reconnect on the same computer. Select an available model.
 2. Leave control sharing off. Choose **Test mic** and say “Open Calculator”. The recognizer should display the phrase without requesting an action. Stop, disconnect the mic, retry and check that there is a useful error or timeout. In Settings select a second input and press Test. Check the meter, then close Settings and reopen it to verify the selection. Disconnect that device and verify that the app asks you to choose another input. Restore the default input.
 3. Finish setup. Hide to tray and recall the bar with Ctrl + Shift + Space. Open Settings from the gear, select another model if available and check persistence on restart.
-4. Ask for Calculator by voice. Cancel the first preview and check that nothing opens. Approve a second request and verify that exactly one Calculator opens. Try a typed request to snap a window left, change the active window before approval, and confirm that the old preview is discarded.
+4. Ask for Calculator by voice. Verify exactly one Calculator opens without a prompt. Ask to open Outlook, cancel the review and check that it stays closed. Repeat and switch windows during review. The bar should discard the pending action.
 5. With control names allowed, use a harmless test button. Verify that a changed target or a password field prevents execution. Disable sharing again. Try double Esc during a request and verify there is no late action.
 
 ### Android
 
 1. On a clean install open Home with Accessibility disabled. Allow the microphone when requested. Check the recognized words using the voice test. If device recognition is unavailable, try the explicitly opted-in phone service. Repeat from Home with the floating guide enabled. Check the device language first, then repeat with an explicitly selected language.
-2. Sign in through Settings → ChatGPT. Tap a model, check the Home label and verify it survives a restart. Speak “Timer for five minutes”. Inspect the duration, cancel, and check that Clock did not open. Repeat and confirm the handoff to Clock. Check “Open Wi-Fi” with both speech and keyboard.
+2. Sign in through Settings → ChatGPT. Tap a model, check the Home label and verify it survives a restart. Speak “Timer for five minutes”. With Quick navigation enabled, confirm the handoff to Clock. Disable Quick navigation, try again and cancel the review. Check “Open Wi-Fi” with both speech and keyboard.
 3. Change the text, switch apps or stop before a reply arrives. Verify there is no late preview. Select a different model and return to Home. Sign out and check that built-in phone tools still work.
 
 Record the actual device and plan results separately from simulated bridge tests. Do not use a real purchase, message, password or deletion for a test.

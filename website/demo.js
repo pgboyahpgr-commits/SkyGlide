@@ -17,22 +17,22 @@
   const traceVerb = {arrange:'Snap',find:'Locate',review:'Review'};
   const scenes = {
     arrange: {
-      command:'“Snap this window left.”',
-      description:'Try a common offline command. The demo moves the sample window, not anything on your computer.',
-      busy:'Reading window position', progress:'Preparing to snap the sample window.',
-      done:'Window snapped left', result:'The sample window is now on the left half of this demo desktop.'
+      command:'“Open Calculator then snap left then open Notepad then snap right.”',
+      description:'Try four steps in one request. This simulation stays inside the sample desktop.',
+      busy:'Arranging two windows', progress:'Checking each app before moving its window.',
+      done:'Four steps complete', result:'Calculator is on the left and Notepad is on the right.'
     },
     find: {
       command:'“Where’s the Search button?”',
-      description:'Find a control without clicking. The orange guide marks the sample Search button; your own mouse stays put.',
+      description:'Find a control without clicking. The SkyGlide logo marks Search while your pointer stays in place.',
       busy:'Looking for Search', progress:'Looking for the Search button in the sample window.',
-      done:'Search is marked', result:'The orange guide marks Search. Your pointer has not moved.'
+      done:'Search is marked', result:'The SkyGlide logo points to Search. Your pointer stays in place.'
     },
     review: {
-      command:'“Walk me through snapping it left.”',
-      description:'Preview a step in a sample plan. Nothing moves until you approve; cancel to leave the window where it is.',
-      busy:'Waiting for your approval', progress:'Snap this window left? Choose Allow once to move it.',
-      done:'Approved step completed', result:'Approved once. Only the sample window moved.'
+      command:'“Open Outlook.”',
+      description:'An inbox may show private mail. Choose whether to reveal a sample inbox.',
+      busy:'Waiting for your approval', progress:'Open the sample inbox?',
+      done:'Approved step completed', result:'The sample inbox opened. Your account stays private.'
     }
   };
   let scene = frame.dataset.scene || 'arrange', phase = 'ready', timer = null, token = 0;
@@ -125,7 +125,7 @@
     if (!motionAllowed()) { finish(); return; }
     const follow = scene === 'find' && fly(token);
     // The watchdog matters if the browser discards an animation's completion callback.
-    queueFinish(follow ? 1410 : 950);
+    queueFinish(follow ? 1410 : scene === 'arrange' ? 2600 : 950);
   }
   function pause() {
     remaining = Math.max(0,deadline-clock());

@@ -248,3 +248,29 @@ html[data-motion=on] .play-steps[aria-pressed=true]{background:linear-gradient(9
 .capture img:is([src$="/bar.png"],[src$="/options.png"]){
  background:linear-gradient(165deg,#809bc633,#4038754a),url(skyscape.webp) center bottom/cover
 }
+
+/* The demo uses the same two decisions as the Windows command bar. */
+.console .guide span{background:#1745a4;margin:2px 0 0 9px}
+.console .guide img{filter:drop-shadow(0 3px 5px #18346244)}
+.example-apps{display:none;position:absolute;inset:17% 6% 29%;pointer-events:none;color:#243858}
+.console[data-scene="arrange"] .sample-win,
+.console[data-scene="review"][data-phase="done"] .sample-win{visibility:hidden}
+.console[data-scene="arrange"] .example-apps,
+.console[data-scene="review"][data-phase="done"] .example-apps{display:block}
+.example-apps>div{display:none;position:absolute;inset:0 auto 0 0;width:48%;background:#fcfdff;border:1px solid #afc0dc;border-radius:9px;overflow:hidden;box-shadow:0 9px 22px #15316440}
+.example-apps b{display:block;background:#e7eefc;padding:5px 9px;font-size:.7rem}
+.example-apps strong{display:block;text-align:right;line-height:1.1;font-size:1.2rem;padding:3px 12px}
+.example-calc i{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;height:calc(100% - 70px);grid-template-rows:repeat(4,minmax(0,1fr));margin:0 8px}
+.example-calc span{display:grid;place-items:center;background:#edf3fc;font:600 .58rem/1 sans-serif;border-radius:3px}
+.example-calc span:nth-child(4n){background:#dbeaff;color:#254e96}
+.example-calc span:nth-last-child(2){background:#2856ac;color:white}
+.example-apps .example-note{left:52%}
+.example-note i{display:block;margin:14px;border-left:1px solid #334676;height:15px}
+.console[data-scene="arrange"]:is([data-phase="playing"],[data-phase="paused"],[data-phase="done"]) :is(.example-note,.example-calc){display:block}
+.console[data-scene="review"] .example-inbox{display:block;width:72%;left:14%}
+.example-inbox strong{text-align:left;font-size:1rem}
+.example-inbox i{display:block;background:#eef3ff;border-left:4px solid #7ba4ef;border-radius:4px;height:16%;margin:4px 12px}
+@keyframes app-place{0%{opacity:0;transform:translate(var(--origin),10px) scale(.93)}30%,48%{opacity:1;transform:translateX(var(--origin))}100%{opacity:1;transform:none}}
+html[data-motion="on"] .console:is([data-phase="playing"],[data-phase="paused"]) .example-calc{--origin:50%;animation:app-place 1.16s ease both}
+html[data-motion="on"] .console:is([data-phase="playing"],[data-phase="paused"]) .example-note{--origin:-50%;animation:app-place 1.16s 1.24s ease both}
+html[data-motion="on"] .console[data-phase="paused"] .example-apps>div{animation-play-state:paused}

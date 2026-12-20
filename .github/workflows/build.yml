@@ -239,11 +239,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: >-
-      github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'push' && github.event.before == '5a61bcc688350fc419ce76cc17a7338777dbc2d4' &&
-        github.event.head_commit.message == 'Publish the RC19 preview after Windows and Android checks'))
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

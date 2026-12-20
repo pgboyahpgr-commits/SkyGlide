@@ -48,6 +48,13 @@ with sync_playwright() as pw:
             if decision:
                 page.locator("#" + decision).click()
             assert page.locator(".console").get_attribute("data-phase") == expected
+            if mode == "arrange":
+                assert page.locator(".example-calc").is_visible() and page.locator(".example-note").is_visible()
+                assert page.locator(".example-calc i").evaluate(
+                    "keys=>keys.getBoundingClientRect().bottom<=keys.parentElement.getBoundingClientRect().bottom+1"
+                )
+            if mode == "review":
+                assert page.locator(".example-inbox").is_visible() == (decision == "allow")
             page.locator("#reset").click()
         for key in ["bar", "options", "review", "tools", "settings", "home"]:
             button = page.locator("[data-screen=" + key + "]")

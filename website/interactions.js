@@ -86,14 +86,14 @@
   }
   const panels = {
     welcome: ['SkyGlide welcome with a listening example', 'The animated welcome shows how listening works. Your microphone stays off until you turn it on.'],
-    access: ['Check your microphone', 'Choose your headset and say “Open Calculator” during the test. The test shows what Windows heard without opening an app.'],
+    access: ['Check your microphone', 'Choose your headset and speech language. Say “Open Calculator”. The test shows what Windows heard without opening an app.'],
     sharing: ['Optional screen sharing for the active window', 'Choose whether to share names or preview a single image. Review the image and choose Share once to send it to ChatGPT.'],
     shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
     stop: ['Stop listening or cancel a task', 'Press Esc twice to stop and clear desktop labels. You can also tap the square while listening.'],
     ready: ['SkyGlide is ready', 'Open the bar and try “Draw a line from Start to Stop”. The labels disappear after 30 seconds.'],
-    bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
+    bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Try “Open Calculator then snap left”. Drag the SkyGlide logo to move the bar.'],
     listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Review sensitive actions before approving.'],
-    settings: ['Windows recording device picker and sample account', 'Replay setup, change models or check your input. Test shows the level and transcript without running a command.'],
+    settings: ['Windows recording device picker and sample account', 'Change your speech language or try Commands only. Test the mic here without running a command.'],
     account: ['ChatGPT sign-in panel', 'Connect your plan for ChatGPT replies or continue with local shortcuts. You can test your microphone either way.']
   }
   let pauseTour
