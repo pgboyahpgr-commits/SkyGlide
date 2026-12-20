@@ -42,7 +42,8 @@
   const replies = {
     math: ['5 miles ≈ 8.05 km'],
     timer: ['Set a 5-minute timer in Clock?', 'Clock would open here.'],
-    camera: ['Open Camera?', 'Camera would open here.']
+    camera: ['Open Camera?', 'Camera would open here.'],
+    draft: ['Open Wi-Fi settings?', 'Wi-Fi settings would open here.']
   }
   let current = examples[0]
   let effect
@@ -58,7 +59,9 @@
   examples.forEach(button => button.addEventListener('click', () => {
     current = button
     examples.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
-    area.querySelector('#phone-goal').textContent = button.textContent
+    const draft = button.dataset.sample === 'draft'
+    area.querySelector('#phone-goal').textContent = draft ? 'Help me change networks' : button.textContent
+    area.querySelector('.phone-demo small').textContent = draft ? 'Local draft · Sample reply' : 'Auto · Interactive preview'
     const messages = replies[button.dataset.sample]
     present(messages[0], messages.length > 1)
   }))
@@ -74,10 +77,10 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide home with the glider and Auto selected', 'Type a command or tap the mic. Auto checks local commands first. ChatGPT has its own button.'],
+    home: ['SkyGlide home with the glider and Auto selected', 'Tap the mic for repeated requests, then say “Stop”. Home works without Accessibility or a ChatGPT account.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
-    settings: ['Model, screen access and microphone options', 'Adjust Quick navigation and voice setup, choose a model, or review screen access.']
+    settings: ['Model, screen access and microphone options', 'Choose Home voice to switch speech services. Phone speech may send audio to the provider.']
   }
   const panels = {
     welcome: ['SkyGlide welcome with local mode and ChatGPT options', 'Start in local mode without signing in. The microphone stays off until you turn it on.'],

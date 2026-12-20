@@ -10,14 +10,14 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 ## Download SkyGlide
 
-[Watch the 2:26 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC10 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.10)
+[Watch the 2:26 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC11 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.11)
 
-| Platform | Direct RC10 download | Before installing |
+| Platform | Direct RC11 download | Before installing |
 | --- | --- | --- |
-| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SkyGlide-Setup-x64-unsigned.exe) (539 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
-| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SkyGlide-Setup-x64-unsigned.exe) (539 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.10/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50596924604) · [Privacy and permissions](PRIVACY.md)
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50620312646) · [Privacy and permissions](PRIVACY.md)
 
 ### Watch SkyGlide in action
 
@@ -27,9 +27,20 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 The 18 scenes combine Android emulator screens, Windows panel previews and illustrated walkthroughs with synthetic English narration, captions and original music. [Jump to a chapter or read the transcript](https://skyglide.pages.dev/#film).
 
-### What changed in RC10
+### What changed in RC11
 
-Signing in and granting plan access are separate. Both apps check your grant before listing models or sending questions and check it again after refreshing a session. They reject unexpected browser callbacks and limit response sizes. Android protects the account screen from screenshots and handles one session update at a time. Windows adds a link to manage usage.
+You can use the Home microphone even when Android restricts Accessibility. It retries a stalled speech service and offers an optional phone recognizer on devices without local speech. You can also connect a model running on the phone. Android keeps the sign-in listener active while the browser is open. Both apps let you renew ChatGPT access from the account screen.
+
+### When setup gets stuck
+
+| What you see | What to do |
+| --- | --- |
+| Android says a setting is restricted | Stay on Home. Type a request or use the mic. Only the floating guide needs Accessibility. Settings → Screen access explains what it reads and links to App info. Respect work or school device policies. |
+| No on-device recognizer | Check your language pack, then try **Settings → Home voice**. The phone service may send audio to its provider. Typing always works without the mic. |
+| The browser times out | Start again and complete sign-in in the browser on the same device. Return to SkyGlide. Never share the callback address or a login code. |
+| Plan access is off | Choose **Request plan access** and review the permissions in the browser. If your account cannot grant access, stay in local mode. |
+| A previously working account stops responding | Choose **Reconnect**. After approval, list models again. Check your usage if a limit appears. |
+| No subscription | Use the built-in commands on either device. For questions, use Gemini Nano on supported phones or a compatible local server. Windows includes a navigation planner. |
 
 ### Getting started
 
@@ -49,7 +60,7 @@ These previews render the Windows interface with a simulated host. [Watch the 15
 
 ### Android in four screens
 
-These are [RC10](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.10) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
+These are [RC11](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.11) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
 
 | Home | Review | Phone tools | Settings |
 | --- | --- | --- | --- |
@@ -378,7 +389,11 @@ The optional **Hey Glide** phrase filters recognized English dictation. It is no
 
 The home screen accepts typed commands without setup. Try “5 miles to km” or “Open camera”. Use **Phone tools** for a timer, a map lookup, a calendar draft, launcher app search or the Tide and Reef practice cards. Confirm external requests. A local preference can skip review for typed Camera, Wi-Fi and Settings shortcuts only. Auto tries local commands first. On supported phones with Gemini Nano available, unrecognized typed requests open in Talk as drafts for review.
 
-The home microphone uses Android’s on-device speech engine only, in repeated turns until you stop, leave, reach a review or encounter a speech error. Tap Stop or say “Stop”. For a question, choose Gemini Nano, send a draft to Talk and tap Ask if the model is supported. Commands do not require a generative model, a key, or Accessibility. Speech may have gaps between turns and sustained use consumes battery.
+Tap the **Home microphone** to start repeated recognition turns. Say “Stop” or tap **Stop listening**. Leaving Home, locking the phone, reaching a review or persistent speech errors end the session. There can be gaps between turns and sustained use consumes battery. On-device speech needs Android 12+ and a compatible recognizer. If unavailable, you can opt into your phone’s speech service. Change this choice under **Settings → Home voice**.
+
+**Local model on Android** works with a server you install and run on this phone. Open the model selector, choose **Local server**, select port 11434, 1234 or 8080 and tap **Find models**. Your server must expose OpenAI-compatible `/v1/models` and `/v1/chat/completions` on `127.0.0.1` without a key. Choose a model you trust to run offline. A server can log or forward text.
+
+Choose **Ask** for a text reply or **Draft command** to suggest one supported action, such as opening Wi-Fi settings. Read the preview and tap **Review on Home**. Local drafts require confirmation even with Quick navigation enabled. The model has no direct control over apps. For built-in commands, skip server setup entirely.
 
 **Voice guide** starts from the floating companion. Enable Accessibility, open the app you want help with, tap the companion and choose a language. Select an available listening option and grant microphone access.
 
@@ -413,7 +428,7 @@ The Kotlin and Jetpack Compose app runs on Android 8 or newer. Its package ID re
 - **One placement approval** — On the PC choose **Tools → Paired devices**, pick your phone and enable phone review for this session. On the phone select **Review a window move**. Type “Snap left”, “Snap right”, “Maximize” or “Center” on the PC, then choose **Review on phone**. Check the actual target on Windows before deciding on the phone. A changed target, input on the PC or a late approval cancels the move.
 - **One text reply** — After a text-only chat, select **Receive reply** on the phone. On the PC choose **Paired devices** again, check the target and open **Send last chat reply**. Review the text and select **Send once**. Only the latest reply up to 800 characters and under five minutes old is eligible. The phone displays it as text. A fresh phone draft can start a follow-up on the PC.
 
-The phone’s speech provider may use a network even when offline recognition is requested. Starting with RC9, the app requests Internet for optional ChatGPT sign-in and typed questions. Local commands work offline. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.
+The phone’s speech provider may use a network even when offline recognition is requested. The app requests Internet for optional ChatGPT access and connections to a local model server. Local commands work offline. [Manina](https://github.com/Manina-AI/manina) inspired the separation between locating and acting. SkyGlide uses Android accessibility labels and does not call Manina’s API.
 
 ## Review a code change
 

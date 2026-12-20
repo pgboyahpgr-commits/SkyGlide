@@ -84,6 +84,15 @@ with sync_playwright() as pw:
             assert ("Cancelled" if action == "cancel" else "Clock") in page.locator(
                 "#phone-result"
             ).inner_text()
+        page.locator("[data-sample=draft]").press("Enter")
+        assert "Wi-Fi settings?" in page.locator("#phone-result").inner_text()
+        page.locator("#phone-cancel").press("Enter")
+        assert "Cancelled" in page.locator("#phone-result").inner_text()
+        page.locator("[data-sample=math]").click()
+        assert "Auto" in page.locator(".phone-demo small").inner_text()
+        page.locator("#restricted summary").press("Enter")
+        assert page.locator("#restricted p").is_visible()
+        page.locator("#restricted summary").press("Enter")
         page.locator(".transcript summary").click()
         assert page.locator(".transcript p").count() == len(timeline)
         page.locator(".transcript summary").click()
