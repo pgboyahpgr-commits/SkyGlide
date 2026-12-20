@@ -13,7 +13,7 @@
   <intent><action android:name="android.speech.RecognitionService"/></intent>
   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
  </queries>
- <application android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false" android:allowBackup="false" android:label="SkyGlide" android:theme="@style/Glide" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher">
+ <application android:networkSecurityConfig="@xml/local_network" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false" android:allowBackup="false" android:label="SkyGlide" android:theme="@style/Glide" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher">
   <activity android:name=".Main" android:windowSoftInputMode="adjustResize" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>

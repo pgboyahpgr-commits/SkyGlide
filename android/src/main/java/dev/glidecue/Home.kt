@@ -60,7 +60,7 @@ internal val daylight = lightColorScheme(primary = cobalt, background = paper, s
     onBackground = ink, onSurface = ink, secondaryContainer = Color(0xffe6ecff), onSecondaryContainer = ink)
 private enum class Route(val label: String) { AUTO("Auto"), LOCAL("Local commands"), NANO("Gemini Nano") }
 private enum class Page { HOME, TOOLS, SETTINGS }
-private enum class Sheet { MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
+private enum class Sheet { SERVER, MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -178,7 +178,7 @@ internal fun Home(host: Main) {
             }
             PhoneResult.Unknown -> if (page == Page.HOME && !spoken && route == Route.AUTO && nanoReady)
                 talk(command)
-            else feedback = "Try a command in Phone tools or open Talk for questions."
+            else feedback = "Try “Open camera” or choose a model for questions."
         }
     }
     fun begin() {
@@ -486,7 +486,13 @@ internal fun Home(host: Main) {
                 selected = app
                 command = "Open ${app.title}"
                 review(PhoneResult.Preview(Destination.APP, app.title, command))
-            }, { go(Page.SETTINGS) })
+            }, { go(Page.SETTINGS) }, { show(Sheet.SERVER) }, { task ->
+                go(Page.HOME)
+                if (task.target == Destination.APP) {
+                    command = "Open ${task.value}"
+                    show(Sheet.APPS)
+                } else review(task)
+            })
         }
     }
 }
@@ -684,10 +690,12 @@ private fun Landscape(sun: Boolean, evening: Boolean) {
 
 @Composable
 private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String, close: () -> Unit, model: (Route) -> Unit,
-                       run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit) {
+                       run: (String) -> Unit, choose: (LauncherApp) -> Unit, settings: () -> Unit,
+                       server: () -> Unit, review: (PhoneResult.Preview) -> Unit) {
     var field by remember(sheet) { mutableStateOf(if (sheet == Sheet.APPS && command.startsWith("open ", true))
         command.drop(5) else "") }
     val title = when (sheet) {
+        Sheet.SERVER -> "Local model"
         Sheet.MODEL -> "Choose a model"
         Sheet.APPS -> "My apps"
         Sheet.PLACE -> "Find a place"
@@ -700,11 +708,12 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (sheet) {
+                    Sheet.SERVER -> LocalPanel(command, review)
                     Sheet.MODEL -> {
-                        Setting(R.drawable.sg_layers, "Auto · recommended", "Run commands first. Draft other typed requests in Talk when Nano is ready.") { model(Route.AUTO) }
+                        Setting(R.drawable.sg_layers, "Auto", "Commands first, then Gemini Nano when available.") { model(Route.AUTO) }
                         Setting(R.drawable.sg_grid, "Local commands", "Use shortcuts and calculations only.") { model(Route.LOCAL) }
-                        Setting(R.drawable.sg_mic, "Gemini Nano", "Draft questions in Talk. Tap Ask to run on a supported device.") { model(Route.NANO) }
-                        Heading("Optional account")
+                        Setting(R.drawable.sg_mic, "Gemini Nano", "Ask questions on supported phones.") { model(Route.NANO) }
+                        Setting(R.drawable.sg_layers, "Local server", "Use an installed model on this phone.", server)
                         Setting(R.drawable.sg_send, "ChatGPT", "Sign in and choose a model for text questions.") {
                             close()
                             host.startActivity(Intent(host, AccountActivity::class.java))
