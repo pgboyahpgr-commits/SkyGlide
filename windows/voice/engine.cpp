@@ -17,9 +17,9 @@
 #define API extern "C" __declspec(dllexport)
 // Check the bytes we actually pass to whisper.cpp. Never parse an unverified
 // user-installed model or let a same-name file silently change recognition.
-static bool verifiedModel(const std::vector<char>& bytes, bool small) {
-    if (small && bytes.size() != SpeechModel::smallBytes) return false;
-    const char* expected = small ? SpeechModel::smallSha256 :
+static bool verifiedModel(const std::vector<char>& bytes, bool useSmallModel) {
+    if (useSmallModel && bytes.size() != SpeechModel::smallBytes) return false;
+    const char* expected = useSmallModel ? SpeechModel::smallSha256 :
         "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
     HCRYPTPROV prov = 0;
     HCRYPTHASH hash = 0;
