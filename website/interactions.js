@@ -61,7 +61,7 @@
     examples.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
     const draft = button.dataset.sample === 'draft'
     area.querySelector('#phone-goal').textContent = draft ? 'Help me change networks' : button.textContent
-    area.querySelector('.phone-demo small').textContent = draft ? 'Local draft · Sample reply' : 'Auto · Interactive preview'
+    area.querySelector('.phone-demo small').textContent = draft ? 'ChatGPT · Sample reply' : 'Example · Interactive preview'
     const messages = replies[button.dataset.sample]
     present(messages[0], messages.length > 1)
   }))
@@ -77,16 +77,16 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide home with the glider and Auto selected', 'Tap the mic for repeated requests, then say “Stop”. Home works without Accessibility or a ChatGPT account.'],
+    home: ['SkyGlide home with the glider and Auto selected', 'Tap the mic or type a request. Home works without Accessibility. Choose a ChatGPT model in Settings for plan access.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
     settings: ['Model, screen access and microphone options', 'Choose Home voice to switch speech services. Phone speech may send audio to the provider.']
   }
   const panels = {
-    welcome: ['SkyGlide welcome with local mode and ChatGPT options', 'Start in local mode without signing in. The microphone stays off until you turn it on.'],
-    access: ['Choose what to share', 'Local commands work without sending screen images. Review an image before sharing it with a provider.'],
-    shortcut: ['Bring Glide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
-    account: ['ChatGPT sign-in panel', 'Use an eligible plan for typed questions. Replies stay in the chat. Choose Back to local to return to commands.']
+    welcome: ['SkyGlide welcome with a listening example', 'The animated welcome shows how listening works. Your microphone stays off until you turn it on.'],
+    access: ['Choose what to share', 'Choose whether to share control names for button requests. Test your microphone without sending a command.'],
+    shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
+    account: ['ChatGPT sign-in panel', 'Sign in through your browser, select a model from your plan and review suggested actions before they run.']
   }
   function gallery(selector, attribute, folder, summary, entries) {
     const capture = document.querySelector(selector)

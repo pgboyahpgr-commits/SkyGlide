@@ -28,7 +28,7 @@ internal fun VoiceSetupCard(
 ) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Voice setup", style = MaterialTheme.typography.titleMedium)
+            Text("Microphone check", style = MaterialTheme.typography.titleMedium)
             Text("Check local speech without ChatGPT or Accessibility. The check does not save what you say.")
             Text(when (input) {
                 LocalVoiceInput.ANDROID_TOO_OLD -> "On-device speech needs Android 12 or newer."

@@ -83,6 +83,7 @@ void dockMenu(){
  SetForegroundWindow(bar);
  int result=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,bar,nullptr);
  DestroyMenu(m);
+ if(result==1||result==2){ShowWindow(bar,SW_SHOW);SetForegroundWindow(bar);}
  if(result==1)event("focus");
  if(result==2)event("preferences");
  if(result==3){

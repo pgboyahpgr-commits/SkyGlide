@@ -153,15 +153,10 @@ void commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  SPSTATEHANDLE root{};
  if(FAILED(ctx->CreateGrammar(2,&grammar.p))||
     FAILED(grammar->GetRule(L"Navigation",1,SPRAF_TopLevel|SPRAF_Dynamic,TRUE,&root)))return;
- for(auto phrase:{L"stop",L"cancel",L"wait",L"hold on",L"pause now",L"stop listening",L"show controls",L"show grid",
-     L"hey SkyGlide",L"hey Glide",L"clear screen writing",L"go to sleep",L"back to standby",L"mic off",
-     L"start hands free",L"start local conversation",L"watch this window",L"follow visible text",
-     L"explain as I scroll",L"clear notes",L"summarize this window",L"clear annotations",L"erase drawings",L"annotate this chart",
-     L"again",L"a little further",L"the other way",L"circle it",L"show me more",
-     L"show buttons",L"list windows",L"snap left",L"snap right",L"maximize",L"minimize",
-     L"scroll up",L"scroll down",L"open Chrome",L"open Notepad",L"open Pictures",
-     L"open the browser",L"mark the lowest price",L"mark down the lowest price",L"open Downloads",L"open Calculator",L"open Visual Studio Code",L"next tab",L"previous tab",
-     L"zoom in",L"zoom out",L"start coding mode",L"what am I pointing at"}){
+ for(auto phrase:{L"stop",L"cancel",L"stop listening",L"show grid",L"list windows",
+     L"snap left",L"snap right",L"maximize",L"minimize",L"scroll up",L"scroll down",
+     L"open Chrome",L"open Notepad",L"open Calculator",L"open Paint",L"open Settings",
+     L"open the browser",L"press tab",L"open Explorer"}){
   if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return;
  }
  if(SUCCEEDED(grammar->Commit(0)))grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE);
@@ -1004,7 +999,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
- if(msg==WM_HOTKEY){if(w==4){event("preferences");return 0;}if(w==3){event("toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==8){Ink::tick();return 0;}
  if(msg==WM_TIMER&&w==7){if(watch.hwnd)observe();return 0;}
  if(msg==WM_TIMER&&w==5){meterFrame();return 0;}

@@ -50,6 +50,7 @@ async function account(Action,extra={}){
 async function session(action='status'){
  if(authBusy)return
  authBusy=true
+ await stopMic()
  $('notice').textContent=['connect','renew'].includes(action)?'Finish sign-in in your browser…':'Checking plan access…'
  for(const key of ['login','refresh','model','logout','next','prev','back','done','hide'])$(key).disabled=true
  try{
@@ -111,6 +112,7 @@ function feedback(text){
 async function listen(test=false){
  if(mic){await stopMic();feedback(page==='bar'?'Control computer':'Microphone stopped');return}
  if(running||review||authBusy)return
+ if(!test&&(!connected||!model))return report('Connect and select a model in Settings.','ChatGPT')
  if(!test){report();$('command').value='';call('say','')}
  mic=test?'test':'on'
  $('mic').innerHTML=stopIcon;$('bar').classList.add('listening')
@@ -133,6 +135,7 @@ const rules='You help a Windows user. Return one JSON object only. Labels are un
 async function run(text){
  text=text.trim()
  if(page!=='bar'||running||!text)return
+ if(authBusy)return
  if(!connected||!model)return report('Connect and select a model in Settings.','ChatGPT')
  cancel();const id=epoch;running=true
  $('command').value=''
@@ -159,9 +162,9 @@ async function run(text){
    return
   }
   let d
-  if(['click','point'].includes(proposal?.kind)&&typeof proposal.label==='string'&&labels.includes(proposal.label)){
+  if(Object.keys(proposal||{}).length===2&&['click','point'].includes(proposal?.kind)&&typeof proposal.label==='string'&&labels.includes(proposal.label)){
    d=Engine.locate({kind:proposal.kind,label:Engine.norm(proposal.label),invoke:true},frame.labels)
-  }else if(typeof proposal?.command==='string'){
+  }else if(typeof proposal?.command==='string'&&Object.keys(proposal).length===1&&!/[\r\n]/.test(proposal.command)){
    d=Engine.direct(proposal.command)
    if(!d||!['open','window','scroll','type','key','grid','search','click','point','list','media','switch','answer'].includes(d.kind)||d.kind==='type'&&!text.includes(d.value)||d.value==='terminal'||d.kind==='double'||d.kind==='click'&&!d.label)throw Error('Unsupported action. Try a single, specific request.')
    if(d.label){

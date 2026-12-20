@@ -89,7 +89,7 @@ with sync_playwright() as pw:
         page.locator("#phone-cancel").press("Enter")
         assert "Cancelled" in page.locator("#phone-result").inner_text()
         page.locator("[data-sample=math]").click()
-        assert "Auto" in page.locator(".phone-demo small").inner_text()
+        assert "Example" in page.locator(".phone-demo small").inner_text()
         page.locator("#restricted summary").press("Enter")
         assert page.locator("#restricted p").is_visible()
         page.locator("#restricted summary").press("Enter")

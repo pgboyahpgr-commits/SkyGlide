@@ -229,7 +229,7 @@ html[data-motion=on] .screen-list button,html[data-motion=on] .chapters button{t
 .panel-shot{display:grid;place-items:center;min-width:0;min-height:510px;padding:24px;
  background:radial-gradient(ellipse at 30% 100%,#ffe2cb,transparent 58%),linear-gradient(145deg,#88bfea,#dee4ff 80%);
  border-radius:30px;touch-action:pan-y pinch-zoom}
-.panel-shot img{max-width:100%;width:350px;max-height:496px;height:auto;border-radius:14px;box-shadow:0 28px 52px -14px #10275473}
+.panel-shot img{max-width:100%;width:530px;max-height:496px;height:auto;border-radius:14px;box-shadow:0 28px 52px -14px #10275473}
 #windows .screen-link{display:inline-block;margin:20px 0 0;text-underline-offset:5px;color:#184db9}
 @media(min-width:801px){.panel-shot{grid-column:1;grid-row:1}#windows .screen-copy{grid-column:2;grid-row:1}}
-@media(max-width:800px){#windows{grid-template-columns:1fr}.panel-shot{min-height:min(113vw,510px)}.panel-shot img{width:min(100%,330px)}}
+@media(max-width:800px){#windows{grid-template-columns:1fr}.panel-shot{min-height:min(86vw,490px)}.panel-shot img{width:min(100%,520px)}}
