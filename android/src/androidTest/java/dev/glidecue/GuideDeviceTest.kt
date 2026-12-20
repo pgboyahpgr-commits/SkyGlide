@@ -40,7 +40,7 @@ class GuideDeviceTest {
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         ActivityScenario.launch(Main::class.java).use {
             ui.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
-            ui.onNodeWithText("Sky").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Quick navigation").performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Phone tools").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Where is Tide?").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Tide").assertIsSelected()
@@ -70,57 +70,62 @@ class GuideDeviceTest {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         ActivityScenario.launch(Main::class.java).use {
-            ui.onNodeWithText("ChatGPT ↗").assertExists()
+            ui.onNodeWithText("Set up Glide").assertExists()
         }
         val request = Intent(app, Request::class.java).putExtra("package","test.reader")
             .putExtra("session", 5L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ActivityScenario.launch<Request>(request).use {
-            ui.onNodeWithText("test.reader").assertExists()
-            ui.onNodeWithText("Hands-free").assertExists()
-            if (Build.VERSION.SDK_INT < 31) {
-                assertFalse(GuideSpeech.LOCAL.available(app))
-                ui.onNodeWithText("Listen on device · 1 min").assertDoesNotExist()
-            }
-            ui.onNodeWithText("One request").assertExists()
+            ui.onNodeWithText("test.reader").assertDoesNotExist()
+            ui.onNodeWithText("One request").assertDoesNotExist()
+            ui.onNodeWithText("Hands-free").assertDoesNotExist()
+            ui.onNodeWithText("Ask Glide…").assertIsDisplayed()
+            ui.onNodeWithContentDescription("Microphone").assertIsEnabled()
+            ui.onNodeWithContentDescription("Glide settings").performClick()
+            ui.onNodeWithText("Hide").assertExists()
+            ui.onNodeWithText("Quick navigation").assertExists()
+            ui.onNodeWithText("Choose a model").assertExists()
+            ui.onNodeWithText("Draw").performClick()
+            ui.onNodeWithText("Undo").assertExists()
+            ui.onNodeWithText("Clear").performClick()
+            ui.onNodeWithText("Done").performClick()
+            ui.onNode(hasSetTextAction()).performTextReplacement("Tap Pay")
+            ui.onNode(hasSetTextAction()).performImeAction()
+            ui.onNodeWithText("Complete this sensitive step", substring = true).assertExists()
+            ui.onNodeWithText("Confirm").assertDoesNotExist()
+            ui.onNode(hasSetTextAction()).performTextReplacement("Type hello")
+            ui.onNode(hasSetTextAction()).performImeAction()
+            ui.onNodeWithText("Confirm").assertExists()
+            ui.onNode(hasSetTextAction()).performTextReplacement("Scroll down")
+            ui.onNodeWithText("Confirm").assertDoesNotExist()
         }
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         assertEquals(PackageManager.PERMISSION_GRANTED, app.checkSelfPermission(Manifest.permission.INTERNET))
     }
 }
 
-// Render each availability combination without requiring a speech pack.
-// These tests verify consent and routing, never feed synthetic commands to a phone.
 class VoiceChoiceTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun usingTheSystemProviderRequiresANewDecisionEachTime() {
-        val calls = mutableListOf<GuideSpeech>()
-        ui.setContent { VoiceChoice(false, true) { calls.add(it) } }
-        val button = ui.onNodeWithText("Phone speech service · 30 sec")
-        button.performClick()
+    @Test fun phoneSpeechIsExplicitAndCancellationNeverStartsIt() {
+        var started = 0
+        var closed = 0
+        ui.setContent { PhoneConsent({ closed++ }, { started++ }) }
         ui.onNodeWithText("Cancel").performClick()
-        assertTrue(calls.isEmpty())
-        button.performClick()
-        ui.onNodeWithText("Allow this session").performClick()
-        assertEquals(listOf(GuideSpeech.SYSTEM),calls)
-        button.performClick()
-        ui.onNodeWithText("Cancel").performClick()
-        assertEquals(1,calls.size)
+        assertEquals(1, closed)
+        assertEquals(0, started)
+        ui.onNodeWithText("Allow this request").performClick()
+        assertEquals(1, started)
     }
 
     @Test fun localChoiceDoesNotSelectThePhoneProvider() {
-        val calls = mutableListOf<GuideSpeech>()
-        ui.setContent { VoiceChoice(true, true) { calls.add(it) } }
-        ui.onNodeWithText("Listen on device · 1 min").performClick()
-        assertEquals(listOf(GuideSpeech.LOCAL),calls)
-        ui.onNodeWithText("Listen on device until I stop").performClick()
-        assertEquals(listOf(GuideSpeech.LOCAL, GuideSpeech.CONTINUOUS), calls)
+        assertEquals(GuideSpeech.LOCAL, speechRoute(false, true, true))
+        assertNull(speechRoute(false, false, true))
+        assertEquals(GuideSpeech.SYSTEM, speechRoute(true, false, true))
     }
 
     @Test fun missingRecognizerKeepsTypingAvailable() {
-        ui.setContent { VoiceChoice(false, false) { fail("No recognizer installed") } }
-        ui.onNodeWithText("No speech service found", substring = true).assertExists()
-        ui.onNodeWithText("Listen on device · 1 min").assertDoesNotExist()
-        ui.onNodeWithText("Phone speech service · 30 sec").assertDoesNotExist()
+        assertNull(speechRoute(false, false, false))
+        assertNull(speechRoute(true, false, false))
+        assertEquals(GuideSpeech.LOCAL, speechRoute(true, true, false))
     }
 }

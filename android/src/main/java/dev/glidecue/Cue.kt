@@ -16,7 +16,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo as Node
-import android.widget.ImageButton
 import android.view.ContextThemeWrapper
 import androidx.appcompat.widget.AppCompatImageButton
 import android.widget.Toast
@@ -33,6 +32,27 @@ class Cue : AccessibilityService() {
     private val manager by lazy { getSystemService(WindowManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private var button: View? = null
+    private var editor: Node? = null
+    private var panelTicket: Long? = null
+
+    internal fun panelVisible(id: Long, visible: Boolean) {
+        if (visible && id == session) panelTicket = id
+        if (!visible && panelTicket == id) panelTicket = null
+        refreshVisibility()
+    }
+
+    internal fun showBubble(show: Boolean) {
+        getSharedPreferences("appearance", MODE_PRIVATE).edit().putBoolean("bubble", show).apply()
+        refreshVisibility()
+    }
+
+    private fun refreshVisibility() {
+        val enabled = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("bubble", true)
+        button?.visibility = if (enabled && panelTicket == null && !locked()) View.VISIBLE else View.GONE
+    }
+    internal fun currentPanel(id: Long) = id == session && active === this && !locked() &&
+        SystemClock.elapsedRealtime() - started < 60_000
+
     private var highlight: View? = null
     private var session = java.security.SecureRandom().nextLong()
     private var started = 0L
@@ -77,27 +97,6 @@ class Cue : AccessibilityService() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT
     )
-
-    // Keep the overlay touch target the same size for vector and photographic artwork.
-    private fun ImageButton.bindAvatar(avatar: Avatar) {
-        if (avatar == Avatar.SKY) {
-            val art = android.graphics.BitmapFactory.decodeResource(resources, avatar.drawable,
-                android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return setImageResource(R.drawable.icon)
-            val side = minOf(art.width, art.height) * 5 / 8
-            val crop = android.graphics.Bitmap.createBitmap(art, (art.width - side) / 2,
-                (art.height - side) / 2, side, side)
-            setImageDrawable(androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(resources, crop)
-                .apply { isCircular = true })
-        } else setImageResource(avatar.drawable)
-    }
-
-    internal fun refreshAvatar() {
-        val icon = button as? ImageButton ?: return
-        icon.bindAvatar(avatar())
-        icon.scaleX = .84f
-        icon.scaleY = .84f
-        icon.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
-    }
 
     private inner class CompanionButton(private val params: WindowManager.LayoutParams) : AppCompatImageButton(
         ContextThemeWrapper(this@Cue, androidx.appcompat.R.style.Theme_AppCompat)
@@ -149,13 +148,14 @@ class Cue : AccessibilityService() {
         button = CompanionButton(placement).apply {
             setPadding(0, 0, 0, 0)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            bindAvatar(this@Cue.avatar())
+            setImageResource(R.drawable.icon)
             contentDescription = getString(R.string.review_voice)
             setBackgroundColor(0)
             setOnClickListener { if (stopVoice != null || followingUntil != 0L) cancel() else begin() }
             setOnLongClickListener { disableSelf(); true }
             manager.addView(this, placement)
         }
+        refreshVisibility()
     }
 
     private var stopVoice: (() -> Unit)? = null
@@ -211,6 +211,10 @@ class Cue : AccessibilityService() {
             message("Choose an unlocked app without a focused password field.")
             return
         }
+        editor = root.findFocus(Node.FOCUS_INPUT)?.takeIf {
+            it.isEditable && it.isEnabled && !it.isPassword && it.isVisibleToUser &&
+                it.windowId == root.windowId && it.packageName?.toString() == pkg && it.text.isNullOrEmpty()
+        }
         app = pkg
         windowId = root.windowId
         started = SystemClock.elapsedRealtime()
@@ -246,6 +250,20 @@ class Cue : AccessibilityService() {
     }
 
     private fun perform(command: Command, root: Node): Boolean {
+        if (command.verb == "tap" && !safeToInvoke(command.label)) {
+            message("Complete this sensitive step yourself in the app.")
+            return false
+        }
+        if (command.verb == "type") {
+            val target = root.findFocus(Node.FOCUS_INPUT) ?: return false
+            if (editor != target || !target.refresh() || !target.isFocused || !target.isEditable ||
+                !target.isEnabled || target.isPassword || !target.isVisibleToUser || !target.text.isNullOrEmpty() ||
+                target.windowId != windowId || target.packageName?.toString() != app ||
+                rootInActiveWindow?.windowId != windowId || locked()) return false
+            return target.performAction(Node.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, command.label)
+            })
+        }
         if (command.verb == "follow") return follow(root)
         when (command.verb) {
             "home" -> return performGlobalAction(GLOBAL_ACTION_HOME)
@@ -402,6 +420,7 @@ class Cue : AccessibilityService() {
         highlight = null
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        refreshVisibility()
         if (stopVoice != null && voiceWindow(session) != true) { cancel(); return }
         if (followingUntil != 0L) {
             if (!canFollow(rootInActiveWindow)) {
@@ -423,6 +442,7 @@ class Cue : AccessibilityService() {
         if (locked()) cancel()
     }
     private fun cancel() {
+        editor = null
         stopVoice?.invoke()
         if (followingUntil != 0L) {
             followingUntil = 0

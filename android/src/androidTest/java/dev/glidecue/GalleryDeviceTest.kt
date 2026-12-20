@@ -2,6 +2,7 @@ package dev.glidecue
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -34,8 +35,8 @@ class GalleryDeviceTest {
         }
         ActivityScenario.launch(Main::class.java).use {
             ui.onNodeWithContentDescription("Speak until stopped").assertExists()
-            ui.onNodeWithText("ChatGPT ↗").assertIsDisplayed()
-            ui.onNodeWithText("Phone tools").assertIsDisplayed()
+            ui.onNodeWithText("Set up Glide").assertIsDisplayed()
+            ui.onNodeWithText("Choose a model").assertIsDisplayed()
             picture("home")
             ui.onNode(hasSetTextAction()).performTextReplacement("Open camera")
             ui.onNodeWithContentDescription("Run").performSemanticsAction(SemanticsActions.OnClick)
@@ -43,13 +44,23 @@ class GalleryDeviceTest {
             picture("review")
             ui.onNodeWithText("Cancel").performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Confirm").assertDoesNotExist()
-            ui.onNodeWithText("Phone tools").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Phone tools").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Practice list").assertExists()
             picture("tools")
             ui.onNodeWithContentDescription("Back").performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Microphone").assertExists()
             picture("settings")
+        }
+        val request = Intent(app, Request::class.java).putExtra("package","test.reader")
+            .putExtra("session", 5L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ActivityScenario.launch<Request>(request).use {
+            ui.onNodeWithText("Ask Glide…").assertIsDisplayed()
+            picture("bar")
+            ui.onNodeWithContentDescription("Glide settings").performClick()
+            ui.onNodeWithText("Quick navigation").assertIsDisplayed()
+            picture("options")
         }
         assertEquals(before, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         assertEquals(PackageManager.PERMISSION_GRANTED, app.checkSelfPermission(Manifest.permission.INTERNET))

@@ -81,7 +81,7 @@ internal fun Home(host: Main) {
     val choices = if (alternate) listOf("Dawn","Cove") else listOf("Tide","Reef")
     var last by remember { mutableStateOf<String?>(null) }
     var quick by remember { mutableStateOf(prefs.getBoolean("direct", true)) }
-    var avatar by remember { mutableStateOf(host.avatar()) }
+    var bubble by remember { mutableStateOf(prefs.getBoolean("bubble", true)) }
     val scope = rememberCoroutineScope()
     var automatic by remember { mutableStateOf(prefs.getBoolean("updates", true)) }
     var release by remember { mutableStateOf("") }
@@ -253,7 +253,7 @@ internal fun Home(host: Main) {
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAllowed = granted
-        if (granted) begin() else {
+        if (granted) host.window.decorView.post { if (!host.isFinishing) begin() } else {
             needsVoiceSetup = true
             feedback = "Microphone access is off. Allow it in App info or keep typing."
         }
@@ -261,7 +261,8 @@ internal fun Home(host: Main) {
     fun mic() {
         if (voice.running || inFlight != null) { clear(); return }
         clear()
-        pendingSource = if (phoneSpeech) GuideSpeech.SYSTEM else GuideSpeech.LOCAL
+        pendingSource = speechRoute(phoneSpeech, GuideSpeech.LOCAL.available(host),
+            GuideSpeech.SYSTEM.available(host)) ?: GuideSpeech.LOCAL
         if (!pendingSource.available(host)) {
             if (!phoneSpeech && GuideSpeech.SYSTEM.available(host)) askSpeech = true
             else {
@@ -297,6 +298,8 @@ internal fun Home(host: Main) {
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 micAllowed = host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 model = host.planModel()
+                bubble = prefs.getBoolean("bubble", true)
+                quick = prefs.getBoolean("direct", true)
                 language = prefs.getString("language", "").orEmpty()
             }
         }
@@ -342,7 +345,7 @@ internal fun Home(host: Main) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
                 // Leave the composer, setup button and account choices visible on small phones.
-                val heroLimit = (maxHeight - 380.dp).coerceAtLeast(180.dp)
+                val heroLimit = (maxHeight - 362.dp).coerceAtLeast(170.dp)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     AnimatedVisibility(visible = voice.running, enter = fadeIn() + expandVertically(), exit = fadeOut()) {
                         Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
@@ -360,7 +363,7 @@ internal fun Home(host: Main) {
                         .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         key(page) {
                             if (page == Page.HOME) {
-                                Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank(), heroLimit, micAllowed)
+                                Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank(), heroLimit)
                             } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
                                 Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
@@ -384,7 +387,7 @@ internal fun Home(host: Main) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 TextButton({ account() }, Modifier.weight(1f)) {
                                                     Icon(painterResource(R.drawable.sg_layers), null)
-                                                    Text(if (page == Page.TOOLS) "Tools" else model.ifBlank { "ChatGPT" }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                                                    Text(if (page == Page.TOOLS) "Tools" else model.ifBlank { "Choose a model" }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                     Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                                 }
                                                 val micColor by animateColorAsState(
@@ -464,28 +467,27 @@ internal fun Home(host: Main) {
                                         Button({
                                             when {
                                                 inFlight != null || voice.running -> clear()
-                                                !micAllowed -> setupPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                                else -> mic()
+                                                Cue.active == null -> show(Sheet.ACCESS)
+                                                else -> {
+                                                    val next = !bubble
+                                                    Cue.active?.showBubble(next)
+                                                    bubble = next
+                                                    if (next) host.moveTaskToBack(true)
+                                                }
                                             }
-                                        },
-                                            Modifier.fillMaxWidth().animateContentSize().heightIn(min = 56.dp),
+                                        }, Modifier.fillMaxWidth().animateContentSize().heightIn(min = 56.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = ink)) {
                                             Text(when {
                                                 voice.running -> "Stop listening"
                                                 inFlight != null -> "Stop request"
-                                                !micAllowed -> "Allow microphone"
-                                                phoneSpeech -> "Listen with phone speech"
-                                                model.isNotEmpty() -> "Speak to ChatGPT"
-                                                else -> if (continuous) "Listen until stopped" else "Speak once"
+                                                !host.connected -> "Set up Glide"
+                                                bubble -> "Hide Glide"
+                                                else -> "Show Glide"
                                             }, fontSize = 17.sp)
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                            TextButton({ go(Page.TOOLS) }) { Text("Phone tools") }
-                                            TextButton({
-                                                clear()
-                                                host.startActivity(Intent(host, AccountActivity::class.java))
-                                            }) { Text("ChatGPT ↗") }
-                                        }
+                                        Text(if (host.connected && bubble) "Tap the logo over another app" else "Use Glide over your apps",
+                                            Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.bodyMedium, color = Color(0xff66616b))
                                     }
                                     Page.TOOLS -> {
                                         Tools(choices, last,
@@ -508,13 +510,13 @@ internal fun Home(host: Main) {
                                         }
                                         Heading("Assistant")
                                         Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
-                                        Text("Guidance uses visible labels with your approval. Screen images stay private.",
+                                        Text("Glide can mark visible labels or show notes. Your screen stays on your phone.",
                                             style = MaterialTheme.typography.bodyMedium)
                                         Setting(R.drawable.sg_grid, "Phone tools", "Shortcuts, practice and pairing") { go(Page.TOOLS) }
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("Quick navigation")
-                                                Text("Open Wi-Fi, Settings and common apps directly. Camera, personal data and ChatGPT proposals still need review.",
+                                                Text("Open common apps, start timers and navigate directly. Private actions and model suggestions need review.",
                                                     style = MaterialTheme.typography.bodySmall)
                                             }
                                             Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
@@ -530,10 +532,11 @@ internal fun Home(host: Main) {
                                             Switch(continuous, { continuous = it; prefs.edit { putBoolean("continuous", it) } },
                                                 Modifier.semantics { contentDescription = "Continuous listening" })
                                         }
-                                        Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                            PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
-                                            host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
+                                        Setting(R.drawable.sg_mic, "Microphone", if (micAllowed) "Allowed" else "Allow microphone") {
+                                            if (!micAllowed && !needsVoiceSetup) setupPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                            else host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
                                         }
+                                        if (needsVoiceSetup) Text("Microphone access is off. Tap Microphone again to open App info.")
                                         Setting(R.drawable.sg_mic, "Home voice", if (phoneSpeech) "Phone service · may use network" else
                                             if (GuideSpeech.LOCAL.available(host)) "On device · private" else "On-device speech unavailable") {
                                             if (phoneSpeech) {
@@ -569,16 +572,6 @@ internal fun Home(host: Main) {
                                         Row {
                                             TextButton({ checkNow() }, enabled = !checking) { Text("Check now") }
                                             TextButton({ releases() }) { Text("Releases ↗") }
-                                        }
-                                        AvatarPicker(avatar) {
-                                            prefs.edit { putString("avatar", it.name) }
-                                            avatar = it
-                                            Cue.active?.refreshAvatar()
-                                        }
-                                        if (host.timings.isNotEmpty() && host.connected) {
-                                            Heading("Voice timings")
-                                            host.timings.forEach { Text(it) }
-                                            TextButton({ VoiceTimings.clear(); host.timings = emptyList() }) { Text("Clear timings") }
                                         }
                                     }
                                 }
@@ -630,13 +623,13 @@ private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit
 }
 
 @Composable
-private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean, limit: androidx.compose.ui.unit.Dp, micAllowed: Boolean) {
+private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean, limit: androidx.compose.ui.unit.Dp) {
     val listening = phase == HomeVoice.Phase.READY
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Reserve space for the answer instead of pushing it below the keyboard.
-        val expanded = (maxWidth * .86f).coerceIn(222.dp, 375.dp).coerceAtMost(limit)
+        val expanded = (maxWidth * 1.04f).coerceIn(222.dp, 375.dp).coerceAtMost(limit)
         val pictureHeight by animateDpAsState(
             if (hasResult || phase != HomeVoice.Phase.IDLE) 136.dp else expanded,
             tween(275, easing = FastOutSlowInEasing), label = "Make room for response"
@@ -675,7 +668,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
                     style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
             Image(painterResource(R.drawable.icon), "Glide", Modifier.align(Alignment.Center)
-                .size(pictureHeight * .40f).graphicsLayer {
+                .size(pictureHeight * .45f).graphicsLayer {
                     val progress = flight.value
                     scaleX = .78f + .22f*progress + .06f*lift
                     scaleY = scaleX
@@ -696,7 +689,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
     Text(phase.heading, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
     Text(when (phase) {
-        HomeVoice.Phase.IDLE -> if (micAllowed) "What can I do on your phone?" else "Allow the mic, then tap to listen."
+        HomeVoice.Phase.IDLE -> "What can I do on your phone?"
         HomeVoice.Phase.READY -> "Say “Stop” when you’re done."
         HomeVoice.Phase.THINKING -> "Checking your request on this device."
         else -> "Wait for the listening signal."
@@ -802,7 +795,7 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
         Sheet.APPS -> "My apps"
         Sheet.PLACE -> "Find a place"
         Sheet.TIMER -> "Set a timer"
-        Sheet.ACCESS -> "Floating companion"
+        Sheet.ACCESS -> "Glide over apps"
         Sheet.BROWSE -> "Browse commands"
         Sheet.PRACTICE -> last.orEmpty()
     }
@@ -827,14 +820,14 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
                         }
                     }
                     Sheet.ACCESS -> {
-                        Text("Optional. The floating control can read visible labels, scroll and tap after approval. You can use Home without screen access.")
+                        Text("Enable SkyGlide voice controls in Android Accessibility to use Glide over apps. Glide reads labels locally to navigate. It asks before inserting text or tapping unfamiliar controls.")
                         if (android.os.Build.VERSION.SDK_INT >= 33) {
                             Text("Android may restrict Accessibility for downloaded apps. If access is blocked, you can stay in Home. Only change permissions for software you trust. Managed devices may prevent changes.")
                             TextButton({ host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null))) }) { Text("App info") }
                         }
-                        Text("Open another app and tap the companion. Drag to move it, tap while listening to stop, or long-press to disable.")
+                        Text("In another app, tap the glider to speak or type. Drag to move it. Use the sliders to hide it or draw on screen.")
                         Action("Open accessibility settings") { close(); host.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                        TextButton(settings) { Text("Choose a companion") }
+                        TextButton(settings) { Text("Voice and privacy settings") }
                     }
                     Sheet.PLACE, Sheet.TIMER -> {
                         val timer = sheet == Sheet.TIMER

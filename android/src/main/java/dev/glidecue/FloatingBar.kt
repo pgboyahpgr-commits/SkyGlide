@@ -1,0 +1,403 @@
+package dev.glidecue
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.*
+
+private val plum = Color(0xff292539)
+private val cream = Color(0xfffff1e4)
+private val tint = Color(0xffead9ff)
+
+class Request : ComponentActivity() {
+    private val ticket get() = intent.getLongExtra("session", -1)
+    private val prefs by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
+    private val voice by lazy { HomeVoice(this) }
+    private var draft by mutableStateOf("")
+    private var hint by mutableStateOf("")
+    private var options by mutableStateOf(false)
+    private var drawing by mutableStateOf(false)
+    private var quick by mutableStateOf(true)
+    private var model by mutableStateOf("")
+    private var useModel by mutableStateOf(false)
+    private var denied by mutableStateOf(false)
+    private var confirmPhone by mutableStateOf(false)
+    private var review by mutableStateOf("")
+    private var accept: (() -> Unit)? = null
+    private var waiting by mutableStateOf(false)
+    private var job: Job? = null
+    private var generation = 0
+    private var requested: GuideSpeech? = null
+    private var grantedRoute: GuideSpeech? = null
+    private var resumed = false
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val source = requested
+        requested = null
+        denied = !granted
+        if (granted) {
+            grantedRoute = source
+            beginWhenReady()
+        } else hint = "Microphone off. Allow it in App info or type a request."
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        if (!intent.hasExtra("package")) return finish()
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        window.decorView.filterTouchesWhenObscured = true
+        setContent { MaterialTheme(colorScheme = colors) { Panel() } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        Cue.active?.panelVisible(ticket, true)
+        quick = prefs.getBoolean("direct", true)
+        model = planModel()
+        useModel = model.isNotBlank() && prefs.getBoolean("floatingModel", false)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) denied = false
+        beginWhenReady()
+    }
+
+    override fun onPause() {
+        resumed = false
+        reset()
+        drawing = false
+        super.onPause()
+    }
+
+    override fun onStop() {
+        Cue.active?.panelVisible(ticket, false)
+        super.onStop()
+    }
+
+    private fun reset() {
+        generation++
+        job?.cancel()
+        job = null
+        waiting = false
+        voice.stop()
+        accept = null
+        review = ""
+        hint = ""
+    }
+
+    private fun askMic(source: GuideSpeech) {
+        if (requested != null) return
+        reset()
+        options = false
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            grantedRoute = source
+            beginWhenReady()
+        } else {
+            requested = source
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun beginWhenReady() {
+        if (!resumed || isFinishing) return
+        val source = grantedRoute ?: return
+        grantedRoute = null
+        if (source == GuideSpeech.CONTINUOUS) {
+            if (Cue.active?.currentPanel(ticket) != true) { hint = "Reopen Glide over the target app."; return }
+            try {
+                startForegroundService(Intent(this, WindowVoice::class.java).setAction("listen")
+                    .putExtra("session", ticket).putExtra("route", source.name))
+                finish()
+            } catch (_: RuntimeException) { hint = "Could not start hands-free mode. Try the mic instead." }
+            return
+        }
+        voice.start(source, false) { words ->
+            if (resumed && !isFinishing) {
+                draft = words.take(200)
+                submit(words)
+            }
+        }
+    }
+
+    private fun speak() {
+        val system = GuideSpeech.SYSTEM.available(this)
+        val source = speechRoute(prefs.getBoolean("phoneSpeech", false), GuideSpeech.LOCAL.available(this), system)
+        when {
+            source != null -> askMic(source)
+            system -> confirmPhone = true
+            else -> hint = "No speech service available. Type a request or install a recognizer."
+        }
+    }
+
+    private fun propose(title: String, direct: Boolean, execute: () -> Unit) {
+        if (quick && direct) { execute(); return }
+        val expires = SystemClock.elapsedRealtime() + 30_000L
+        review = title
+        accept = {
+            if (resumed && hasWindowFocus() && SystemClock.elapsedRealtime() < expires) execute()
+            else hint = "Preview expired. Ask again."
+        }
+    }
+
+    private fun phone(result: PhoneResult, local: Boolean) {
+        when (result) {
+            is PhoneResult.Answer -> hint = result.text
+            is PhoneResult.Preview -> {
+                val app = if (result.target == Destination.APP)
+                    launchers().singleOrNull { it.title.equals(result.value, true) } else null
+                if (result.target == Destination.APP && app == null) {
+                    hint = "No unique app with that name. Try the exact name in Phone tools."
+                    return
+                }
+                val pkg = app?.component?.packageName.orEmpty()
+                propose(result.description + if (pkg.isEmpty()) "" else " · $pkg",
+                    local && quickDestination(result.target, pkg)) {
+                    val message = executePhoneAction(result, app)
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
+            else -> hint = "Try “Open Clock”, “Scroll down” or “Write on screen Buy milk”."
+        }
+    }
+
+    private fun submit(raw: String) {
+        reset()
+        options = false
+        val words = raw.trim()
+        if (words.isEmpty() || words.length > 200) { hint = "Try a shorter request."; return }
+        if (endConversation(words)) return finish()
+        if (words.equals("draw", true) || words.equals("draw on screen", true)) { drawing = true; return }
+        val screen = panelCommand(words, SystemClock.elapsedRealtime())
+        if (screen != null) {
+            if (screen.verb == "tap" && !safeToInvoke(screen.label)) {
+                hint = "Complete this sensitive step yourself in the app."
+                return
+            }
+            propose(screen.previewLabel(), screen.canNavigate()) {
+                val service = Cue.active
+                if (service?.currentPanel(ticket) == true) {
+                    service.allow(ticket, screen)
+                    finish()
+                } else hint = "Open Glide again over the app you want to control."
+            }
+            return
+        }
+        if (words.startsWith("type ", true) || words.startsWith("write ", true) || words.startsWith("note ", true)) {
+            hint = "Keep notes and insertions to one line of 120 characters."
+            return
+        }
+        val local = PhoneCommands.parse(words, emptyList(), null)
+        if (local != PhoneResult.Unknown || !useModel || model.isBlank()) return phone(local, true)
+        val chosen = model
+        val id = generation
+        waiting = true
+        job = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { ChatAccount(applicationContext).propose(chosen, words) }
+                if (generation == id && resumed && hasWindowFocus() && planModel() == chosen && useModel)
+                    phone(result, false)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (generation == id) hint = (e as? AccountFailure)?.notice ?: "Couldn’t connect. Check ChatGPT in Settings."
+            } finally { if (generation == id) waiting = false }
+        }
+    }
+
+    @Composable private fun Panel() {
+        val focus = LocalFocusManager.current
+        BackHandler {
+            when {
+                drawing -> drawing = false
+                voice.running || waiting || review.isNotEmpty() -> reset()
+                options -> options = false
+                else -> finish()
+            }
+        }
+        if (drawing) { InkPad { drawing = false }; return }
+        if (confirmPhone) PhoneConsent({ confirmPhone = false }) {
+            confirmPhone = false
+            askMic(GuideSpeech.SYSTEM)
+        }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null,
+                onClickLabel = "Close Glide") { reset(); finish() })
+            Column(Modifier.widthIn(max = 510.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val info = when {
+                    waiting -> "Asking ChatGPT…"
+                    review.isNotBlank() -> review
+                    hint.isNotBlank() -> hint
+                    !voice.running -> voice.caption
+                    else -> ""
+                }
+                AnimatedVisibility(options || info.isNotBlank()) {
+                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                        color = Color(0xff211f2b), contentColor = cream) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (info.isNotBlank()) Text(info, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            if (review.isNotBlank()) Row {
+                                Button({
+                                    val action = accept
+                                    accept = null
+                                    review = ""
+                                    action?.invoke()
+                                }) { Text("Confirm") }
+                                TextButton({ reset() }) { Text("Cancel", color = tint) }
+                            }
+                            if (denied) TextButton({
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                            }) { Text("Open app permissions", color = tint) }
+                            if (!voice.running && voice.caption.isNotEmpty() && GuideSpeech.SYSTEM.available(this@Request))
+                                TextButton({ confirmPhone = true }) { Text("Try phone speech", color = tint) }
+                            if (options) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
+                                    Text("Glide", Modifier.weight(1f).padding(start = 10.dp), fontSize = 20.sp)
+                                    TextButton({ Cue.active?.showBubble(false); finish() }) { Text("Hide", color = tint) }
+                                }
+                                Text("Try “Open Clock”, “Scroll down” or “Write on screen Buy milk”.", color = Color(0xffd2cade))
+                                Option("Quick navigation", quick) {
+                                    quick = it
+                                    prefs.edit { putBoolean("direct", it) }
+                                }
+                                if (model.isNotBlank()) {
+                                    Option("Use $model", useModel) {
+                                        useModel = it
+                                        prefs.edit { putBoolean("floatingModel", it) }
+                                    }
+                                    Text("Unmatched requests go to ChatGPT when enabled. Screen contents stay here.", fontSize = 13.sp)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    TextButton({ startActivity(Intent(this@Request, AccountActivity::class.java)) }) {
+                                        Text(if (model.isBlank()) "Choose a model" else "Change model", color = tint)
+                                    }
+                                    TextButton({ options = false; drawing = true }) { Text("Draw", color = tint) }
+                                }
+                                if (GuideSpeech.LOCAL.available(this@Request))
+                                    TextButton({ askMic(GuideSpeech.CONTINUOUS) }) { Text("Hands-free scrolling", color = tint) }
+                            }
+                        }
+                    }
+                }
+                Surface(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(30.dp),
+                    color = plum, contentColor = cream, border = BorderStroke(1.dp, Color(0xff76678c)), shadowElevation = 6.dp) {
+                    Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ focus.clearFocus(); reset(); options = !options }) {
+                            Icon(painterResource(R.drawable.sg_tune), "Glide settings")
+                        }
+                        if (voice.running || waiting) {
+                            if (voice.running) AndroidView({ voice.meter }, Modifier.size(34.dp, 26.dp))
+                            Text(if (waiting) "Working…" else voice.caption, Modifier.weight(1f).padding(horizontal = 8.dp),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            BasicTextField(draft, { if (it.length <= 200) { reset(); draft = it; options = false } },
+                                Modifier.weight(1f).padding(horizontal = 6.dp), singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = cream),
+                                cursorBrush = SolidColor(tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = { focus.clearFocus(); submit(draft) }),
+                                decorationBox = { input ->
+                                    if (draft.isEmpty()) Text("Ask Glide…", color = Color(0xffded6ef))
+                                    input()
+                                })
+                            if (draft.isNotBlank() && review.isEmpty()) IconButton({ focus.clearFocus(); submit(draft) }) {
+                                Icon(painterResource(R.drawable.sg_send), "Run")
+                            }
+                        }
+                        val busy = voice.running || waiting
+                        FilledIconButton({
+                            focus.clearFocus()
+                            if (busy) reset() else speak()
+                        }, Modifier.size(48.dp), colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = cream, contentColor = plum)) {
+                            Icon(painterResource(if (busy) R.drawable.sg_stop else R.drawable.sg_mic),
+                                if (busy) "Stop" else "Microphone")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Option(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { change(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(checkedColor = tint, checkmarkColor = plum))
+        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable internal fun PhoneConsent(close: () -> Unit, allow: () -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("Use phone speech?") },
+        text = { Text("Your speech provider may send audio online. Use it for this request only?") },
+        confirmButton = { TextButton(allow) { Text("Allow this request") } },
+        dismissButton = { TextButton(close) { Text("Cancel") } })
+}
+
+// Draw on this transparent activity only. Strokes never become gestures in the app below.
+@Composable private fun InkPad(done: () -> Unit) {
+    val strokes = remember { mutableStateListOf<MutableList<Offset>>() }
+    var revision by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+        Canvas(Modifier.matchParentSize().pointerInput(Unit) {
+            detectDragGestures(onDragStart = {
+                if (strokes.size >= 80) strokes.removeAt(0)
+                strokes.add(mutableListOf(it))
+            }) { input, _ ->
+                input.consume()
+                strokes.lastOrNull()?.let { if (it.size < 2000) it.add(input.position) }
+                revision++
+            }
+        }) {
+            @Suppress("UNUSED_VARIABLE") val current = revision
+            for (points in strokes) for (i in 1 until points.size) {
+                drawLine(Color(0xcc13214a), points[i-1], points[i], 6.dp.toPx(), StrokeCap.Round)
+                drawLine(Color(0xff84f4d6), points[i-1], points[i], 3.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        Surface(Modifier.padding(16.dp), color = plum, shape = CircleShape) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }) { Text("Undo", color = cream) }
+                TextButton({ strokes.clear() }) { Text("Clear", color = cream) }
+                TextButton(done) { Text("Done", color = tint) }
+            }
+        }
+    }
+}
