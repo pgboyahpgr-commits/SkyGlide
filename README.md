@@ -56,6 +56,7 @@ Tap the mic once to begin. The bar shows the input level and live transcript. Co
 
 | Try saying | What happens |
 | --- | --- |
+| Open Calculator and Notepad | Starts both apps. Name up to four common apps together. Private or unknown destinations need separate requests. |
 | Draw a line from Start to Stop | Two labels appear with a connecting line. |
 | Write Thank you on my desktop | A centered label appears below the line. |
 | Clear labels | Removes the overlay. |

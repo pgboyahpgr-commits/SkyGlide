@@ -213,6 +213,13 @@ with sync_playwright() as pw:
         el("next").click()
     submit("Open Microsoft Edge")
     assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]==='edge'")
+    before = act_count()
+    submit("Hey SkyGlide, could you please launch Calculator and Notepad for me?")
+    page.wait_for_function("n=>calls.filter(c=>c[0]==='act').length===n",arg=before+2)
+    assert page.evaluate("calls.filter(c=>c[0]==='act').slice(-2).map(c=>c[3])")==["calculator","notepad"]
+    submit("Open Calculator and then open WhatsApp")
+    expect(el("message")).to_contain_text("one at a time")
+    assert act_count()==before+2
     submit("Open WhatsApp")
     expect(el("approve")).to_be_visible()
     el("cancel").click()

@@ -228,6 +228,10 @@ function caption(text){
  const single=q.match(/^(?:write|display|put|show) (.{1,96}?) on (?:my |the )?(?:screen|desktop|display)$/i)||q.match(/^(?:write on (?:my |the )?(?:screen|desktop|display)|label|write) (.{1,96})$/i)
  if(single)return ['write',single[1]]
 }
+function quickLaunch(action){
+ return action?.kind==='open'&&!action.project&&
+  !['terminal','snipping tool','outlook','whatsapp','teams','discord'].includes(action.value)
+}
 async function run(text,spoken=false){
  text=text.trim()
  if(page!=='bar'||!text||authBusy||(!spoken&&(running||mic)))return
@@ -244,8 +248,30 @@ async function run(text,spoken=false){
    running=false;report(label[0]==='clear'?'Labels cleared.':'On screen for 30 seconds. Dismiss to clear.','SkyGlide')
    return
   }
-  const normalized=text.replace(/^(?:could you |would you |can you please )/i,'').replace(/ please[.!?]*$/i,'')
-  const direct=Engine.direct(normalized.replace(/^start /i,'open '))
+  const request=text.replace(/^(?:(?:hey )?skyglide[, ]+)?(?:(?:could|would|can) you )?(?:please )?(?=(?:open|launch|start|bring up|pull up) )/i,'')
+   .replace(/^(?:start|bring up|pull up) /i,'open ')
+  const normalized=/^(open|launch) /i.test(request)?request.replace(/ (?:for me|please)[.!?]*$/i,''):
+   text.replace(/^(?:could you |would you |can you please )/i,'')
+  const direct=Engine.direct(normalized.replace(/^(open|launch) (.+?) app[.!?]*$/i,'$1 $2'))
+  if(!direct&&/^(open|launch) /i.test(normalized)&&!Engine.teaching(text)){
+   const parts=normalized.split(/(?:,? +(?:and then|and|then) +|, +)/i)
+   if(parts.length>1){
+    // Validate the whole list before any launch. Never execute a model-generated list.
+    const actions=parts.map(part=>Engine.direct('open '+part.replace(/^(?:open|start|launch) /i,'')))
+    if(parts.length>4||!$('quick').checked||!actions.every(quickLaunch))
+     throw Error('Ask for these apps one at a time so you can review each destination.')
+    const names=[...new Set(actions.map(a=>Engine.check(a).value))]
+    report('Opening '+names.join(', ')+'…','Working')
+    for(const name of names){
+     if(id!==epoch)return
+     await call('arm')
+     if(id!==epoch)return
+     await call('act',0,'open',name,0,0,'','',240)
+    }
+    if(id===epoch){running=false;report('Opening '+names.join(', ')+'…','SkyGlide')}
+    return
+   }
+  }
   if(direct?.kind==='answer'){running=false;report(direct.note,'SkyGlide');return}
   const app=!direct&&normalized.match(/^(?:please )?(?:open|launch|start) (?:the )?([\p{L}\p{N}][\p{L}\p{N} .+&()-]{0,59}?)[.!?]*$/iu)
   if(app&&!/\b(?:and|then|with|using|run|execute)\b/i.test(app[1])){
@@ -266,7 +292,7 @@ async function run(text,spoken=false){
    const a=Engine.check(direct)
    if(a.kind==='list'){const list=await call('windows');if(id===epoch){running=false;report(list.join('\n'),'Windows')}return}
    if(a.value==='terminal')throw Error('Open a terminal yourself.')
-   const safe=a.kind!=='open'?Engine.quick(a):!['snipping tool','outlook','whatsapp','teams','discord'].includes(a.value)
+   const safe=a.kind!=='open'?Engine.quick(a):quickLaunch(a)
    return await propose(a,frame,id,safe&&!Engine.teaching(text))
   }
   const response=await account('ask',{Model:model,Instructions:rules,Text:JSON.stringify({request:text,labels})})

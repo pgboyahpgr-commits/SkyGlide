@@ -44,7 +44,10 @@ internal object PhoneCommands {
 
     fun parse(raw: String, choices: List<String>, last: String?): PhoneResult {
         if (raw.length > 200 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return PhoneResult.Unknown
-        val input = raw.trim().replace(Regex("^(?:please )?launch ", RegexOption.IGNORE_CASE), "Open ").trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
+        val clean = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
+        val launch = Regex("""(?:(?:hey )?skyglide,? )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch|bring up|pull up|start) (?:the )?(.+?)(?: for me| please)?""", RegexOption.IGNORE_CASE).matchEntire(clean)
+        val input = if (launch != null && !clean.contains(Regex("""\b(?:timer|seconds?|minutes?|hours?)\b""", RegexOption.IGNORE_CASE)))
+            "Open " + launch.groupValues[1] else clean
         val q = input.lowercase().removePrefix("please ")
         val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))
         arithmetic.matchEntire(numeric)?.let {

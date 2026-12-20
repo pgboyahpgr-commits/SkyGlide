@@ -11,6 +11,8 @@ class VoiceSessionTest {
         assertFalse(quickDestination(Destination.CAMERA))
         assertFalse(quickDestination(Destination.SEARCH))
         assertEquals(Destination.APP, (PhoneCommands.parse("Launch Chrome", emptyList(), null) as PhoneResult.Preview).target)
+        assertEquals("Chrome", (PhoneCommands.parse("Hey SkyGlide, could you please open Chrome for me?", emptyList(), null) as PhoneResult.Preview).value)
+        assertEquals(PhoneResult.Unknown, PhoneCommands.parse("Don't start Chrome", emptyList(), null))
         assertEquals(Destination.TIMER, (PhoneCommands.parse("Start a timer for 5 minutes", emptyList(), null) as PhoneResult.Preview).target)
     }
     @Test fun versionOrder() {
