@@ -4,7 +4,11 @@ The public landing page lives in this folder. The Windows application uses the s
 
 ## Cloudflare Pages
 
-Deploy from `main` with the repository root as the working directory. Leave the build command empty and use `website` as the output directory. The browser demo runs locally without microphone or screen permissions.
+The [website workflow](../.github/workflows/website.yml) checks site changes on pull requests and pushes to main. The production target is the existing **skyglide** Pages project. It serves the static `website/` folder at [skyglide.pages.dev](https://skyglide.pages.dev/).
+
+For direct upload, set the repository Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for the owning account. Follow [Cloudflare’s Pages token guide](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) and scope Pages Edit to that account. Run **Website checks and Cloudflare Pages** on main. Without these secrets the workflow checks the site and records a skipped deployment. Confirm the publish step ran before announcing a release. A separate Pages Git integration can also serve this folder. Use one deployment mechanism.
+
+The browser demo runs locally without microphone or screen permissions.
 
 ## Updating downloads
 
@@ -12,6 +16,6 @@ When publishing a new preview, update both download links for that platform in `
 
 ## Check the tour and gallery
 
-From the repository root, install Playwright for Python and a Chromium browser, then run `python tests/site_tour.py`. Set `CHROME` to an existing Chromium executable to reuse it. The test checks the demos, keyboard navigation, motion settings, screenshots and six video chapters at seven viewport widths. The full tour has open captions, a transcript and no autoplay.
+From the repository root, install Playwright for Python and Google Chrome with H.264 support, then run `python tests/site_tour.py`. Set `CHROME` to an existing Chrome executable to reuse it. The test checks the demos, keyboard navigation, motion settings, both galleries and eight video chapters at seven viewport widths. The full tour has open captions, a transcript and no autoplay.
 
 See [the film guide](../tools/FILM.md) to edit the narration or render the two video layouts. Keep the vertical export outside the site output so regular visitors only load the widescreen player.

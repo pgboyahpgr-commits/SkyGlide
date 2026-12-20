@@ -1,11 +1,12 @@
 """Exercise the shipped static site and gallery without microphone permissions."""
 
-import os
+import os, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 site = Path(__file__).resolve().parents[1] / "website"
 errors = []
+timeline = json.loads((site.parent / "tools/film/timeline.json").read_text())
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=os.getenv("CHROME"), args=["--no-sandbox"]
@@ -49,6 +50,21 @@ with sync_playwright() as pw:
             assert page.locator(".capture img").evaluate(
                 "(img)=>img.naturalWidth===320 && !img.getAnimations().length"
             )
+        for key in ("access", "shortcut", "account", "welcome"):
+            page.locator("[data-panel=" + key + "]").press("Enter")
+            assert page.locator("[data-panel][aria-pressed=true]").count() == 1
+            assert page.locator(".panel-shot").get_attribute("href") == f"windows/{key}.png"
+            shot = page.locator(".panel-shot img")
+            shot.scroll_into_view_if_needed()
+            shot.evaluate("(img)=>img.decode()")
+            assert shot.evaluate("(img)=>img.naturalWidth>350 && !img.getAnimations().length")
+        for href in page.locator('a[href*="/releases/"]').evaluate_all("a=>a.map(l=>l.href)"):
+            assert "/v0.12.0-rc.9" in href, href
+        assert page.locator("video").get_attribute("preload") == "none"
+        assert page.locator(".chapters button").count() == 8
+        starts = [round(scene["start"] / 24, 3) for scene in timeline]
+        for chapter in page.locator(".chapters button").all():
+            assert float(chapter.get_attribute("data-time")) in starts
         for key, action in [("camera", "cancel"), ("timer", "confirm")]:
             page.locator("[data-sample=" + key + "]").click()
             page.locator("#phone-" + action).click()
@@ -57,16 +73,18 @@ with sync_playwright() as pw:
                 "#phone-result"
             ).inner_text()
         page.locator(".transcript summary").click()
-        assert page.locator(".transcript p").count() == 15
+        assert page.locator(".transcript p").count() == len(timeline)
         page.locator(".transcript summary").click()
         if os.getenv("CAPTURE") and width in (390, 1440):
-            for selector in [".hero", "#screens", "#film"]:
+            for selector in [".hero", "#screens", "#windows", "#film"]:
                 page.locator(selector).screenshot(
                     path="/tmp/" + selector[1:] + str(width) + ".png"
                 )
         if not os.getenv("LAYOUT_ONLY"):
             page.locator("video").evaluate("(v)=>{v.muted=true}")
-            page.wait_for_function('document.querySelector("video").duration>115')
+            page.locator(".chapters button").first.click()
+            page.wait_for_function("Number.isFinite(document.querySelector('video').duration)")
+            assert abs(page.locator("video").evaluate("v=>v.duration") - timeline[-1]["end"]/24) < 0.1
             for button in page.locator(".chapters button").all():
                 button.click()
                 page.wait_for_function(
@@ -104,13 +122,16 @@ with sync_playwright() as pw:
                 status=200, path=site / route.request.url.rsplit("/", 1)[1]
             ),
         )
+        requested = []
+        page.on("request", lambda r: requested.append(r.url))
         page.goto("https://tour.test/index.html")
+        assert not any(url.endswith(".mp4") for url in requested)
         page.locator("video").evaluate("v => {v.muted = true}")
         page.locator(".chapters button").last.tap()
-        page.wait_for_function("document.querySelector('video').currentTime > 97.5")
+        page.wait_for_function("document.querySelector('video').currentTime > 126")
         page.locator(".chapters button").nth(1).tap()
         page.wait_for_function(
-            "() => {const v = document.querySelector('video'); return !v.paused && v.currentTime > 7 && v.currentTime < 10}"
+            "() => {const v = document.querySelector('video'); return !v.paused && v.currentTime > 9 && v.currentTime < 12}"
         )
         print("PASS chapter jumps without range responses", flush=True)
     browser.close()
