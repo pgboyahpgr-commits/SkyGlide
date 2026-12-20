@@ -1,6 +1,7 @@
 // Loaded only for an active microphone session. Never search PATH or the
 // current directory for the decoder. Portable builds can use Windows speech.
 #include "voice/small_model.h"
+#include <future>
 namespace LocalVoice {
 wstring path(const wchar_t* name){
  wchar_t exe[32768]{};
@@ -73,29 +74,36 @@ struct Decoder {
   auto t=static_cast<Turn*>(arg);
   return t->owner->generation!=micEpoch||t->version!=t->owner->revision;
  }
- void transcribe(string& pcm,const string& language,int version,bool preview,VoiceAnchor anchor){
+ void transcribe(string& pcm,const string& language,int version,bool preview,VoiceAnchor anchor,future<bool> verdict){
   Turn turn{this,version};
   lock_guard<mutex> guard(exclusive);
   if(stale(&turn))return;
   char text[4096]{};
   int state=decode(ctx,(const short*)pcm.data(),int(pcm.size()/2),language.c_str(),
                    text,sizeof text,stale,&turn);
+  // Decoding may overlap the last part of a pause. Only the capture
+  // thread can commit a final transcript, after checking the entire clip.
+  if(verdict.valid()&&!stale(&turn)){
+   try {
+    if(verdict.wait_for(chrono::seconds(4))!=future_status::ready||!verdict.get()){
+     SecureZeroMemory(text,sizeof text);return;
+    }
+   } catch(const future_error&){SecureZeroMemory(text,sizeof text);return;}
+  }
   if(!stale(&turn)){
    if(preview){if(state==2)post("partial",text,generation,anchor);}
    else if(state<0)post("micError","Local speech failed. In Settings, choose Windows speech and retry.",generation);
-   // Preserve provenance for the standby wake gate. This is a final local
-   // draft, not a command; provisional transcripts still use "draft".
    else post(state==2?"heard":state==1?"uncertain":"unclear",text,generation,anchor);
   }
   SecureZeroMemory(text,sizeof text);
  }
 };
-// One provisional transcript per long utterance. A final result preempts
+// A final result preempts
 // its preview. New speech cancels unfinished work instead of queuing actions.
-void dispatchClip(shared_ptr<Decoder> engine,string pcm,string language,bool preview,VoiceAnchor anchor={}){
+void dispatchClip(shared_ptr<Decoder> engine,string pcm,string language,bool preview,VoiceAnchor anchor={},future<bool> verdict={}){
  int version=++engine->revision;
- thread([engine,pcm=std::move(pcm),language,version,preview,anchor]() mutable {
-  engine->transcribe(pcm,language,version,preview,anchor);
+ thread([engine,pcm=std::move(pcm),language,version,preview,anchor,verdict=std::move(verdict)]() mutable {
+  engine->transcribe(pcm,language,version,preview,anchor,std::move(verdict));
   SecureZeroMemory(pcm.data(),pcm.size());
  }).detach();
 }

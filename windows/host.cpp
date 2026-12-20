@@ -1265,7 +1265,7 @@ void bridge(const char* id,const char* raw,void*){
  bad("Check the project folder and VS Code installation.");return;}
  done("true");return;
  }
- if(!launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("No unique app opened. Check the name in Windows Start.");return;}done("true");return;}
+ if(!::launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("No unique app opened. Check the name in Windows Start.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||sensitiveApp(bound)||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="key"&&(value=="new tab"||value=="close tab"||value=="reopen tab"||value=="address bar")&&!browserWindow(bound)){

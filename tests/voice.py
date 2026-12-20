@@ -62,5 +62,6 @@ try:
     if clips:
         print("Exact confident matches on synthetic clips", recognized, "of", len(clips))
         assert passed >= 1, 'No synthetic navigation commands matched confidently'
+        assert len(clips) >= 32 and recognized >= 26, "Speech fixture accuracy regressed"
 finally:
     engine.sky_close(ctx)

@@ -193,7 +193,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  else if(id==micEpoch){
   const char* error=playback?"Play sound on the default output and retry the system audio test.":hr==E_ACCESSDENIED?micAccess:
     !ok&&running?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
-  post("micError",error,id);
+  post(!diagnostic&&!playback&&choice.empty()&&hr!=E_ACCESSDENIED?"micRetry":"micError",error,id);
  }
  return Start::handled;
 }
@@ -218,8 +218,16 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  auto decoding=make_shared<atomic<bool>>(false);
  VoiceCapture::Detector gate(endpointMs());VoiceAnchor anchor{};
  string pre,clip;
+ unique_ptr<promise<bool>> pending;
+ auto resolve=[&](bool complete){
+  if(!pending)return;
+  if(!complete)++engine->revision;
+  pending->set_value(complete);
+  pending.reset();
+ };
  unsigned index=0;
  auto invalidate=[&](){
+  resolve(false);
   if(engine)++engine->revision;
   SecureZeroMemory(clip.data(),clip.size());SecureZeroMemory(pre.data(),pre.size());
   pre.clear();clip.clear();gate=VoiceCapture::Detector(gate.endpoint*10);
@@ -240,6 +248,13 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    clip.swap(pre);post("soundStart","",id);
   }
   clip.append((const char*)samples,length);
+  // Start an isolated decode after 220 ms. More speech revokes the
+  // tentative result before it can reach either the planner or the desktop.
+  if(pending&&event==D::more&&!gate.quiet)resolve(false);
+  if(engine&&event==D::more&&gate.candidate()){
+   pending=make_unique<promise<bool>>();
+   LocalVoice::dispatchClip(engine,clip,language,false,anchor,pending->get_future());
+  }
   if(engine&&gate.voiced>=45&&gate.frames%80==50&&!gate.quiet){
    LocalVoice::dispatchClip(engine,clip,language,true,anchor);
   }
@@ -247,7 +262,8 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    post("soundEnd","",id);
    if(event==D::reject||clip.size()>480000){
     invalidate();post("unclear","",id);
-   }else if(engine)LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
+   }else if(pending)resolve(true);
+   else if(engine)LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
    else{
     *decoding=true;
     thread([pcm=std::move(clip),id,language,decoding](){

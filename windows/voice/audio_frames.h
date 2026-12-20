@@ -13,6 +13,7 @@ struct Detector {
  float floor=65.f;
  explicit Detector(int ms=650):endpoint(std::clamp(ms,600,800)/10){}
  enum Event { idle,start,more,complete,reject };
+ bool candidate()const{return active&&quiet==22&&voiced>=12&&clipped*5<=voiced;}
  Event feed(const short *samples){
   int sum=0,rails=0;
   for(int i=0;i<160;i++){

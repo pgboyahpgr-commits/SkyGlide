@@ -16,8 +16,8 @@ int main(){
    assert(feed(900)==D::idle);
    assert(feed(900)==D::start);
    for(int j=0;j<40;j++)assert(feed(800)==D::more);
-   for(int j=0;j<44;j++)assert(feed(20)==D::more);
-   assert(feed(800)==D::more);
+   for(int j=0;j<44;j++){assert(feed(20)==D::more);assert(vad.candidate()==(j==21));}
+   assert(feed(800)==D::more);assert(!vad.candidate());
    for(int j=1;j<ms/10;j++)assert(feed(0)==D::more);
    assert(feed(0)==D::complete);
   }

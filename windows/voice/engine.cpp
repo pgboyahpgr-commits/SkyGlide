@@ -78,6 +78,10 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         // Whisper's 30-second encoder window on short clips.
         if (n <= 96000) p.audio_ctx = 512;
         p.language = language;
+        // Static vocabulary only. No previous request or private title enters
+        // the next turn. Keep dictation open and the confidence gate intact.
+        if (language && !strcmp(language, "en"))
+            p.initial_prompt = "SkyGlide, Calculator, Notepad, Outlook, Search, snap right, snap left, new tab, close tab, timer, scroll down.";
         p.no_context = true;
         p.no_timestamps = true;
         p.single_segment = true;
