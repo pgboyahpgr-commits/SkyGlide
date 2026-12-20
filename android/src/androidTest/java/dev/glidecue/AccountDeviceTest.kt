@@ -17,7 +17,11 @@ class AccountDeviceTest {
 
     @Test fun useDeviceLanguageUnlessOverridden() {
         val key = android.speech.RecognizerIntent.EXTRA_LANGUAGE
-        assertFalse(localSpeechRequest("", true).hasExtra(key))
+        val request = localSpeechRequest("", true)
+        assertEquals(java.util.Locale.getDefault().toLanguageTag(), request.getStringExtra(key))
+        assertEquals(700L, request.getLongExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, -1L))
+        assertTrue(request.getBooleanExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
+        assertTrue(request.getBooleanExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
         assertEquals("te-IN", localSpeechRequest("te-IN", true).getStringExtra(key))
     }
 
