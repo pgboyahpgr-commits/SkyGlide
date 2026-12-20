@@ -173,6 +173,15 @@ script=script.replace("await call('act',...p.args)","await call('act',...p.args)
 demo="""
 async function walkthrough(){
  await call('trace','ready')
+ // The welcome panel sits over the fixture on a fresh Windows profile.
+ // Exercise the same local and compact controls a user would choose first.
+ for(let i=0;i<100&&$('arrival').hidden;i++)await wait(100)
+ if($('arrival').hidden||listening)throw Error('Expected a muted welcome panel')
+ $('useLocal').click()
+ if($('main').hidden||listening)throw Error('Local mode did not open muted')
+ $('collapse').click()
+ if(!compact||!dockEnabled)throw Error('Compact controller did not open')
+ await call('trace','LOCAL START VERIFIED')
  await wait(1800)
  const sample=JSON.stringify({name:'fixture',steps:['Open Notepad']})
  if(!await call('savePersonal',sample)||await call('personal')!==sample)throw Error('Personal store round trip')
