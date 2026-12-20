@@ -26,12 +26,14 @@ internal class HomeVoice(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var misses = 0
-    private var busyRetries = 0
+    private val recovery = SpeechRecovery()
+    private var route = GuideSpeech.LOCAL
     private var session = 0
     private fun unlocked() = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
 
-    fun start(onCommand: (String) -> Unit) {
+    fun start(source: GuideSpeech, onCommand: (String) -> Unit) {
         if (running || !unlocked()) return
+        route = source
         running = true
         val ticket = ++session
         fun checkLock() {
@@ -47,14 +49,24 @@ internal class HomeVoice(private val context: Context) {
         if (!running || session != ticket) return
         if (!unlocked()) return stop()
         phase = Phase.STARTING
-        caption = "Starting local speech…"
+        caption = "Starting · ${route.description}"
         try {
-            val local = GuideSpeech.LOCAL.create(context)
+            val local = route.create(context)
             recognizer = local
             fun current() = running && session == ticket && recognizer === local && unlocked()
             var stage = TalkMicStage.STARTING
             var timeoutMessage = ""
-            val timeout = Runnable { if (current()) stop(timeoutMessage) }
+            lateinit var timeout: Runnable
+            fun recover(detail: String) {
+                if (!current()) return
+                val delay = recovery.retryDelay() ?: return stop(detail)
+                handler.removeCallbacks(timeout)
+                release()
+                phase = Phase.RETRY
+                caption = "Reconnecting to speech…"
+                handler.postDelayed({ listen(ticket, onCommand) }, delay)
+            }
+            timeout = Runnable { recover(timeoutMessage) }
             fun arm(ms: Long, message: String) {
                 handler.removeCallbacks(timeout)
                 timeoutMessage = message
@@ -65,7 +77,7 @@ internal class HomeVoice(private val context: Context) {
                 if (!current()) return
                 handler.removeCallbacks(timeout)
                 release()
-                busyRetries = 0
+                recovery.progress()
                 if (endConversation(words)) { onCommand(words); return stop() }
                 if (words.isNotBlank()) {
                     misses = 0
@@ -91,7 +103,7 @@ internal class HomeVoice(private val context: Context) {
                     if (!current() || stage == TalkMicStage.TRANSCRIBING) return
                     stage = stage.ready()
                     phase = Phase.READY
-                    caption = "Listening on this device…"
+                    caption = "Listening · ${route.description}"
                     awaitSpeech()
                 }
                 override fun onEndOfSpeech() {
@@ -99,24 +111,20 @@ internal class HomeVoice(private val context: Context) {
                     stage = stage.speechEnded()
                     meter.reset()
                     phase = Phase.THINKING
-                    caption = "Processing on this device…"
+                    caption = "Processing · ${route.description}"
                     arm(8000, "No result from the speech service. Tap the mic to retry.")
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) {
                     if (!current()) return
-                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && busyRetries < 2) {
-                        handler.removeCallbacks(timeout)
-                        release()
-                        busyRetries++
-                        phase = Phase.RETRY
-                        caption = "Microphone busy. Retrying…"
-                        handler.postDelayed({ listen(ticket, onCommand) }, 500L * busyRetries)
-                        return
+                    val detail = if (route == GuideSpeech.SYSTEM) speechFailure(error) else talkMicFailure(error)
+                    when (error) {
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> recover(detail)
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> next("")
+                        else -> stop(detail)
                     }
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) next("")
-                    else stop(talkMicFailure(error))
                 }
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
@@ -130,8 +138,10 @@ internal class HomeVoice(private val context: Context) {
             })
             arm(8000, "Speech did not start. Check your language pack in Voice setup.")
             local.startListening(localSpeechRequest(context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                .getString("language", "en-IN") ?: "en-IN", true))
-        } catch (_: RuntimeException) { stop("Local speech unavailable. Type a request or check Voice setup.") }
+                .getString("language", "en-IN") ?: "en-IN", true).apply {
+                if (route == GuideSpeech.SYSTEM) removeExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE)
+            })
+        } catch (_: RuntimeException) { stop("Speech unavailable. Type a request or check voice settings.") }
     }
 
     private fun release() {
@@ -149,7 +159,7 @@ internal class HomeVoice(private val context: Context) {
         handler.removeCallbacksAndMessages(null)
         release()
         caption = detail
-        busyRetries = 0
+        recovery.progress()
         misses = 0
     }
 }

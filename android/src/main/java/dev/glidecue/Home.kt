@@ -67,6 +67,9 @@ private enum class Sheet { MODEL, BROWSE, APPS, PLACE, TIMER, ACCESS, PRACTICE }
 internal fun Home(host: Main) {
     val prefs = remember { host.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
     val voice = host.voice
+    var phoneSpeech by remember { mutableStateOf(prefs.getBoolean("phoneSpeech", false)) }
+    var askSpeech by remember { mutableStateOf(false) }
+    var pendingSource by remember { mutableStateOf(GuideSpeech.LOCAL) }
     val focus = LocalFocusManager.current
     var page by remember { mutableStateOf(Page.HOME) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
@@ -179,25 +182,28 @@ internal fun Home(host: Main) {
         }
     }
     fun begin() {
-        if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+            (pendingSource == GuideSpeech.LOCAL || phoneSpeech)) {
             clear()
-            voice.start { submit(it, true) }
+            voice.start(pendingSource) { submit(it, true) }
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) begin() else {
             needsVoiceSetup = true
-            feedback = "Microphone access is off. You can still type."
+            feedback = "Microphone access is off. Allow it in App info or keep typing."
         }
     }
     fun mic() {
         if (voice.running) { clear(); return }
-        needsVoiceSetup = false
-        if (!GuideSpeech.LOCAL.available(host)) {
-            needsVoiceSetup = true
-            feedback = if (android.os.Build.VERSION.SDK_INT < 31)
-                "On-device voice needs Android 12 or later. Type a request here."
-            else "On-device speech is unavailable. Check your language pack or type a request."
+        clear()
+        pendingSource = if (phoneSpeech) GuideSpeech.SYSTEM else GuideSpeech.LOCAL
+        if (!pendingSource.available(host)) {
+            if (!phoneSpeech && GuideSpeech.SYSTEM.available(host)) askSpeech = true
+            else {
+                needsVoiceSetup = true
+                feedback = "No speech service is ready. Check Voice settings or type a request."
+            }
         } else if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -249,6 +255,20 @@ internal fun Home(host: Main) {
         }
     }
     MaterialTheme(colorScheme = if (page == Page.TOOLS) colors else daylight) {
+        if (askSpeech) AlertDialog(
+            onDismissRequest = { askSpeech = false },
+            title = { Text("Use your phone’s speech service?") },
+            text = { Text("It may send audio to its provider. SkyGlide listens in repeated turns while open. Tap Stop or say “Stop” to finish. Change this in Settings.") },
+            confirmButton = {
+                TextButton({
+                    askSpeech = false
+                    phoneSpeech = true
+                    prefs.edit { putBoolean("phoneSpeech", true) }
+                    if (page != Page.SETTINGS) mic()
+                }) { Text(if (page == Page.SETTINGS) "Use phone speech" else "Use and listen") }
+            },
+            dismissButton = { TextButton({ askSpeech = false }) { Text("Cancel") } }
+        )
         val palette = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
@@ -312,7 +332,7 @@ internal fun Home(host: Main) {
                                     }
                                     if (!voice.running && voice.caption.isNotBlank()) {
                                         Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                        TextButton({ talk() }) { Text("Voice setup and speech test") }
+                                        TextButton({ go(Page.SETTINGS) }) { Text("Voice settings") }
                                     }
                                     if (pending != null || feedback.isNotBlank()) Column(
                                         Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
@@ -355,10 +375,15 @@ internal fun Home(host: Main) {
                                 }
                                 when (page) {
                                     Page.HOME -> {
-                                        Button({ if (host.connected) host.moveTaskToBack(true) else show(Sheet.ACCESS) },
+                                        Button({ if (voice.running || !host.connected) mic() else host.moveTaskToBack(true) },
                                             Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = ink)) {
-                                            Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
+                                            Text(when {
+                                                voice.running -> "Stop listening"
+                                                host.connected -> "Show ${avatar.title}"
+                                                phoneSpeech -> "Listen with phone speech"
+                                                else -> "Listen until stopped"
+                                            }, fontSize = 17.sp)
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                             TextButton({ go(Page.TOOLS) }) { Text("Phone tools") }
@@ -408,8 +433,15 @@ internal fun Home(host: Main) {
                                             PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
                                             host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
                                         }
-                                        Text(if (GuideSpeech.LOCAL.available(host)) "On-device engine detected. Tap the mic to listen until stopped."
-                                            else "Local speech unavailable. You can still type.")
+                                        Setting(R.drawable.sg_mic, "Home voice", if (phoneSpeech) "Phone service · may use network" else
+                                            if (GuideSpeech.LOCAL.available(host)) "On device · private" else "On-device speech unavailable") {
+                                            if (phoneSpeech) {
+                                                phoneSpeech = false
+                                                prefs.edit { remove("phoneSpeech") }
+                                            } else askSpeech = true
+                                        }
+                                        Text(if (phoneSpeech) "Tap Home voice to switch back to on-device speech."
+                                            else "Tap Home voice to choose the phone service. No screen access needed.")
                                         for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
                                             Row(Modifier.fillMaxWidth().clickable {
                                                 language = code
@@ -695,7 +727,11 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
                         }
                     }
                     Sheet.ACCESS -> {
-                        Text("Enable SkyGlide in Accessibility to show the movable companion. It can read visible labels, scroll, and tap a control after approval. No screenshots are sent.")
+                        Text("Optional. The floating control can read visible labels, scroll and tap after approval. You can use Home without screen access.")
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            Text("Android may restrict Accessibility for downloaded apps. If access is blocked, you can stay in Home. Only change permissions for software you trust. Managed devices may prevent changes.")
+                            TextButton({ host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null))) }) { Text("App info") }
+                        }
                         Text("Open another app and tap the companion. Drag to move it, tap while listening to stop, or long-press to disable.")
                         Action("Open accessibility settings") { close(); host.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         TextButton(settings) { Text("Choose a companion") }

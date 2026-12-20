@@ -19,6 +19,7 @@ import android.widget.TextView
 class WindowVoice : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val context = Natural()
+    private val recovery = SpeechRecovery()
     private var listener: SpeechRecognizer? = null
     private var cue: Cue? = null
     private var ticket = 0L
@@ -149,6 +150,17 @@ class WindowVoice : Service() {
                 }
                 override fun onError(error: Int) {
                     if (!current()) return
+                    if (route == GuideSpeech.CONTINUOUS && (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
+                        val delay = recovery.retryDelay()
+                        if (delay != null) {
+                            release()
+                            meter.reset()
+                            caption.text = "Reconnecting to speech…"
+                            handler.postDelayed({ listen() }, delay)
+                            return
+                        }
+                    }
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                         finishTurn(emptyList(), null)
                     else {
@@ -174,6 +186,7 @@ class WindowVoice : Service() {
     }
 
     private fun finishTurn(options: List<String>, confidence: Float?) {
+        recovery.progress()
         val finalAt = now()
         release()
         if (!valid() || options.any(::endConversation)) return end()
