@@ -248,7 +248,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == 'eb6079ced5921e6cc36933d567d10fcf9fe4702a' && github.event.head_commit.message == 'Keep quiet background noise from extending a voice command indefinitely'))
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == 'f1223b63ad20932b5b52bc87a99ba417815734ef' && github.event.head_commit.message == 'Calibrate the microphone inside the pre-roll before treating fan noise as speech'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

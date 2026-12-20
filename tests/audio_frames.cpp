@@ -12,6 +12,7 @@ int main(){
  assert(feed(0)==D::idle);
  for(int ms:{600,650,800}){
   vad=D(ms);
+  assert(feed(0)==D::idle);
   for(int i=0;i<100;i++){
    assert(feed(900)==D::idle);
    assert(feed(900)==D::start);
@@ -28,6 +29,17 @@ int main(){
  assert(feed(0)==D::reject);
  for(int i=0;i<1450;i++)feed(1000);
  assert(feed(1000)==D::reject);
+ // Steady fan noise from the very first sample. Retain enough headroom
+ // for a real utterance and end it while that same fan is still running.
+ vad=D();
+ for(int i=0;i<180;i++)assert(feed(280+i%20)==D::idle);
+ assert(feed(1450)==D::idle);assert(feed(1510)==D::start);
+ for(int i=0;i<30;i++)assert(feed(1400)==D::more);
+ for(int i=0;i<64;i++)assert(feed(300)==D::more);
+ assert(feed(320)==D::complete);
+ vad=D();
+ assert(feed(250)==D::idle);assert(feed(1200)==D::idle);
+ assert(feed(1700)==D::start);
  // Accelerated frame count equivalent to two hours. This checks detector
  // state only. It cannot test the Windows audio driver or wall-clock uptime.
  vad=D();

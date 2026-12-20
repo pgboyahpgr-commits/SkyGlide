@@ -11,6 +11,7 @@ struct Detector {
  int quiet=0,voiced=0,hot=0,clipped=0,frames=0,level=0,endpoint;
  bool active=false;
  float floor=65.f;
+ int starting=0,low=32768,high=0;
  explicit Detector(int ms=650):endpoint(std::clamp(ms,600,800)/10){}
  enum Event { idle,start,more,complete,reject };
  bool candidate()const{return active&&quiet==22&&voiced>=12&&clipped*5<=voiced;}
@@ -21,7 +22,20 @@ struct Detector {
    sum+=a;rails+=a>=32760;
   }
   level=sum/160;
-  int onset=std::clamp(int(floor*2.8f),105,2400);
+  int onset=std::clamp(int(floor*2.35f),105,2400);
+  // Starting the microphone in a noisy room can otherwise trip the gate
+  // on frame two and prevent the floor from ever adapting. Keep this
+  // short probe inside the pre-roll. Speech with a changing envelope
+  // leaves the probe immediately, including speech at sample zero.
+  if(starting<10){
+   ++starting;
+   low=std::min(low,level);high=std::max(high,level);
+   if(low<80||high*10>low*16||rails>=8)starting=10;
+   else{
+    if(starting==10)floor=std::min(900,(high+low)/2);
+    return idle;
+   }
+  }
   bool began=false;
   if(!active){
    if(level>onset)hot++;
