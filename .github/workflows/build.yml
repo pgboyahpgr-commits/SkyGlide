@@ -248,7 +248,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == '45aec1e0712c0dc7a06c70a527bfbec88a5bae4e' && github.event.head_commit.message == 'Publish the RC20 Windows and Android preview'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -259,7 +259,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.19
+      TAG: v0.12.0-rc.20
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -291,6 +291,7 @@ jobs:
           test -s SkyGlide-rc.apk
           sha256sum --check SkyGlide-rc.apk.sha256 SkyGlide-Setup-x64-unsigned.exe.sha256
           sha256sum SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk > SHA256SUMS.txt
+          stat -c '%n %s' SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk
       - name: Attest both installer digests from the main workflow
         if: steps.version.outputs.published != 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -313,6 +314,6 @@ jobs:
           done
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 19" \
-            --notes "Windows adds checked multi-step requests, selectable Windows speech profiles and a commands-only mode. Routine navigation runs automatically. Sensitive actions require review or manual completion. Choose a model on an eligible plan to use ChatGPT. Test live sign-in and your microphone on a test device. No bundled language models. Preview only. Windows is unsigned and the APK uses a temporary key." \
+            --title "SkyGlide 0.12.0 release candidate 20" \
+            --notes "Windows now bundles local Whisper Base on compatible x64 processors. Pick Automatic for local speech or select a Windows speech profile. Try a multi-app layout, correct a pending snap by voice or stop a sequence. Microphone starts off. Test on a spare device. Physical microphone reliability and end-to-end latency remain unverified. Windows preview is unsigned. Android uses a temporary key." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png
