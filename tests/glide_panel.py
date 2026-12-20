@@ -14,8 +14,13 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(15000)
     page.add_init_script("""
-      window.calls=[];window.prefs=localStorage.mock||'';window.link=!!localStorage.mock;
-      window.pendingSetup=localStorage.pending==='yes';
+      // Each launch receives independent native preferences. File URLs do
+      // not share a stable storage partition across Chrome releases.
+      window.calls=[];
+      window.pendingSetup=location.search==='?reinstall';
+      window.link=location.search==='?returning';
+      window.prefs=window.pendingSetup ? JSON.stringify({glide:{ready:true,localMode:true}})
+          : window.link ? JSON.stringify({glide:{ready:true,model:'first'}}) : '';
       window.answer={command:'open calculator'};
       window.hostBridge=async msg=>{
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
@@ -232,11 +237,11 @@ with sync_playwright() as pw:
     el("gear").click()
     el("replay").click()
     expect(el("title")).to_have_text("Welcome to SkyGlide")
-    page.evaluate("localStorage.pending='yes'; localStorage.mock=JSON.stringify({glide:{ready:true,localMode:true}})")
-    page.reload()
+    panel = (root / "dist/Windows/panel.html").as_uri()
+    page.goto(panel + "?reinstall")
+    page.wait_for_function("() => calls.some(c=>c[0]==='onboarding' && c[1]==='pending')")
     expect(el("title")).to_have_text("Welcome to SkyGlide")
-    page.evaluate("localStorage.pending='no'; localStorage.mock=JSON.stringify({glide:{ready:true,model:'first'}})")
-    page.reload()
+    page.goto(panel + "?returning")
     expect(el("bar")).to_be_visible()
     expect(el("details")).to_be_hidden()
     page.evaluate("window.limited=true")
