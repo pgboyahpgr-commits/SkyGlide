@@ -41,7 +41,7 @@ These are [RC8](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc
 
 ### Try a command
 
-Type **18 times 4** or **5 miles to km** on either platform. No key or screen access is needed. On Android, open **Phone tools** for shortcuts, [focus sessions](android/FOCUS.md) and Windows pairing. The animated glider is the default companion. Other avatars remain in Settings.
+Type **5 miles to km** on either platform. No key or screen access is needed. On Android, use **Settings** for Talk and open **Phone tools** for shortcuts, [focus sessions](android/FOCUS.md) and Windows pairing. The animated glider is the default companion. Other avatars remain in Settings.
 
 On Windows, run the [microphone check](docs/WINDOWS-VOICE-CHECK.md#quick-microphone-check-after-installing), then say **Snap this window left**. Use **Stop listening** to mute. Physical microphone and Bluetooth behavior can vary. [Cloud Live voice](#optional-gpt-live-voice-windows-preview) is a separate, optional paid mode.
 
@@ -360,7 +360,7 @@ The optional **Hey Glide** phrase filters recognized English dictation. It is no
 
 ## Android
 
-The home screen accepts typed commands without setup. Try “18 times 4”, “5 miles to km” or “Open camera”. Use **Phone tools** for a timer, a map lookup, a calendar draft, launcher app search or the Tide and Reef practice cards. Confirm external requests. A local preference can skip review for typed Camera, Wi-Fi and Settings shortcuts only. Auto tries local commands first. On supported phones with Gemini Nano available, unrecognized typed requests open in Talk as drafts for review.
+The home screen accepts typed commands without setup. Try “5 miles to km” or “Open camera”. Use **Phone tools** for a timer, a map lookup, a calendar draft, launcher app search or the Tide and Reef practice cards. Confirm external requests. A local preference can skip review for typed Camera, Wi-Fi and Settings shortcuts only. Auto tries local commands first. On supported phones with Gemini Nano available, unrecognized typed requests open in Talk as drafts for review.
 
 The home microphone uses Android’s on-device speech engine only, in repeated turns until you stop, leave, reach a review or encounter a speech error. Tap Stop or say “Stop”. For a question, choose Gemini Nano, send a draft to Talk and tap Ask if the model is supported. Commands do not require a generative model, a key, or Accessibility. Speech may have gaps between turns and sustained use consumes battery.
 

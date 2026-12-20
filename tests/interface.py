@@ -32,7 +32,7 @@ def check_site(browser, width):
     page.locator("#phone-confirm").click()
     assert "Camera would open" in page.inner_text("#phone-result")
     page.locator('[data-sample="math"]').click()
-    assert "72" in page.inner_text("#phone-result")
+    assert "8.05 km" in page.inner_text("#phone-result")
     assert page.locator("#phone-confirm").is_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), width
     page.close()

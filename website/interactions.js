@@ -40,7 +40,7 @@
   const controls = area.querySelector('.phone-controls')
   const result = area.querySelector('#phone-result')
   const replies = {
-    math: ['18 × 4 = 72'],
+    math: ['5 miles ≈ 8.05 km'],
     timer: ['Set a 5-minute timer in Clock?', 'Clock would open here.'],
     camera: ['Open Camera?', 'Camera would open here.']
   }
