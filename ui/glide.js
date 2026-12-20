@@ -393,8 +393,10 @@ async function run(text,spoken=false){
    const safe=routine(a,text)
    return await propose(a,frame,id,safe&&!Engine.teaching(text))
   }
+  const plannedAt=VoiceMetrics.now()
   const response=await account('ask',{Model:model,Instructions:rules,Text:JSON.stringify({request:text,labels})})
   if(id!==epoch)return
+  VoiceMetrics.add('modelPlan',plannedAt)
   let proposal
   try{proposal=JSON.parse(response.Answer.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))}catch{proposal={answer:response.Answer}}
   running=false
@@ -465,6 +467,7 @@ async function apply(item){
    if(item.id===epoch){running=false;report(response.Answer||'No answer returned.','ChatGPT')}
    return
   }
+  VoiceMetrics.dispatch()
   await call('arm')
   if(item.id!==epoch)return
   if(item.draft)await call('writeEmptyNote',item.draft)
@@ -478,6 +481,7 @@ $('approve').onclick=()=>apply(review)
 $('command').oninput=()=>{if(review||mic||handsFree||running)cancel()}
 $('composer').onsubmit=e=>{e.preventDefault();run($('command').value)}
 window.signal=(name,data)=>{
+ VoiceMetrics.signal(name)
  if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume();return}
  if(name==='stop'||name==='locked'){cancel();$('command').value='';return}
  if(name==='target'&&mic==='on'&&!handsFree){cancel();report('Active window changed. Tap the mic to try again.','Stopped');return}
