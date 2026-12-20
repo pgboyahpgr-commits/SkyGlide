@@ -251,181 +251,185 @@ internal fun Home(host: Main) {
     MaterialTheme(colorScheme = if (page == Page.TOOLS) colors else daylight) {
         val palette = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = palette.background) {
-            Column(Modifier.safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (voice.running) Surface(color = ink, contentColor = Color.White) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AndroidView({ voice.meter }, Modifier.size(44.dp, 26.dp))
-                        Text(voice.caption, Modifier.weight(1f), maxLines = 2)
-                        Button({ clear() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb12a2e))) { Text("Stop") }
-                    }
-                }
-                Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll)
-                    .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    key(page) {
-                        if (page == Page.HOME) {
-                            Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank())
-                        } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
-                            Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
+            BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
+                // Leave the composer, setup button and account choices visible on small phones.
+                val heroLimit = (maxHeight - 380.dp).coerceAtLeast(180.dp)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (voice.running) Surface(color = ink, contentColor = Color.White) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AndroidView({ voice.meter }, Modifier.size(44.dp, 26.dp))
+                            Text(voice.caption, Modifier.weight(1f), maxLines = 2)
+                            Button({ clear() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb12a2e))) { Text("Stop") }
                         }
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (page != Page.SETTINGS) {
-                                val chat = route == Route.NANO && page == Page.HOME
-                                Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
-                                    color = if (page == Page.HOME) Color.White else colors.surface) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        TextField(command, ::edit, Modifier.fillMaxWidth(),
-                                            placeholder = { Text(if (chat) "Draft a question…" else "Ask me to do something…") },
-                                            singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                            keyboardActions = KeyboardActions(onSend = { submit(command) }),
-                                            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent,
-                                                unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
-                                                Icon(painterResource(R.drawable.sg_layers), null)
-                                                Text(if (page == Page.TOOLS) "Local commands" else route.label, Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
-                                                Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
-                                            }
-                                            val micColor by animateColorAsState(
-                                                if (voice.running) Color(0xffb12a2e) else palette.primary,
-                                                tween(180), label = "Microphone state"
-                                            )
-                                            IconButton({ if (chat && !voice.running) talk(command) else mic() },
-                                                modifier = Modifier.background(micColor.copy(alpha = .10f), RoundedCornerShape(24.dp))) {
-                                                Icon(painterResource(if (voice.running) R.drawable.sg_stop else R.drawable.sg_mic), when {
-                                                    chat -> "Open voice conversation"
-                                                    voice.running -> "Stop listening"
-                                                    else -> "Speak until stopped"
-                                                }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
-                                            }
-                                            Spacer(Modifier.width(6.dp))
-                                            FilledIconButton({ submit(command) }, Modifier.size(48.dp), enabled = command.isNotBlank()) {
-                                                Icon(painterResource(R.drawable.sg_send), "Run")
+                    }
+                    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll)
+                        .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        key(page) {
+                            if (page == Page.HOME) {
+                                Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank(), heroLimit)
+                            } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
+                                Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (page != Page.SETTINGS) {
+                                    val chat = route == Route.NANO && page == Page.HOME
+                                    Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 3.dp,
+                                        color = if (page == Page.HOME) Color.White else colors.surface) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            TextField(command, ::edit, Modifier.fillMaxWidth(),
+                                                placeholder = { Text(if (chat) "Draft a question…" else "Ask me to do something…") },
+                                                singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                                keyboardActions = KeyboardActions(onSend = { submit(command) }),
+                                                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent,
+                                                    unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton({ show(Sheet.MODEL) }, Modifier.weight(1f)) {
+                                                    Icon(painterResource(R.drawable.sg_layers), null)
+                                                    Text(if (page == Page.TOOLS) "Local commands" else route.label, Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                                                    Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
+                                                }
+                                                val micColor by animateColorAsState(
+                                                    if (voice.running) Color(0xffb12a2e) else palette.primary,
+                                                    tween(180), label = "Microphone state"
+                                                )
+                                                IconButton({ if (chat && !voice.running) talk(command) else mic() },
+                                                    modifier = Modifier.background(micColor.copy(alpha = .10f), RoundedCornerShape(24.dp))) {
+                                                    Icon(painterResource(if (voice.running) R.drawable.sg_stop else R.drawable.sg_mic), when {
+                                                        chat -> "Open voice conversation"
+                                                        voice.running -> "Stop listening"
+                                                        else -> "Speak until stopped"
+                                                    }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
+                                                }
+                                                Spacer(Modifier.width(6.dp))
+                                                FilledIconButton({ submit(command) }, Modifier.size(48.dp), enabled = command.isNotBlank()) {
+                                                    Icon(painterResource(R.drawable.sg_send), "Run")
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                if (!voice.running && voice.caption.isNotBlank()) {
-                                    Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                    TextButton({ talk() }) { Text("Voice setup and speech test") }
-                                }
-                                if (pending != null || feedback.isNotBlank()) Column(
-                                    Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (feedback.isNotBlank()) key(feedback) {
-                                        val arrive = remember { Animatable(0f) }
-                                        LaunchedEffect(Unit) { arrive.animateTo(1f, tween(240)) }
-                                        Surface(Modifier.fillMaxWidth().graphicsLayer {
-                                            translationY = 8.dp.toPx()*(1f-arrive.value)
-                                            alpha = .55f + .45f*arrive.value
-                                        }, shape = RoundedCornerShape(18.dp), color = palette.secondaryContainer) {
-                                            Text(feedback, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                                                color = palette.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+                                    if (!voice.running && voice.caption.isNotBlank()) {
+                                        Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                        TextButton({ talk() }) { Text("Voice setup and speech test") }
+                                    }
+                                    if (pending != null || feedback.isNotBlank()) Column(
+                                        Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (feedback.isNotBlank()) key(feedback) {
+                                            val arrive = remember { Animatable(0f) }
+                                            LaunchedEffect(Unit) { arrive.animateTo(1f, tween(240)) }
+                                            Surface(Modifier.fillMaxWidth().graphicsLayer {
+                                                translationY = 8.dp.toPx()*(1f-arrive.value)
+                                                alpha = .55f + .45f*arrive.value
+                                            }, shape = RoundedCornerShape(18.dp), color = palette.secondaryContainer) {
+                                                Text(feedback, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                                    color = palette.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+                                            }
                                         }
-                                    }
-                                    if (needsVoiceSetup) {
-                                        TextButton({ go(Page.SETTINGS) }) { Text("Check voice settings") }
-                                    }
-                                    pending?.let { task ->
-                                        val reveal = remember { Animatable(0f) }
-                                        LaunchedEffect(Unit) { reveal.animateTo(1f, tween(230)) }
-                                        ElevatedCard(Modifier.fillMaxWidth().graphicsLayer {
-                                            translationY = 12.dp.toPx()*(1f-reveal.value)
-                                            alpha = .65f + .35f*reveal.value
-                                        }) {
-                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text("Review before opening", color = palette.primary, style = MaterialTheme.typography.labelLarge)
-                                                Text(task.description, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                                    style = MaterialTheme.typography.titleMedium)
-                                                selected?.let { Text(it.component.packageName) }
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Button(::confirm) { Text("Confirm") }
-                                                    TextButton(::clear) { Text("Cancel") }
+                                        if (needsVoiceSetup) {
+                                            TextButton({ go(Page.SETTINGS) }) { Text("Check voice settings") }
+                                        }
+                                        pending?.let { task ->
+                                            val reveal = remember { Animatable(0f) }
+                                            LaunchedEffect(Unit) { reveal.animateTo(1f, tween(230)) }
+                                            ElevatedCard(Modifier.fillMaxWidth().graphicsLayer {
+                                                translationY = 12.dp.toPx()*(1f-reveal.value)
+                                                alpha = .65f + .35f*reveal.value
+                                            }) {
+                                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text("Review before opening", color = palette.primary, style = MaterialTheme.typography.labelLarge)
+                                                    Text(task.description, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                                        style = MaterialTheme.typography.titleMedium)
+                                                    selected?.let { Text(it.component.packageName) }
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Button(::confirm) { Text("Confirm") }
+                                                        TextButton(::clear) { Text("Cancel") }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            when (page) {
-                                Page.HOME -> {
-                                    Button({ if (host.connected) host.moveTaskToBack(true) else show(Sheet.ACCESS) },
-                                        Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ink)) {
-                                        Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
+                                when (page) {
+                                    Page.HOME -> {
+                                        Button({ if (host.connected) host.moveTaskToBack(true) else show(Sheet.ACCESS) },
+                                            Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = ink)) {
+                                            Text(if (host.connected) "Show ${avatar.title}" else "Set up ${avatar.title}", fontSize = 17.sp)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                            TextButton({ go(Page.TOOLS) }) { Text("Phone tools") }
+                                            TextButton({
+                                                clear()
+                                                host.startActivity(Intent(host, AccountActivity::class.java))
+                                            }) { Text("ChatGPT ↗") }
+                                        }
                                     }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        TextButton({ go(Page.TOOLS) }) { Text("Phone tools") }
-                                        TextButton({
-                                            clear()
+                                    Page.TOOLS -> {
+                                        Tools(choices, last,
+                                            { show(it) }, { submit(it) }, { clear(); alternate = !alternate }, {
+                                                val today = LocalDate.now()
+                                                clear()
+                                                DatePickerDialog(host, { _, y, m, d ->
+                                                    val date = LocalDate.of(y, m + 1, d)
+                                                    review(PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM"))
+                                                }, today.year, today.monthValue - 1, today.dayOfMonth).show()
+                                            })
+                                        Action("Plan a focus session") { host.startActivity(Intent(host, FocusActivity::class.java)) }
+                                        Action("Connect to Windows") { host.startActivity(Intent(host, CompanionActivity::class.java)) }
+                                        Action("Assistant setup") { go(Page.SETTINGS) }
+                                    }
+                                    Page.SETTINGS -> {
+                                        Heading("Models")
+                                        Setting(R.drawable.sg_layers, "Model", route.label) { show(Sheet.MODEL) }
+                                        Setting(R.drawable.sg_send, "ChatGPT", "Account and model selection") {
                                             host.startActivity(Intent(host, AccountActivity::class.java))
-                                        }) { Text("ChatGPT ↗") }
-                                    }
-                                }
-                                Page.TOOLS -> {
-                                    Tools(choices, last,
-                                        { show(it) }, { submit(it) }, { clear(); alternate = !alternate }, {
-                                            val today = LocalDate.now()
-                                            clear()
-                                            DatePickerDialog(host, { _, y, m, d ->
-                                                val date = LocalDate.of(y, m + 1, d)
-                                                review(PhoneResult.Preview(Destination.CALENDAR, date.toString(), "Draft a calendar event on $date at 9 AM"))
-                                            }, today.year, today.monthValue - 1, today.dayOfMonth).show()
-                                        })
-                                    Action("Plan a focus session") { host.startActivity(Intent(host, FocusActivity::class.java)) }
-                                    Action("Connect to Windows") { host.startActivity(Intent(host, CompanionActivity::class.java)) }
-                                    Action("Assistant setup") { go(Page.SETTINGS) }
-                                }
-                                Page.SETTINGS -> {
-                                    Heading("Models")
-                                    Setting(R.drawable.sg_layers, "Model", route.label) { show(Sheet.MODEL) }
-                                    Setting(R.drawable.sg_send, "ChatGPT", "Account and model selection") {
-                                        host.startActivity(Intent(host, AccountActivity::class.java))
-                                    }
-                                    Setting(R.drawable.sg_mic, "Talk on this phone", "On-device conversation") { talk() }
-                                    Heading("Assistant")
-                                    Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
-                                    Text("Guidance uses visible labels with your approval. Screen images stay private.",
-                                        style = MaterialTheme.typography.bodyMedium)
-                                    Setting(R.drawable.sg_grid, "Phone tools", "Shortcuts, practice and pairing") { go(Page.TOOLS) }
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("Quick navigation")
-                                            Text("Skip review for typed or shortcut requests for Camera, Wi-Fi and Settings.",
-                                                style = MaterialTheme.typography.bodySmall)
                                         }
-                                        Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
-                                            Modifier.semantics { contentDescription = "Quick navigation" })
-                                    }
-                                    Heading("Voice")
-                                    Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                        PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
-                                        host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
-                                    }
-                                    Text(if (GuideSpeech.LOCAL.available(host)) "On-device engine detected. Tap the mic to listen until stopped."
-                                        else "Local speech unavailable. You can still type.")
-                                    for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
-                                        Row(Modifier.fillMaxWidth().clickable {
-                                            language = code
-                                            prefs.edit { putString("language", code) }
-                                        }, verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(language == code, { language = code; prefs.edit { putString("language", code) } })
-                                            Text(label)
+                                        Setting(R.drawable.sg_mic, "Talk on this phone", "On-device conversation") { talk() }
+                                        Heading("Assistant")
+                                        Setting(R.drawable.sg_tune, "Screen access", if (host.connected) "Connected" else "Set up") { show(Sheet.ACCESS) }
+                                        Text("Guidance uses visible labels with your approval. Screen images stay private.",
+                                            style = MaterialTheme.typography.bodyMedium)
+                                        Setting(R.drawable.sg_grid, "Phone tools", "Shortcuts, practice and pairing") { go(Page.TOOLS) }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Quick navigation")
+                                                Text("Skip review for typed or shortcut requests for Camera, Wi-Fi and Settings.",
+                                                    style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
+                                                Modifier.semantics { contentDescription = "Quick navigation" })
                                         }
-                                    }
-                                    Action("Voice setup and speech test") { talk() }
-                                    AvatarPicker(avatar) {
-                                        prefs.edit { putString("avatar", it.name) }
-                                        avatar = it
-                                        Cue.active?.refreshAvatar()
-                                    }
-                                    if (host.timings.isNotEmpty()) {
-                                        Heading("Voice timings")
-                                        host.timings.forEach { Text(it) }
-                                        TextButton({ VoiceTimings.clear(); host.timings = emptyList() }) { Text("Clear timings") }
+                                        Heading("Voice")
+                                        Setting(R.drawable.sg_mic, "Microphone", if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                            PackageManager.PERMISSION_GRANTED) "Allowed" else "Check access") {
+                                            host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
+                                        }
+                                        Text(if (GuideSpeech.LOCAL.available(host)) "On-device engine detected. Tap the mic to listen until stopped."
+                                            else "Local speech unavailable. You can still type.")
+                                        for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
+                                            Row(Modifier.fillMaxWidth().clickable {
+                                                language = code
+                                                prefs.edit { putString("language", code) }
+                                            }, verticalAlignment = Alignment.CenterVertically) {
+                                                RadioButton(language == code, { language = code; prefs.edit { putString("language", code) } })
+                                                Text(label)
+                                            }
+                                        }
+                                        Action("Voice setup and speech test") { talk() }
+                                        AvatarPicker(avatar) {
+                                            prefs.edit { putString("avatar", it.name) }
+                                            avatar = it
+                                            Cue.active?.refreshAvatar()
+                                        }
+                                        if (host.timings.isNotEmpty()) {
+                                            Heading("Voice timings")
+                                            host.timings.forEach { Text(it) }
+                                            TextButton({ VoiceTimings.clear(); host.timings = emptyList() }) { Text("Clear timings") }
+                                        }
                                     }
                                 }
                             }
@@ -483,13 +487,13 @@ private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit
 }
 
 @Composable
-private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean) {
+private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean, limit: androidx.compose.ui.unit.Dp) {
     val listening = phase == HomeVoice.Phase.READY
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Reserve space for the answer instead of pushing it below the keyboard.
-        val expanded = (maxWidth * .86f).coerceIn(222.dp, 375.dp)
+        val expanded = (maxWidth * .86f).coerceIn(222.dp, 375.dp).coerceAtMost(limit)
         val pictureHeight by animateDpAsState(
             if (hasResult || phase != HomeVoice.Phase.IDLE) 136.dp else expanded,
             tween(275, easing = FastOutSlowInEasing), label = "Make room for response"

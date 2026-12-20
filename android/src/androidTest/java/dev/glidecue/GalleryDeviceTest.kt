@@ -34,6 +34,8 @@ class GalleryDeviceTest {
         }
         ActivityScenario.launch(Main::class.java).use {
             ui.onNodeWithContentDescription("Speak until stopped").assertExists()
+            ui.onNodeWithText("ChatGPT ↗").assertIsDisplayed()
+            ui.onNodeWithText("Phone tools").assertIsDisplayed()
             picture("home")
             ui.onNode(hasSetTextAction()).performTextReplacement("Open camera")
             ui.onNodeWithContentDescription("Run").performSemanticsAction(SemanticsActions.OnClick)
