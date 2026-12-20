@@ -1,5 +1,7 @@
 # SkyGlide product tour
 
+> Historical reference through RC11. See the [current setup and supported commands](../README.md) for the ChatGPT plan flow and smaller builds.
+
 [Watch the film](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Widescreen MP4](../website/SkyGlide.mp4) · [Vertical MP4](../media/SkyGlide-vertical.mp4)
 
 The 18 scenes move from phone shortcuts to Windows onboarding, local models and optional text questions. The phone images are actual Android 15 emulator captures from RC9. The Windows welcome and account screens are rendered from the RC9 panel with a simulated host. The enlarged callouts, pointer, Windows desktop and audio meters are illustrations. The film uses the SkyGlide glider, DM Sans, Fraunces, a locally synthesized Kokoro voice (af_heart) and an original piano and pad score. Both edits have open captions. The site includes a transcript and chapter buttons.

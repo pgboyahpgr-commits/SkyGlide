@@ -31,7 +31,7 @@ with sync_playwright() as pw:
             if(window.hold)await new Promise(resolve=>window.finish=resolve)
           }
           return JSON.stringify({Sharing:link,Label:link?'Test account':'',
-              Models:[{Slug:'first'},{Slug:'second'}], Answer:JSON.stringify(answer)})
+              Models:[{Slug:'first'},{Slug:'second',display_name:'Example model'}], Answer:JSON.stringify(answer)})
         }
         return true
       }
@@ -65,6 +65,7 @@ with sync_playwright() as pw:
     el("next").click()
     page.set_viewport_size(dict(width=406, height=66))
     expect(el("command")).to_be_visible()
+    shot("bar")
     el("mic").click()
     page.evaluate("signal('micReady','')")
     expect(el("command")).to_have_attribute("placeholder","Listening…")
@@ -93,12 +94,37 @@ with sync_playwright() as pw:
     assert act_count() == 1
     page.set_viewport_size(dict(width=552,height=695))
     el("gear").click()
+    expect(el("notice")).to_have_text("Connected to ChatGPT")
+    # Capture the complete scrollable sheet, including its footer.
+    if "--gallery" in sys.argv:
+        height = el("settings").evaluate("s=>s.scrollHeight")
+        page.set_viewport_size(dict(width=552, height=height))
+        shot("settings")
+        page.set_viewport_size(dict(width=552, height=695))
     el("share").check()
     el("done").click()
     page.evaluate("window.answer={answer:'Done reading'}")
     submit("What can you see?")
     expect(el("message")).to_have_text("Done reading")
     assert page.evaluate("JSON.parse(last.Text).labels[0]==='Edit'")
+    page.evaluate("window.answer={kind:'click',label:'Edit'}")
+    submit("Click Edit")
+    expect(el("approve")).to_be_visible()
+    assert page.evaluate("calls.some(c=>c[0]==='mark' && c[2]==='click' && c[6]==='invoke')")
+    el("command").fill("New request")
+    expect(el("approve")).to_be_hidden()
+    assert act_count() == 1
+    page.evaluate("window.answer={command:'open calculator',extra:'open camera'}")
+    submit("Open Calculator")
+    expect(el("message")).to_contain_text("No supported step")
+    el("mic").click()
+    page.evaluate("signal('micError','No recording device')")
+    expect(el("message")).to_have_text("No recording device")
+    el("mic").click()
+    page.evaluate("signal('uncertain','Open Calculator')")
+    expect(el("command")).to_have_value("Open Calculator")
+    expect(el("approve")).to_be_hidden()
+    assert act_count() == 1
     el("gear").click()
     el("logout").click()
     expect(el("next")).to_be_disabled()

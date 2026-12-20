@@ -2,6 +2,30 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## RC12 and later
+
+Use only a test account with permission to spend plan usage. Do not capture login codes, tokens or private windows in recordings. Check the final app on hardware before reporting voice or plan access as verified.
+
+### Windows
+
+1. Complete a normal installation. Check that the welcome animation is visible with the microphone off. Cancel the first browser sign-in. The setup must stay on the account step. Reconnect on the same computer. Select an available model.
+2. Leave control sharing off. Choose **Test mic** and say “Open Calculator”. The recognizer should display the phrase without requesting an action. Stop, disconnect the mic, retry and check that there is a useful error or timeout. Restore the default input.
+3. Finish setup. Hide to tray and recall the bar with Ctrl + Shift + Space. Open Settings from the gear, select another model if available and check persistence on restart.
+4. Ask for Calculator by voice. Cancel the first preview and check that nothing opens. Approve a second request and verify that exactly one Calculator opens. Try a typed request to snap a window left, change the active window before approval, and confirm that the old preview is discarded.
+5. With control names allowed, use a harmless test button. Verify that a changed target or a password field prevents execution. Disable sharing again. Try double Esc during a request and verify there is no late action.
+
+### Android
+
+1. On a clean install open Home with Accessibility disabled. Allow the microphone when requested. Check the recognized words using the voice test. If device recognition is unavailable, try the explicitly opted-in phone service. Repeat from Home with the floating guide enabled.
+2. Sign in through Settings → ChatGPT. Choose a model for Home. Speak “Timer for five minutes”. Inspect the duration, cancel, and check that Clock did not open. Repeat and confirm the handoff to Clock. Check “Open Wi-Fi” with both speech and keyboard.
+3. Change the text, switch apps or stop before a reply arrives. Verify there is no late preview. Select a different model and return to Home. Sign out and check that built-in phone tools still work.
+
+Record the actual device and plan results separately from simulated bridge tests. Do not use a real purchase, message, password or deletion for a test.
+
+## Historical checks through RC11
+
+The following checks document previous builds. They include removed options and do not apply to the current installer.
+
 ## Optional ChatGPT connection on both platforms
 
 These are functional checks. One request can use plan limits or credits. Use an eligible test account only with the owner's permission. Never record codes, credentials, callback URLs, real questions or account identifiers.

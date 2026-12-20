@@ -77,7 +77,7 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide home with the glider and Auto selected', 'Tap the mic or type a request. Home works without Accessibility. Choose a ChatGPT model in Settings for plan access.'],
+    home: ['SkyGlide Home with ChatGPT and the voice button', 'Tap the mic or type a request. Home works without Accessibility. Choose a ChatGPT model in Settings for plan access.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
     tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
     settings: ['Model, screen access and microphone options', 'Choose Home voice to switch speech services. Phone speech may send audio to the provider.']
@@ -86,6 +86,8 @@
     welcome: ['SkyGlide welcome with a listening example', 'The animated welcome shows how listening works. Your microphone stays off until you turn it on.'],
     access: ['Choose what to share', 'Choose whether to share control names for button requests. Test your microphone without sending a command.'],
     shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
+    bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
+    settings: ['Windows settings with a sample account and model', 'Use the gear to change your model, check Windows input, manage control sharing and turn spoken replies on or off. Sample account shown.'],
     account: ['ChatGPT sign-in panel', 'Sign in through your browser, select a model from your plan and review suggested actions before they run.']
   }
   function gallery(selector, attribute, folder, summary, entries) {

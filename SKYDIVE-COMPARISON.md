@@ -1,5 +1,7 @@
 # SkyGlide and Skydive
 
+> Historical reference through RC11. See the [current setup and supported commands](README.md) for the ChatGPT plan flow and smaller builds.
+
 SkyGlide is an independent MIT-licensed Windows assistant and Android companion, not a port of Skydive. The goal is to keep the parts that make the interaction useful: talk or type, see what will happen, correct it while it is pending, and stop. It does not promise the same model, speed, or app coverage.
 
 OpenAI [added Skydive to ChatGPT for Windows on December 18, 2026](https://openai.com/index/meet-skydive/). It is distinct from SkyGlide's [independent Windows preview](README.md#download-skyglide).

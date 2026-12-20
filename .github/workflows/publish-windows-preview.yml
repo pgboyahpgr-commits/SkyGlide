@@ -98,7 +98,7 @@ jobs:
             jq -es --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)' > /dev/null
           # POST refuses existing refs. Never reuse or delete a tag after a partial failure.
           gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
-          printf -v notes 'Windows x64 unsigned preview with bundled local models. Use a test PC. Existing releases are unchanged.\n\nSource commit: %s\nVerified build: https://github.com/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GH_REPO" "$RUN_ID"
+          printf -v notes 'Windows x64 unsigned preview with ChatGPT plan setup and Windows speech input. Use a test PC. Existing releases are unchanged.\n\nSource commit: %s\nVerified build: https://github.com/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GH_REPO" "$RUN_ID"
           gh release create "$TAG" "$exe" "$exe.sha256" --verify-tag --prerelease --latest=false \
             --title "SkyGlide Windows preview ($TAG)" --notes "$notes"
           gh api "repos/$GH_REPO/releases/tags/$TAG" |

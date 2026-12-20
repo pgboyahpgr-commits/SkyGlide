@@ -1,5 +1,7 @@
 # SkyGlide development status
 
+> Historical reference through RC11. See the [current setup and supported commands](README.md) for the ChatGPT plan flow and smaller builds.
+
 The current source is a development preview. The version numbers below describe goals. A Windows build, debug APK or successful automated test does not establish production readiness.
 
 | Milestone | Available for testing | Next acceptance check |

@@ -8,18 +8,20 @@ Ask by voice or keyboard, review the proposed step, then decide whether to run i
 
 ## Download SkyGlide
 
-**RC11 is the previous preview.** The new setup, Windows bar and reviewed ChatGPT commands are in the [RC12 build](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml). The download links below point to the last published packages until the new release passes its checks.
+**RC12** introduces the compact Windows bar, microphone checks and ChatGPT plan commands. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50630751999).
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64, AVX2 for RC11 |
-| Android | [Download the development APK](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer · 4.76 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK · 1.83 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.11/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.11)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.12/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.12)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
 ## Windows
+
+![SkyGlide command bar](website/windows/bar.png)
 
 <img src="website/windows/welcome.png" width="550" alt="SkyGlide welcome with an animated listening example">
 
@@ -64,6 +66,8 @@ python tests/site_tour.py
 ~~~
 
 The portable Windows archive is in dist. For the installer use Inno Setup 6 and windows/installer.ps1 with -UnsignedPreview on Windows. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
+
+[Hardware test checklist](DEVICE-CHECKS.md)
 
 ## Credits
 

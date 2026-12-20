@@ -62,7 +62,7 @@ with sync_playwright() as pw:
             assert page.locator(".capture img").evaluate(
                 "(img)=>img.naturalWidth===320 && !img.getAnimations().length"
             )
-        for key in ("access", "shortcut", "account", "welcome"):
+        for key in ("account", "access", "shortcut", "bar", "settings", "welcome"):
             page.locator("[data-panel=" + key + "]").press("Enter")
             assert page.locator("[data-panel][aria-pressed=true]").count() == 1
             assert page.locator(".panel-shot").get_attribute("href") == f"windows/{key}.png"
