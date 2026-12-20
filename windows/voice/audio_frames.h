@@ -31,7 +31,8 @@ struct Detector {
   }
   ++frames;
   if(rails>=8)++clipped;
-  if(level>=onset/2){++voiced;quiet=0;}else ++quiet;
+  // The release threshold must exceed quiet-room ripple even at the minimum floor.
+  if(level>=std::max(80,onset*3/4)){++voiced;quiet=0;}else ++quiet;
   if(frames>=1450||quiet>=endpoint){
    bool bad=frames>=1450||voiced<12||clipped*5>voiced;
    active=false;quiet=voiced=frames=clipped=hot=0;

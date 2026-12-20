@@ -28,5 +28,18 @@ int main(){
  assert(feed(0)==D::reject);
  for(int i=0;i<1450;i++)feed(1000);
  assert(feed(1000)==D::reject);
+ // Accelerated frame count equivalent to two hours. This checks detector
+ // state only. It cannot test the Windows audio driver or wall-clock uptime.
+ vad=D();
+ int complete=0,starts=0;
+ for(int i=0;i<720000;i++){
+  const int pos=i%600;
+  auto event=feed(pos>=200&&pos<260?900:i%64);
+  starts+=event==D::start;
+  complete+=event==D::complete;
+  assert(event!=D::reject);
+ }
+ assert(starts==1200&&complete==1200&&!vad.active);
+ std::cout<<"PASS 720000 frames and 1200 endpoints in accelerated playback\n";
  std::cout<<"PASS PCM silence, impulses, pauses, clipping, bounds and 300 utterances\n";
 }
