@@ -297,19 +297,48 @@ func stream(r io.Reader) (string, error) {
 		if !bytes.HasPrefix(s.Bytes(), []byte("data:")) {
 			continue
 		}
-		var ev struct{ Type, Delta string }
+		var ev struct {
+			Type, Delta string
+			Response    struct {
+				Status     string
+				Error      any
+				Incomplete any `json:"incomplete_details"`
+				Output     []struct {
+					Type, Role, Status string
+					Content            []struct{ Type, Text string }
+				}
+			}
+		}
 		if json.Unmarshal(s.Bytes()[5:], &ev) != nil {
 			return "", invalid
 		}
 		switch ev.Type {
-		case "response.output_text.delta", "response.refusal.delta":
+		case "response.output_text.delta":
 			reply.WriteString(ev.Delta)
 		case "response.completed":
-			if strings.TrimSpace(reply.String()) != "" {
-				return reply.String(), nil
+			r := ev.Response
+			if r.Status != "completed" || r.Error != nil || r.Incomplete != nil {
+				return "", invalid
 			}
-			return "", invalid
-		case "response.failed", "error", "response.incomplete":
+			text := ""
+			for _, item := range r.Output {
+				if item.Type == "reasoning" {
+					continue
+				}
+				if text != "" || item.Type != "message" || item.Role != "assistant" || item.Status != "completed" ||
+					len(item.Content) != 1 || item.Content[0].Type != "output_text" {
+					return "", invalid
+				}
+				text = item.Content[0].Text
+				if len(text) > 60000 || strings.TrimSpace(text) == "" {
+					return "", invalid
+				}
+			}
+			if text == "" || (reply.Len() > 0 && reply.String() != text) {
+				return "", invalid
+			}
+			return text, nil
+		case "response.failed", "error", "response.incomplete", "response.refusal.delta", "response.refusal.done":
 			return "", invalid
 		}
 		if reply.Len() > 60000 {

@@ -15,6 +15,25 @@ import org.junit.Test
 class AccountDeviceTest {
     @get:Rule val ui = createEmptyComposeRule()
 
+    @Test fun useDeviceLanguageUnlessOverridden() {
+        val key = android.speech.RecognizerIntent.EXTRA_LANGUAGE
+        assertFalse(localSpeechRequest("", true).hasExtra(key))
+        assertEquals("te-IN", localSpeechRequest("te-IN", true).getStringExtra(key))
+    }
+
+    @Test fun onlyCompleteAssistantMessagesReachReview() {
+        val response = org.json.JSONObject("""{"status":"completed","output":[{"type":"reasoning"},
+            {"type":"message","status":"completed","role":"assistant",
+             "content":[{"type":"output_text","text":"{\"command\":\"Open Camera\"}"}]}]}""")
+        val raw = completedText(response, "")
+        val preview = parseProposal(raw) as PhoneResult.Preview
+        assertEquals(Destination.CAMERA, preview.target)
+        assertEquals(raw, completedText(response, raw))
+        assertTrue(runCatching { completedText(response, "different") }.isFailure)
+        response.put("status", "incomplete")
+        assertTrue(runCatching { completedText(response, raw) }.isFailure)
+    }
+
     @Test fun accountScreenIsPrivateAndDoesNotStartAudioOrSignIn() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val before = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)

@@ -88,8 +88,9 @@ internal class ChatAccount(context: Context) {
                     if (!line.startsWith("data:")) continue
                     val event = JSONObject(line.substring(5).trim())
                     when (event.optString("type")) {
-                        "response.output_text.delta", "response.refusal.delta" -> answer.append(event.getString("delta"))
-                        "response.completed" -> return answer.toString().ifBlank { throw IOException("Empty answer") }
+                        "response.output_text.delta" -> answer.append(event.getString("delta"))
+                        "response.refusal.delta", "response.refusal.done" -> throw IOException("Request refused")
+                        "response.completed" -> return completedText(event.getJSONObject("response"), answer.toString())
                         "response.failed", "response.incomplete", "error" -> break
                     }
                     check(answer.length <= 60000)
@@ -267,6 +268,25 @@ internal fun ChatAccount.propose(model: String, goal: String): PhoneResult {
         sending, payment or destructive steps. Never claim to have acted. Ask if unclear."""
     val raw = ask(model, goal, policy).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
     return parseProposal(raw)
+}
+
+// Only a complete assistant message may supply a proposal. Deltas are optional.
+internal fun completedText(response: JSONObject, deltas: String): String {
+    require(response.getString("status") == "completed" && response.isNull("error") && response.isNull("incomplete_details"))
+    val output = response.getJSONArray("output")
+    var text: String? = null
+    for (i in 0 until output.length()) {
+        val item = output.getJSONObject(i)
+        if (item.getString("type") == "reasoning") continue
+        require(text == null && item.getString("type") == "message" &&
+            item.getString("role") == "assistant" && item.getString("status") == "completed")
+        val parts = item.getJSONArray("content")
+        require(parts.length() == 1 && parts.getJSONObject(0).getString("type") == "output_text")
+        text = parts.getJSONObject(0).get("text") as String
+    }
+    val result = requireNotNull(text)
+    require(result.isNotBlank() && result.length <= 60000 && (deltas.isEmpty() || result == deltas))
+    return result
 }
 
 internal fun parseProposal(raw: String): PhoneResult {

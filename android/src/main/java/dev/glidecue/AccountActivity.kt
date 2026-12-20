@@ -89,12 +89,12 @@ class AccountActivity : ComponentActivity() {
                 }
             }
         }
-        LaunchedEffect(identity.sharing) {
-            if (!identity.sharing) return@LaunchedEffect
+        LaunchedEffect(identity, authorizing) {
+            if (authorizing || !identity.sharing) return@LaunchedEffect
             try {
                 models = withContext(Dispatchers.IO) { account.models() }
-                current = models.firstOrNull { it.first == planModel() } ?: models.firstOrNull()
-                if (current == null) status = "No eligible models. Check your plan."
+                current = models.firstOrNull { it.first == planModel() }
+                status = if (models.isEmpty()) "No eligible models. Check your plan." else ""
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 status = (e as? AccountFailure)?.notice ?: "Could not load models. Try again."
@@ -132,25 +132,33 @@ class AccountActivity : ComponentActivity() {
                     Button({
                         runTask("Checking available models…") {
                             models = withContext(Dispatchers.IO) { account.models() }
-                            current = models.firstOrNull { it.first == planModel() } ?: models.firstOrNull()
-                            if (current == null) "No eligible models. Check your plan." else ""
+                            current = models.firstOrNull { it.first == planModel() }
+                            if (models.isEmpty()) "No eligible models. Check your plan." else ""
                         }
                     }, Modifier.fillMaxWidth(),enabled = !busy) { Text("List available models") }
                     if (models.isNotEmpty()) {
+                        Text("Tap a model to use it on Home. This saves your choice immediately.")
+                        fun selectModel(item: Pair<String, String>) {
+                            choosePlanModel(item.first)
+                            current = item
+                        }
                         OutlinedTextField(filter, { filter=it }, label={ Text("Filter models") }, singleLine=true)
                         Column(Modifier.heightIn(max=178.dp).verticalScroll(rememberScrollState())) {
                             models.filter { it.second.contains(filter,true) }.forEach { item ->
-                                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { current=item },
+                                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { selectModel(item) },
                                     verticalAlignment=Alignment.CenterVertically) {
-                                    RadioButton(current == item, { current=item },enabled = !busy)
+                                    RadioButton(current == item, { selectModel(item) },enabled = !busy)
                                     Text(item.second)
                                 }
                             }
                         }
+                        val active = current
+                        val recommended = models.first()
                         Button({
-                            current?.let { choosePlanModel(it.first); finish() }
-                        },Modifier.fillMaxWidth(), enabled = !busy && current != null) {
-                            Text("Use " + current?.second + " on Home")
+                            selectModel(active ?: recommended)
+                            finish()
+                        }, Modifier.fillMaxWidth(), enabled = !busy) {
+                            Text(if (active == null) "Use " + recommended.second + " on Home" else "Back to Home")
                         }
                     }
                 }
