@@ -8,16 +8,16 @@ Use your voice or keyboard to open apps, arrange windows or write labels on the 
 
 ## Download SkyGlide
 
-**RC17** reopens setup after interactive Windows installs, fixes microphone selection and adds a compact Android bar for speaking, typing and drawing over apps. No separate speech model download is bundled or required by SkyGlide. Voice recognition needs a working system speech service.
+**RC18** adds Windows browser commands, filters unclear speech and lets you review a window image before sharing it. Use the [Windows guide](#windows) to check your microphone or the [Android guide](#android) to set up the floating bar.
 
-**[RC17 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.17)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50663078925)
+**[RC18 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.18)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50668018411)
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer (4.87 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.17/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK (1.76 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.17/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer (4.87 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.18/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK (1.76 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.18/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.17/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.17)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.18/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.18)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
@@ -54,9 +54,11 @@ Drag the top strip to move any setup step or Settings. Drag the lower right corn
 
 ### Voice and writing
 
-The following steps describe the RC18 source build. For packaged versions, check the release number above.
+<img src="website/windows/sharing.png" width="480" alt="Two optional Windows screen sharing controls">
 
-Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. While SkyGlide works, say “Stop” before starting another request. Unclear speech prompts a retry. Start open-ended requests with “Hey SkyGlide” to help separate them from background speech. This is a phrase filter, not speaker identification. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
+Focus the target app and press **Ctrl + Shift + Space**. The bar uses the active window for supported actions. It leaves protected windows alone. ChatGPT can suggest a supported step or answer a question. A written reply cannot trigger input.
+
+Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. While SkyGlide works, say “Stop” before starting another request. Unclear speech prompts a retry. Start open-ended requests with “Hey SkyGlide” to help separate them from background speech. This filter cannot tell speakers apart. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
 
 | Try saying | What happens |
 | --- | --- |
@@ -77,7 +79,7 @@ The gear beside the microphone opens account, model, input, voice output and con
 
 ### If Windows speech fails
 
-1. Open **Settings → Microphone**. Select **Automatic** or the exact headset. Press **Test input level** and speak for six seconds. This checks audio without starting recognition. If the meter stays flat, check the physical mute switch, **Input** and **Access**.
+1. If Windows mishears you, open **Settings → Microphone**. Select **Automatic** or the exact headset. Press **Test input level** and speak for six seconds. This checks audio without starting recognition. If the meter stays flat, check the physical mute switch, **Input** and **Access**.
 2. If the level moves but **Test** cannot recognize words, choose **Speech** to check Windows language support. Keep the error code when reporting problems.
 3. If a headset connects, Automatic follows the Windows input default. Use **Sound** to change the default if Windows keeps the laptop mic. A pinned input stays pinned. **Test system audio** measures playback only and never treats speaker output as a command.
 4. If Windows only recognizes short commands, check which speech languages are available on your PC. You can always type. If your plan is unavailable, test a local action before reconnecting in Settings. SkyGlide cannot change workspace policies.
@@ -102,6 +104,7 @@ Use Python 3.12, Go, Node.js and Zig 0.13. Android uses JDK 21, SDK 35, build to
 python -m pip install ziglang==0.13.0 playwright
 python -m playwright install chromium
 node --test tests/*.test.js
+node tools/benchmark-commands.js
 (cd windows/account && go test ./...)
 python tests/glide_panel.py
 python windows/build.py
@@ -112,7 +115,9 @@ python tests/site_tour.py
 
 The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It packages Windows speech with Inno Setup 6. For a new release, bump the candidate tag in the workflow, installer, Settings and both update clients. Increment the Android version code. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
 
-[Hardware test checklist](DEVICE-CHECKS.md)
+[Hardware test checklist](DEVICE-CHECKS.md) · [How to contribute](CONTRIBUTING.md)
+
+The benchmark times 20,000 local command parses. It excludes microphone capture, recognition, network time and Windows input delivery. Use the dispatch measurements in Settings and the device checklist for those separate checks.
 
 ## Credits
 

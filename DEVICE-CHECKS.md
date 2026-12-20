@@ -2,6 +2,14 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## RC18 Windows acceptance checks
+
+- Select the headset by name. Say “Open Calculator” in the setup test and check the transcript. Repeat with quiet speech, nearby conversation and speaker playback. Record false activations separately from missed requests. The setup test must never dispatch input.
+- In continuous mode, try “But Neil them a long” and verify that it does not start a request. Try “Hey SkyGlide, explain this window”. Change focus during speech, then repeat with a stable window. Stop must cancel the request.
+- Open two disposable browser tabs. With Quick navigation on, try “Close this tab”, then “Reopen the last closed tab”. Repeat in a plain text editor. The browser action must be refused there. Try the same browser command with Quick navigation off, then cancel the review.
+- Leave both sharing choices off and try “Share window”. Enable only window previews, then try it in a sample window. Cancel, switch targets and wait for expiry in separate runs. No image should leave the PC. With a test account, choose Share once and verify exactly one image is sent and the reply cannot run a command.
+- Try pointing to a visible button, then scrolling. Check that the glider marks the target and disappears. Compare the same test with reduced motion. Confirm sensitive buttons still require manual action.
+
 ## RC14 voice and setup checks
 
 - On Windows at 100%, 150% and 200% display scaling, drag each setup step by the header. Resize from the lower right. Check that Back and Continue remain reachable. Open a browser over setup, hide setup and restore it with Ctrl + Shift + Space. Check Stop and Ready with reduced motion on and off.

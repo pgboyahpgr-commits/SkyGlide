@@ -22,4 +22,4 @@ From the repository root, install Playwright for Python and Google Chrome with H
 
 See [the film guide](../tools/FILM.md) to edit the narration or render the two video layouts. Keep the vertical export outside the site output so regular visitors only load the widescreen player.
 
-The Windows tour shows RC17. The setup test simulates a clean launch, an interactive reinstall and a returning user independently. The Android tour includes the bar and its options from the API 35 gallery. Keep direct downloads on the last published preview until the next release has both packages and checksums. The public release job requires a manual **Build and check** run on main.
+The Windows tour shows RC18. The setup test simulates a clean launch, an interactive reinstall and a returning user independently. The Android tour includes the bar and its options from the API 35 gallery. Keep direct downloads on the last published preview until the next release has both packages and checksums. The public release job requires a manual **Build and check** run on main.
