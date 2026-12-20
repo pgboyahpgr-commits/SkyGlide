@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -179,12 +180,12 @@ class Request : ComponentActivity() {
         val app = intent.getStringExtra("package") ?: return finish()
         setContent {
             val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
-            var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
+            var language by remember { mutableStateOf(prefs.getString("language", "").orEmpty()) }
             val action = Natural().resolve(command, 0L)
             ReviewSheet(onClose = { finish() }) {
                 Text(app, color = colors.primary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((code, label) in listOf("" to "Device", "en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
                         FilterChip(language == code, { language = code; prefs.edit { putString("language", code) } }, { Text(label) })
                     }
                 }
@@ -204,7 +205,7 @@ class Request : ComponentActivity() {
                     try {
                         recognize.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                            if (language.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                         })

@@ -90,7 +90,7 @@ internal fun Home(host: Main) {
         inFlight?.cancel()
         inFlight = null
     }
-    var language by remember { mutableStateOf(prefs.getString("language", "en-IN") ?: "en-IN") }
+    var language by remember { mutableStateOf(prefs.getString("language", "").orEmpty()) }
     val scroll = rememberScrollState()
     val resultView = remember { BringIntoViewRequester() }
     var reviewDeadline by remember { mutableLongStateOf(0L) }
@@ -154,6 +154,12 @@ internal fun Home(host: Main) {
             }
             is PhoneResult.Preview -> {
                 if (result.target == Destination.APP) {
+                    val match = host.launchers().singleOrNull { it.title.equals(result.value, ignoreCase = true) }
+                    if (match != null) {
+                        selected = match
+                        review(result.copy(description = "Open " + match.title + " • " + match.component.packageName))
+                        return
+                    }
                     command = "Open ${result.value}"
                     show(Sheet.APPS)
                 } else {
@@ -170,7 +176,7 @@ internal fun Home(host: Main) {
         if (!spoken) voice.stop()
         if (text.isBlank()) { feedback = "What can I do on your phone?"; return }
         if (endConversation(text)) { clear(); return }
-        if (spoken && pending != null) return
+        if (inFlight != null || (spoken && pending != null)) return
         cancelPlan()
         pending = null
         selected = null
@@ -218,7 +224,7 @@ internal fun Home(host: Main) {
         }
     }
     fun mic() {
-        if (voice.running) { clear(); return }
+        if (voice.running || inFlight != null) { clear(); return }
         clear()
         pendingSource = if (phoneSpeech) GuideSpeech.SYSTEM else GuideSpeech.LOCAL
         if (!pendingSource.available(host)) {
@@ -241,8 +247,8 @@ internal fun Home(host: Main) {
             selected = null
         }
     }
-    BackHandler(enabled = page != Page.HOME || voice.running || pending != null) {
-        if (voice.running || pending != null) clear() else go(Page.HOME)
+    BackHandler(enabled = page != Page.HOME || inFlight != null || voice.running || pending != null) {
+        if (inFlight != null || voice.running || pending != null) clear() else go(Page.HOME)
     }
     DisposableEffect(host) {
         val observer = LifecycleEventObserver { _, event ->
@@ -254,7 +260,7 @@ internal fun Home(host: Main) {
                 sheet = null
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 model = host.planModel()
-                language = prefs.getString("language", "en-IN") ?: "en-IN"
+                language = prefs.getString("language", "").orEmpty()
             }
         }
         host.lifecycle.addObserver(observer)
@@ -334,7 +340,7 @@ internal fun Home(host: Main) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 TextButton({ account() }, Modifier.weight(1f)) {
                                                     Icon(painterResource(R.drawable.sg_layers), null)
-                                                    Text(if (page == Page.TOOLS) "Tools" else "ChatGPT", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                                                    Text(if (page == Page.TOOLS) "Tools" else model.ifBlank { "ChatGPT" }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                                                     Icon(painterResource(R.drawable.sg_chevron), null, Modifier.size(16.dp))
                                                 }
                                                 val micColor by animateColorAsState(
@@ -343,21 +349,29 @@ internal fun Home(host: Main) {
                                                 )
                                                 IconButton({ mic() },
                                                     modifier = Modifier.background(micColor.copy(alpha = .10f), RoundedCornerShape(24.dp))) {
-                                                    Icon(painterResource(if (voice.running) R.drawable.sg_stop else R.drawable.sg_mic), when {
+                                                    Icon(painterResource(if (voice.running || inFlight != null) R.drawable.sg_stop else R.drawable.sg_mic), when {
                                                         voice.running -> "Stop listening"
+                                                        inFlight != null -> "Stop request"
                                                         else -> "Speak until stopped"
                                                     }, tint = if (voice.running && page == Page.TOOLS) Color(0xffffb4ab) else micColor)
                                                 }
                                                 Spacer(Modifier.width(6.dp))
-                                                FilledIconButton({ submit(command) }, Modifier.size(48.dp), enabled = command.isNotBlank()) {
+                                                FilledIconButton({ submit(command) }, Modifier.size(48.dp), enabled = command.isNotBlank() && inFlight == null) {
                                                     Icon(painterResource(R.drawable.sg_send), "Run")
                                                 }
                                             }
                                         }
                                     }
-                                    if (!voice.running && voice.caption.isNotBlank()) {
-                                        Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                        TextButton({ go(Page.SETTINGS) }) { Text("Voice settings") }
+                                    AnimatedVisibility(visible = !voice.running && voice.caption.isNotBlank()) {
+                                        Column {
+                                            Text(voice.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                            Row {
+                                                TextButton({ go(Page.SETTINGS) }) { Text("Voice settings") }
+                                                if (!phoneSpeech && GuideSpeech.SYSTEM.available(host)) {
+                                                    TextButton({ askSpeech = true }) { Text("Try phone speech") }
+                                                }
+                                            }
+                                        }
                                     }
                                     if (pending != null || feedback.isNotBlank()) Column(
                                         Modifier.fillMaxWidth().bringIntoViewRequester(resultView),
@@ -466,7 +480,7 @@ internal fun Home(host: Main) {
                                         }
                                         Text(if (phoneSpeech) "Tap Home voice to switch back to on-device speech."
                                             else "Tap Home voice to choose the phone service. No screen access needed.")
-                                        for ((code, label) in listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
+                                        for ((code, label) in listOf("" to "Device default", "en-IN" to "English (India)", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")) {
                                             Row(Modifier.fillMaxWidth().clickable {
                                                 language = code
                                                 prefs.edit { putString("language", code) }

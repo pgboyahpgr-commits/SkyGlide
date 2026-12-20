@@ -138,7 +138,7 @@ internal class HomeVoice(private val context: Context) {
             })
             arm(8000, "Speech did not start. Check your language pack in Voice setup.")
             local.startListening(localSpeechRequest(context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                .getString("language", "en-IN") ?: "en-IN", true).apply {
+                .getString("language", "").orEmpty(), true).apply {
                 if (route == GuideSpeech.SYSTEM) removeExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE)
             })
         } catch (_: RuntimeException) { stop("Speech unavailable. Type a request or check voice settings.") }

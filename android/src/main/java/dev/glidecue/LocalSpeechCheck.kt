@@ -10,7 +10,7 @@ import android.speech.SpeechRecognizer
 
 internal fun localSpeechRequest(language: String, partial: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+    if (language.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial)
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
 }

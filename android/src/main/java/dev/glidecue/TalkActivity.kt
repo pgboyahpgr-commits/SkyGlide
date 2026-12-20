@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 
 class TalkActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
-    private val language by lazy { getSharedPreferences("appearance", MODE_PRIVATE).getString("language","en-IN") ?: "en-IN" }
+    private val language by lazy { getSharedPreferences("appearance", MODE_PRIVATE).getString("language","").orEmpty() }
     private var localVoiceInput by mutableStateOf(LocalVoiceInput.from(Build.VERSION.SDK_INT, false, false))
     private var checkingSpeech by mutableStateOf(false)
     private var speechCheckDetail by mutableStateOf("")
