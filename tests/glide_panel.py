@@ -20,7 +20,7 @@ with sync_playwright() as pw:
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
         calls.push([op,arg,...rest])
         if(op==='maintenance'){
-          return {Tag:window.updateTag||'',Ready:arg==='stageUpdate'}
+          return {Tag:window.updateTag||'',Ready:!!window.updateTag&&arg==='stageUpdate'}
         }
         if(op==='personal')return prefs
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
@@ -201,7 +201,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
     assert act_count()==2
-    page.evaluate("window.updateTag='v0.12.0-rc.16'")
+    page.evaluate("window.updateTag='v0.12.0-rc.17'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()

@@ -21,3 +21,5 @@ When publishing a new preview, update both download links for that platform in `
 From the repository root, install Playwright for Python and Google Chrome with H.264 support, then run `python tests/site_tour.py`. Set `CHROME` to an existing Chrome executable to reuse it. The test checks the demos, keyboard navigation, motion settings, both galleries and eight video chapters at seven viewport widths. The full tour has open captions, a transcript and no autoplay.
 
 See [the film guide](../tools/FILM.md) to edit the narration or render the two video layouts. Keep the vertical export outside the site output so regular visitors only load the widescreen player.
+
+The Windows tour shows the RC16 build. Keep direct downloads on the last published preview until the next release has both packages and checksums. The public release job requires a manual **Build and check** run on main.
