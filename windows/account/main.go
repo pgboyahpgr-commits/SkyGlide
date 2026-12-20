@@ -242,6 +242,9 @@ func (p *profile) connect(launch func(string)) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		srv.Shutdown(ctx)
+		if q.Get("error") == "3p_delegated_access_policy_denied" || q.Get("error_code") == "3p_delegated_access_policy_denied" {
+			panic(accountNotice("Your workspace denied plan access. Check external access with your admin or continue with local commands."))
+		}
 		if q.Get("error") == "access_denied" {
 			panic(accountNotice("Permission declined. Reconnect when ready."))
 		}
@@ -374,7 +377,7 @@ func main() {
 	}()
 	var q request
 	must(json.NewDecoder(io.LimitReader(os.Stdin, 32768)).Decode(&q))
-	if q.Action == "speechPack" || q.Action == "updates" || q.Action == "stageUpdate" {
+	if q.Action == "updates" || q.Action == "stageUpdate" {
 		data, err := json.Marshal(maintain(q.Action))
 		must(err)
 		os.Stdout.Write(data)

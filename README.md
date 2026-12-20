@@ -2,18 +2,20 @@
 
 # SkyGlide
 
-Ask by voice or keyboard, review the proposed step, then decide whether to run it. SkyGlide connects an eligible ChatGPT plan to a small set of Windows and Android controls. Your device performs the action.
+Use your voice or keyboard to open apps, arrange windows or write labels on the desktop. Common shortcuts run on your device. Connect an eligible ChatGPT plan for questions and suggested actions. You approve model suggestions, typing, clicks and private destinations.
 
 [Website](https://skyglide.pages.dev/) · [Build checks](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml) · [Privacy](PRIVACY.md) · [Report a problem](https://github.com/sivasaiboggu/SkyGlide/issues)
 
 ## Download SkyGlide
 
-**RC15** adds independent microphone and playback meters, optional offline speech and automatic release checks. [See the release build](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50645637091).
+**RC16** adds microphone setup, recovery after a device change, quick navigation and animated screen labels. SkyGlide uses Windows speech without a separate model download. See [build checks](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml) and [all previews](https://github.com/sivasaiboggu/SkyGlide/releases) for newer versions.
+
+**Published downloads below are RC15.** Get RC16 build artifacts from [Build and check](https://github.com/sivasaiboggu/SkyGlide/actions/workflows/build.yml). The setup and voice instructions below describe the RC16 source.
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer · 5.38 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK · 1.85 MB](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SkyGlide-rc.apk) | Android 8 or newer |
 
 [SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.15/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.15)
 
@@ -21,9 +23,9 @@ These are test builds. Check the file hash before installing. A temporary Androi
 
 ## Updates
 
-Install RC15 manually once if you have an earlier build. Both apps check the public GitHub releases at startup and every six hours while running. They compare version numbers, including release candidates. A commit alone does not trigger an update. The maintainer must publish a newer version with a matching package.
+Both apps check GitHub at startup and every six hours while running. The apps detect published versions with matching packages. A source push alone does not update an installed copy. Maintainers can publish the numbered candidate by running **Build and check** manually on main. The release job checks both packages, emulator tests and attestations before publishing. Failed builds do not replace working downloads. See [Releases](https://github.com/sivasaiboggu/SkyGlide/releases) for the newest available installer.
 
-- **Windows** marks the gear when a newer installer is available. In Settings, use **Check now** or enable **Download new installers automatically**. SkyGlide verifies the file against the GitHub asset digest and saves it in `%LOCALAPPDATA%\SkyGlide\Updates`. Choose **Show download** to review and install it yourself. A checksum does not establish publisher identity.
+- **Windows** marks the gear when a newer installer is available. In Settings, use **Check now** or change **Download new installers automatically**. New installations enable it by default. Existing preferences are preserved. SkyGlide verifies the file against the GitHub asset digest and saves it in `%LOCALAPPDATA%\SkyGlide\Updates`. Choose **Show download** to review and install it yourself. A checksum does not establish publisher identity.
 - **Android** displays a release link on Home. Use **Settings → App updates** to check manually or disable automatic checks. Android controls installation. Keep existing data safe if a temporary key prevents an upgrade.
 
 ## Windows
@@ -37,9 +39,9 @@ Install RC15 manually once if you have an earlier build. Both apps check the pub
 Drag the top strip to move any setup step or Settings. Drag the lower right corner to resize. The minus button hides setup while you sign in. Press **Ctrl + Shift + Space** to return. The command bar stays above other windows and moves by its logo.
 
 1. Run the installer and leave **Open SkyGlide** selected on the last page.
-2. Choose **Get started** and **Connect ChatGPT**. Finish sign-in in your browser on this PC. Choose an available model. Availability and usage limits depend on your account and workspace.
-3. Optionally allow sharing control names for help finding buttons. Choose **Test mic** and say a short phrase. This check only displays what Windows heard.
-4. Select **Open SkyGlide**. Try “Open Calculator”, “Snap left” or “Scroll down”. Review the command and app, then approve or cancel.
+2. Choose **Connect ChatGPT** and select a model, or choose **Continue with local commands**. A workspace policy can block plan access. This does not prevent local speech or app launches.
+3. On **Check your microphone**, open **Microphone access**. Enable microphone access and let desktop apps use it. Choose **Automatic** or a specific input. Press **Test mic** and say “Open Calculator”. The meter should move and the words should appear. Tests never execute actions.
+4. Select **Open SkyGlide**. Try “Open Calculator”, “Open Microsoft Edge” or “Snap left”. Turn **Quick navigation** off in Settings if you prefer to review shortcuts. Additional apps can be opened by their exact Windows Start name after review. Duplicate and missing matches fail safely.
 
 | Shortcut | Action |
 | --- | --- |
@@ -50,7 +52,7 @@ Drag the top strip to move any setup step or Settings. Drag the lower right corn
 
 ### Voice and writing
 
-Tap the mic once. **Continuous listening** is on by default after you start. The app pauses during processing, read-aloud and review, then listens again after a reply or successful approval. Say **Stop** while listening or press **Esc twice** at any time. Turn Continuous listening off for single requests. Short spoken navigation requests can go directly to review without waiting for the plan. Other requests use your selected ChatGPT model.
+Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. A newer final request can replace a pending reply. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
 
 | Try saying | What happens |
 | --- | --- |
@@ -69,16 +71,16 @@ The gear beside the microphone opens account, model, input, voice output and con
 
 1. Open **Settings → Microphone**. Select **Automatic** or the exact headset. Press **Test input level** and speak for six seconds. This checks audio without starting recognition. If the meter stays flat, check the physical mute switch, **Input** and **Access**.
 2. If the level moves but **Test** cannot recognize words, choose **Speech** to check Windows language support. Keep the error code when reporting problems.
-3. On an AVX2 PC using the installer, choose **Download offline speech**. This optional Whisper Base download is about 60 MB. SkyGlide verifies its SHA-256 hash and selects Offline speech. Choose English, Hindi, Telugu or automatic language detection. Press **Test** and say “Open Calculator”. Tests never execute commands.
-4. **Automatic** speech tries Windows first and can use an installed pack if Windows recognition fails to initialize or offers only shortcuts. Choose **Offline speech** directly for poor dictation. Recognition quality varies with noise, language and hardware. **Test system audio** measures the default playback device for six seconds. It never turns speaker audio into commands.
-
-**If you can sign in but commands fail**, check that a model is selected, try “Open Calculator” by typing, then review the proposed action. Incomplete or conflicting replies cannot authorize an action. If sign-in succeeds but the model list is empty, check plan access and reconnect. No API key, language model download or local model server is required for the new build.
+3. If a headset connects, Automatic follows the Windows input default. Use **Sound** to change the default if Windows keeps the laptop mic. A pinned input stays pinned. **Test system audio** measures playback only and never treats speaker output as a command.
+4. If Windows only recognizes short commands, install the matching Windows speech language. If your plan is unavailable, test a local action before reconnecting in Settings. SkyGlide cannot change workspace policies.
 
 ## Android
 
-Open **Settings → ChatGPT**, continue in the browser on the same phone, then tap a model and choose **Back to Home**. Tapping a model saves it immediately and enables sending Home requests to ChatGPT. Check its name on Home. Return to Home and try “Timer for 5 minutes” or “Open Wi-Fi”. Review the proposed destination before confirming. A unique app match goes straight to review. If several match, pick the app first. Supported commands hand off to installed apps. The destination app may require another tap.
+Choose **Allow microphone** on Home, then tap the mic when you want to listen. You can also type without a grant. To use your plan, open **Settings → ChatGPT**, finish sign-in on the same phone and select an available model.
 
-On Home, tap the microphone once for repeated turns. A newer spoken request replaces a pending model reply. Review, Stop or leaving Home ends capture. Change **Settings → Continuous listening** for single turns. Android manages headset routing. Unclear results with low reported confidence ask you to retry. Spoken timers, basic calculations and common settings shortcuts can use local rules.
+**Quick navigation** opens Wi-Fi, Settings and a limited set of uniquely matched apps directly. Camera, timers, searches, unfamiliar packages and ChatGPT proposals require review. Try “Open Chrome” or “Timer for 5 minutes”. If several apps match, choose the destination.
+
+On Home, a new spoken request can replace a pending reply. An unclear result prompts another turn. The active session reconnects when Android reports an input change. Android controls headset routing. Say “Stop” or tap Stop. Leaving Home, opening another app or locking the phone ends Home capture. The floating guide is a separate, explicitly started session bound to one window.
 
 Use **Settings → Voice setup and speech test** to check recognition. Allow the mic when prompted. New installs follow the device’s speech language. Switch to a specific language in Settings if needed. If on-device recognition is unavailable, you can type or opt in to the phone speech service. The latter may send audio to its provider. Home works without Accessibility. Enable **Screen access** only if you want the separate floating guide.
 
@@ -100,7 +102,7 @@ gradle -p android testDebugUnitTest testReleaseUnitTest assembleRelease lintDebu
 python tests/site_tour.py
 ~~~
 
-The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It builds the pinned whisper.cpp decoder with windows/voice/build.ps1, runs recorded audio fixtures and packages the decoder with Inno Setup 6. The portable ZIP uses Windows speech only. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
+The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It packages Windows speech with Inno Setup 6. For a new release, bump the candidate tag in the workflow, installer, Settings and both update clients. Increment the Android version code. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
 
 [Hardware test checklist](DEVICE-CHECKS.md)
 

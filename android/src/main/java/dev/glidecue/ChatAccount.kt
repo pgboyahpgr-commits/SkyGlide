@@ -203,7 +203,9 @@ internal class ChatAccount(context: Context) {
                 } ?: continue
                 check(!closed)
                 if ("error" in callback.queryParameterNames) throw AccountFailure(
-                    if (callback.getQueryParameter("error") == "access_denied") "Permission declined. Reconnect when ready."
+                    if (callback.getQueryParameter("error") == "3p_delegated_access_policy_denied")
+                        "Your workspace denied plan access. Check with your admin or use local Home commands."
+                    else if (callback.getQueryParameter("error") == "access_denied") "Permission declined. Reconnect when ready."
                     else "The browser could not complete sign-in. Try again with the same account.")
                 val code = callback.getQueryParameters("code").single()
                 val issued = callback.getQueryParameter("client_id") ?: client ?: error("Missing client")

@@ -2,6 +2,9 @@ package dev.glidecue
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,11 +32,47 @@ internal class HomeVoice(private val context: Context) {
     private val recovery = SpeechRecovery()
     private var route = GuideSpeech.LOCAL
     private var session = 0
+    private var continuous = false
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var devices: AudioDeviceCallback? = null
+    private var restart: Runnable? = null
+
+    // Android chooses the physical device. Re-open the selected speech service
+    // once after a route change, dropping stale results and pending retries.
+    private fun schedule(ticket: Int, onCommand: (String) -> Unit, delay: Long) {
+        restart?.let { handler.removeCallbacks(it) }
+        val next = Runnable { listen(ticket, onCommand) }
+        restart = next
+        handler.postDelayed(next, delay)
+    }
+
+    private fun watchInputs(ticket: Int, onCommand: (String) -> Unit) {
+        val manager = audio ?: return
+        fun sources() = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).map { it.id }.toSet()
+        var ids = sources()
+        val callback = object : AudioDeviceCallback() {
+            private fun changed() {
+                if (!running || ticket != session) return
+                val current = sources()
+                if (ids == current) return
+                ids = current
+                release()
+                phase = Phase.RETRY
+                caption = "Input changed · reconnecting…"
+                schedule(ticket, onCommand, 450)
+            }
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = changed()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = changed()
+        }
+        manager.registerAudioDeviceCallback(callback, handler)
+        devices = callback
+    }
     private fun unlocked() = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
 
-    fun start(source: GuideSpeech, onCommand: (String) -> Unit) {
+    fun start(source: GuideSpeech, repeat: Boolean, onCommand: (String) -> Unit) {
         if (running || !unlocked()) return
         route = source
+        continuous = repeat
         running = true
         val ticket = ++session
         fun checkLock() {
@@ -42,6 +81,7 @@ internal class HomeVoice(private val context: Context) {
             handler.postDelayed({ checkLock() }, 500)
         }
         checkLock()
+        runCatching { watchInputs(ticket, onCommand) }
         listen(ticket, onCommand)
     }
 
@@ -59,12 +99,12 @@ internal class HomeVoice(private val context: Context) {
             lateinit var timeout: Runnable
             fun recover(detail: String) {
                 if (!current()) return
-                val delay = recovery.retryDelay() ?: return stop(detail)
+                val delay = recovery.retryDelay() ?: if (continuous) 6000L else return stop(detail)
                 handler.removeCallbacks(timeout)
                 release()
                 phase = Phase.RETRY
-                caption = "Reconnecting to speech…"
-                handler.postDelayed({ listen(ticket, onCommand) }, delay)
+                caption = if (delay >= 6000) "Still trying · $detail" else "Reconnecting to speech…"
+                schedule(ticket, onCommand, delay)
             }
             timeout = Runnable { recover(timeoutMessage) }
             fun arm(ms: Long, message: String) {
@@ -86,7 +126,7 @@ internal class HomeVoice(private val context: Context) {
                 if (!running) return
                 phase = Phase.BETWEEN
                 caption = "Waiting for speech…"
-                handler.postDelayed({ listen(ticket, onCommand) }, silenceDelay(misses))
+                schedule(ticket, onCommand, silenceDelay(misses))
             }
             local.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -120,6 +160,8 @@ internal class HomeVoice(private val context: Context) {
                     if (!current()) return
                     val detail = if (route == GuideSpeech.SYSTEM) speechFailure(error) else talkMicFailure(error)
                     when (error) {
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
                         SpeechRecognizer.ERROR_AUDIO,
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                         SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> recover(detail)
@@ -130,6 +172,7 @@ internal class HomeVoice(private val context: Context) {
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
                     if (phase != Phase.READY) return
+                    awaitSpeech()
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
                     if (endConversation(words)) { onCommand(words); stop() } else if (words.isNotBlank()) caption = words.take(70)
                 }
@@ -138,7 +181,10 @@ internal class HomeVoice(private val context: Context) {
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
                     val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
                     if (!endConversation(words) && words.isNotBlank() && needsRepeat(confidence)) {
-                        stop("Unclear speech. Move closer to the microphone or check your language and try again.")
+                        if (continuous) {
+                            next("")
+                            caption = "Please repeat that a little closer."
+                        } else stop("Unclear speech. Check your microphone and try again.")
                         return
                     }
                     next(words)
@@ -164,6 +210,9 @@ internal class HomeVoice(private val context: Context) {
         phase = Phase.IDLE
         running = false
         session++
+        devices?.let { callback -> runCatching { audio?.unregisterAudioDeviceCallback(callback) } }
+        devices = null
+        restart = null
         handler.removeCallbacksAndMessages(null)
         release()
         caption = detail

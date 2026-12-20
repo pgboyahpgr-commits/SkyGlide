@@ -5,8 +5,8 @@ AppName=SkyGlide
 AppVersion=0.12.0
 VersionInfoProductTextVersion=0.12.0
 #else
-AppVersion=0.12.0-rc.15
-VersionInfoProductTextVersion=0.12.0-rc.15
+AppVersion=0.12.0-rc.16
+VersionInfoProductTextVersion=0.12.0-rc.16
 #endif
 VersionInfoVersion=0.12.0.0
 AppPublisher=SkyGlide contributors
@@ -28,9 +28,6 @@ MinVersion=10.0
 LicenseFile=..\LICENSE
 
 [Files]
-Source: "..\dist\Windows\SkyVoice.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Windows\Whisper-LICENSE.txt"; DestDir: "{app}"
-Source: "..\dist\Windows\whisper.cpp-LICENSE.txt"; DestDir: "{app}"
 Source: "update.ps1"; DestDir: "{app}"
 Source: "verify.ps1"; DestDir: "{app}"
 Source: "..\dist\Windows\SkyGlide.exe"; DestDir: "{app}"; Flags: ignoreversion

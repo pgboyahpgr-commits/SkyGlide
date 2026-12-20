@@ -1,5 +1,5 @@
 const Engine=(()=>{
-const apps=['vs code','chrome','terminal','notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
+const apps=['edge','word','excel','powerpoint','firefox','brave','spotify','whatsapp','teams','outlook','comet','postman','antigravity','zoom','discord','vs code','chrome','terminal','notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
 const keys=['enter','tab','up','down','left','right','escape','space','backspace','page up','page down','find','new tab','address bar','select all','undo','copy','paste','next tab','previous tab','zoom in','zoom out','reset zoom','go back','go forward','refresh','home','end','full screen','large icons','details view','next desktop','previous desktop']
 const arrangements=['snap left','snap right','maximize','minimize','restore','center','show desktop','restore windows','task view','undo layout']
 const sound=['volume up','volume down','toggle mute','play pause','next track','previous track']
@@ -288,6 +288,8 @@ function direct(text){
  if(keys.includes(k))return {kind:'key',value:k}
  let m=q.match(/^(open|launch) (?:the )?(.+)/)
  if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser').replace(/^(visual studio code|vscode)$/,'vs code').replace('google chrome','chrome').replace('windows terminal','terminal')
+ .replace(/^microsoft (edge|teams|word|excel|powerpoint|outlook)$/,'$1').replace(/^power point$/,'powerpoint')
+ .replace(/^what[’']?s app$/,'whatsapp').replace(/^note pad$/,'notepad').replace(/^calc$/,'calculator')
  if(apps.includes(name))return {kind:'open',value:name}}
  if(/^type .+/i.test(text))return {kind:'type',value:text.slice(5)}
  if(/^scroll (up|down)$/.test(k))return {kind:'scroll',value:k.slice(7),x:500,y:500}

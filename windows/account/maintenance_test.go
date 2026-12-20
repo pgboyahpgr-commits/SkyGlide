@@ -17,5 +17,5 @@ func TestDownloadValidation(t *testing.T){
  file:=filepath.Join(t.TempDir(),"fixture")
  if err:=os.WriteFile(file,[]byte("abc"),0600);err!=nil{t.Fatal(err)}
  const hash="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
- if !matches(file,hash,3)||matches(file,hash,2)||matches(file,speechDigest,100){t.Fatal("file verification")}
+ if !matches(file,hash,3)||matches(file,hash,2)||matches(file,hash[:63]+"0",100){t.Fatal("file verification")}
 }

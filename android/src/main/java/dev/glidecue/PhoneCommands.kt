@@ -16,6 +16,17 @@ internal sealed interface PhoneResult {
 }
 internal enum class Destination { CAMERA, WIFI, SETTINGS, TIMER, PLACE, SEARCH, CALENDAR, APP }
 
+// Match package identity after a unique launcher label match. A lookalike
+// label, an unknown app or a private destination always goes through review.
+internal fun quickDestination(target: Destination, packageName: String = "") = when (target) {
+    Destination.SETTINGS, Destination.WIFI -> true
+    Destination.APP -> packageName in setOf("com.android.chrome", "org.mozilla.firefox",
+        "com.brave.browser", "com.microsoft.emmx", "com.google.android.youtube",
+        "com.spotify.music", "com.google.android.calculator", "com.android.calculator2",
+        "com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.popupcalculator")
+    else -> false
+}
+
 internal object PhoneCommands {
     private val arithmetic = Regex("""(-?\d{1,12}(?:\.\d{1,6})?)\s*(plus|minus|times|multiplied by|divided by|[+*/×÷x-])\s*(-?\d{1,12}(?:\.\d{1,6})?)""")
     private val timer = Regex("""(?:(?:set|start) (?:a )?)?(?:timer (?:for )?)?(\d{1,5}) (second|minute|hour)s?(?: timer)?""")
@@ -33,7 +44,7 @@ internal object PhoneCommands {
 
     fun parse(raw: String, choices: List<String>, last: String?): PhoneResult {
         if (raw.length > 200 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return PhoneResult.Unknown
-        val input = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
+        val input = raw.trim().replace(Regex("^(?:please )?launch ", RegexOption.IGNORE_CASE), "Open ").trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
         val q = input.lowercase().removePrefix("please ")
         val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))
         arithmetic.matchEntire(numeric)?.let {

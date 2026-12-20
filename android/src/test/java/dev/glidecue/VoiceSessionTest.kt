@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun shortcutsCheckIdentityAndKeepPrivateActionsUnderReview() {
+        assertTrue(quickDestination(Destination.APP, "com.android.chrome"))
+        assertTrue(quickDestination(Destination.WIFI))
+        assertFalse(quickDestination(Destination.APP, "com.fake.chrome"))
+        assertFalse(quickDestination(Destination.CAMERA))
+        assertFalse(quickDestination(Destination.SEARCH))
+        assertEquals(Destination.APP, (PhoneCommands.parse("Launch Chrome", emptyList(), null) as PhoneResult.Preview).target)
+        assertEquals(Destination.TIMER, (PhoneCommands.parse("Start a timer for 5 minutes", emptyList(), null) as PhoneResult.Preview).target)
+    }
     @Test fun versionOrder() {
         assertFalse(newerVersion("v0.12.0-rc.9", "v0.12.0-rc.15"))
         assertTrue(newerVersion("v0.12.0", "v0.12.0-rc.15"))

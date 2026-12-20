@@ -29,7 +29,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 @keyframes breathe{to{transform:scale(1.1);filter:drop-shadow(0 0 5px #5ccbf7)}}
 #bar.listening #mic:hover{background:#a3273c}
 #settings .tile{transition:box-shadow .2s,border-color .2s}#settings .tile:focus-within{border-color:#87c8de;box-shadow:0 6px 20px #07417512}
-#settings .inputCard{display:block}#devices{display:block;max-width:100%;width:100%;margin:12px 0;background:#edf6fb;padding:9px;border-radius:10px}
+.sheet .inputCard{display:block}#devices{display:block;max-width:100%;width:100%;margin:12px 0;background:#edf6fb;padding:9px;border-radius:10px}
 #meter,#result{overflow-wrap:anywhere}.inputCard .row{justify-content:space-between}
 #level{width:100%;height:6px;accent-color:#08749c}
 #scene{background:radial-gradient(ellipse at 52% 46%,#408edb80,transparent 60%),linear-gradient(#071a40 0%,#17477f 39%,#6f8fca 72%,#f6cdb6)}
@@ -59,21 +59,68 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 @media(prefers-reduced-motion:reduce){#landing,#stopping .row:after{animation:none}}
 #gear.update{box-shadow:inset -4px 4px #009585}
 .inputCard .row{flex-wrap:wrap;margin:8px 0}.inputCard select{min-width:0;max-width:100%}
-#repair{background:#075e84;color:white}#updateState,#packState{margin:6px 0}
+#updateState{margin:6px 0}
+#setupDevices{width:100%;max-width:100%;margin:9px 0 0}
+#setupLevel{display:block;width:100%;height:9px;accent-color:#007e98;margin:12px 0}
+#permissions .tile{margin:4px 0 9px;padding:12px 15px}
+#permissions,#connect{padding-top:0;padding-bottom:4px}
+#permissions .row{justify-content:flex-start;gap:7px;flex-wrap:wrap;margin:0}
+#permissions #check{margin-left:auto;background:#075f83;color:white}
+#result{margin:7px 0 0;font-size:14px;max-width:none}
+#local{display:block;margin:auto;color:var(--blue)}
+#intro,#listeningState{cursor:move;user-select:none}
+.grip{touch-action:none;font-size:19px;line-height:1;padding:10px}
+.sheet .pad,#intro{flex:none}
+#scene{background:radial-gradient(ellipse at 51% 94%,#aff6ff88,transparent 68%),linear-gradient(175deg,#061539,#134797 47%,#469ceb 75%,#8beaf6)}
+#scene:after{opacity:.34}
+#setup[data-step="4"] #scene{background:linear-gradient(175deg,#0a1540,#536fc0 58%,#deecf6)}
+#stopping .row{width:min(360px,85vw);justify-content:space-between}
+#stopping .row:after{background:linear-gradient(#fff,#fff) center / 8px 8px no-repeat,#0d2742}
+#stopping .row strong{flex:1;text-align:left}
+#landing{animation:arrival 1.3s cubic-bezier(.22,.72,.3,1) both}
+#landing .rig{transform-origin:50% 15%;animation:sway 4s ease-in-out infinite alternate}
+#landing svg{width:192px;height:111px;filter:drop-shadow(0 7px 8px #00185233)}
+#landing img{width:69px}
+#example .orb{box-shadow:0 0 0 11px #c5f2ff33,0 0 0 27px #c5f2ff14,0 9px 50px #80d9ff}
+#example .orb img{width:78%}
+#intro h1{letter-spacing:-.9px}
+#progress{display:flex;align-items:center;gap:5px}
+#progress i{width:6px;height:6px;border-radius:8px;background:#c9d7e3;transition:width .24s}
+#progress i.current{width:21px;background:#007694}
+#progress i.past{background:#70b3c8}
+#bar{border:1px solid #7097b1;background:linear-gradient(118deg,#f8fcff,#edf6fc)}
+#bar form{height:64px}
+#bar.listening{background:linear-gradient(120deg,#ddf5ff,#fafdff 72%);box-shadow:inset 0 0 0 2px #7cdfff77}
+#bar.listening .wave b{border-radius:10px;background:#017897}
+#bar.listening #mic{width:35px;height:35px}
+#bar.listening #gear{width:31px}
+#bar.listening #handle{width:35px}
+#bar.listening #heard{font-size:15px}
+#bar.listening #details{background:#ffffff88}
+#bar.listening #details p{margin:8px 0}
+#details button{flex-shrink:0}
+@keyframes arrival{from{transform:translateY(-110%) scale(.78);opacity:0}70%{transform:translateY(9px)}}
+@keyframes sway{from{transform:rotate(-6deg) translateX(-8px)}to{transform:rotate(6deg) translateX(8px)}}
+@media(max-height:420px){#scene{min-height:140px}#landing .rig{zoom:.68}#intro p{margin:6px auto;font-size:14px}}
+@media(max-width:400px){#intro{padding:12px}#setupDrag,#settingsDrag{padding:5px 12px}#permissions .tile button{padding:8px}#progress{gap:3px}#details{padding:4px 12px 10px}}
+@media(prefers-reduced-motion:reduce){#landing,#landing .rig{animation:none}}
 </style>
 <section id="setup" class="sheet">
 <header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
 <div id="scene">
-<div id="stopping" class="demo" hidden><div class="row"><img src="LOGO" alt="">Listening</div><div><kbd>Esc</kbd> <kbd>Esc</kbd></div></div>
-<div id="landing" hidden><svg viewBox="0 0 180 104"><path fill="#ffc34d" d="M4 52C23 -12 157 -12 176 52Q155 39 134 52Q112 39 90 52Q67 39 46 52Q25 39 4 52Z"/><path fill="#ff7855" d="M46 52Q50 9 90 4Q130 9 134 52Q112 39 90 52Q67 39 46 52Z"/><path d="M4 52L72 103L46 52M90 52V103M176 52L108 103L134 52"/></svg><img src="LOGO" alt=""></div>
+<div id="stopping" class="demo" hidden><div class="row"><img src="LOGO" alt=""><strong>Listening</strong></div><div><kbd>Esc</kbd> <kbd>Esc</kbd></div></div>
+<div id="landing" hidden><div class="rig"><svg viewBox="0 0 180 104"><path fill="#ffc34d" d="M4 52C23 -12 157 -12 176 52Q155 39 134 52Q112 39 90 52Q67 39 46 52Q25 39 4 52Z"/><path fill="#ff7855" d="M46 52Q50 9 90 4Q130 9 134 52Q112 39 90 52Q67 39 46 52Z"/><path d="M4 52L72 103L46 52M90 52V103M176 52L108 103L134 52"/></svg><img src="LOGO" alt=""></div></div>
 <div id="example" class="demo"><div class="orb"><img src="LOGO" alt=""></div><div class="row"><span class="wave"><b></b><b></b><b></b><b></b><b></b></span><strong>Listening</strong></div></div>
 <div id="keys" class="row" hidden><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd></div></div>
 <div id="intro"><h1 id="title">Welcome to SkyGlide</h1><p id="copy">Speak or type a request. SkyGlide helps you find controls, arrange windows and work across apps.</p></div>
-<div class="pad" id="connect" hidden></div>
+<div class="pad" id="connect" hidden><button id="local">Continue with local commands</button></div>
 <div class="pad" id="permissions" hidden>
-<div class="tile"><div><strong>Active window</strong><small>Share visible control names with ChatGPT for a request. Other apps may contain private information.</small></div><button id="grant">Allow</button></div>
-<div class="tile"><div><strong>Microphone</strong><small>Optional. Windows recognizes speech. Only the transcript goes to ChatGPT.</small></div><button id="check">Test mic</button></div>
-<p id="result" role="status"></p><button id="setupRepair" hidden>Download offline speech · 60 MB</button></div>
+<div class="tile inputCard"><strong>Voice input</strong>
+<select id="setupDevices" aria-label="Setup microphone"></select>
+<progress id="setupLevel" aria-label="Microphone level" max="100" value="0"></progress>
+<div class="row"><button id="setupAccess">Microphone access ↗</button><button id="setupInputs">Sound ↗</button><button id="check">Test mic</button></div>
+<p id="result" role="status">Windows recognizes speech. You can also continue with typing.</p></div>
+<div class="tile"><div><strong>Share control names</strong><small>Optional. Send visible button names to ChatGPT to help find controls.</small></div><button id="grant">Allow</button></div></div>
 <div id="alert" role="alert"></div>
 <footer><button id="prev">Back</button><span class="dots" id="progress">1 of 6</span><button class="primary" id="next">Get started</button><button class="grip" aria-label="Drag to resize">◢</button></footer>
 </section>
@@ -85,15 +132,11 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
 <div class="row"><button id="meterOnly">Test input level</button><button id="playback">Test system audio</button></div>
 <small>Level tests last six seconds. System audio only measures playback and never sends commands.</small></div>
-<div class="tile inputCard"><strong>Speech recognition</strong>
-<div class="row"><select id="engine" aria-label="Speech engine"><option value="auto">Automatic</option><option value="windows">Windows</option><option value="offline">Offline speech</option></select>
-<select id="language" aria-label="Offline speech language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="te">తెలుగు</option><option value="auto">Detect language</option></select></div>
-<small id="packState" role="status">Optional Whisper Base pack from Hugging Face. Speech stays on this PC.</small>
-<button id="repair">Download offline speech · 60 MB</button></div>
-<label class="tile"><div><strong>Continuous listening</strong><small>After you start the mic, listen again after each reply or approved action. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
+<label class="tile"><div><strong>Quick navigation</strong><small>Run common app launches and navigation immediately. Review typing, clicks and model suggestions.</small></div><input type="checkbox" id="quick"></label>
+<label class="tile"><div><strong>Continuous listening</strong><small>Keep listening between requests and during replies. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
-<div class="tile inputCard"><strong>Updates · RC15</strong>
+<div class="tile inputCard"><strong>Updates · RC16</strong>
 <div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
 <div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
 <small id="updateState" role="status">Installation requires your confirmation.</small>

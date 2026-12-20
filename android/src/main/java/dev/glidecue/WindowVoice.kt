@@ -150,16 +150,14 @@ class WindowVoice : Service() {
                 }
                 override fun onError(error: Int) {
                     if (!current()) return
-                    if (route == GuideSpeech.CONTINUOUS && (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                    if (route == GuideSpeech.CONTINUOUS && (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
                         error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
-                        val delay = recovery.retryDelay()
-                        if (delay != null) {
-                            release()
-                            meter.reset()
-                            caption.text = "Reconnecting to speech…"
-                            handler.postDelayed({ listen() }, delay)
-                            return
-                        }
+                        val delay = recovery.retryDelay() ?: 6000L
+                        release()
+                        meter.reset()
+                        caption.text = "Reconnecting to speech…"
+                        handler.postDelayed({ listen() }, delay)
+                        return
                     }
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                         finishTurn(emptyList(), null)

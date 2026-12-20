@@ -19,7 +19,7 @@
 #include <uiautomation.h>
 #include <sapi.h>
 #include <shlobj.h>
-#include <knownfolders.h>
+#include <shlguid.h>
 #include <cmath>
 #include <gdiplus.h>
 #include <winhttp.h>
@@ -156,7 +156,8 @@ bool commandGrammar(ISpRecoContext* ctx,Com<ISpRecoGrammar>& grammar){
  for(auto phrase:{L"stop",L"cancel",L"stop listening",L"show grid",L"list windows",
      L"snap left",L"snap right",L"maximize",L"minimize",L"scroll up",L"scroll down",
      L"open Chrome",L"open Notepad",L"open Calculator",L"open Paint",L"open Settings",
-     L"open the browser",L"press tab",L"open Explorer"}){
+     L"open the browser",L"open Microsoft Edge",L"open Word",L"open Excel",L"open PowerPoint",
+     L"open WhatsApp",L"open Spotify",L"open Brave",L"open VS Code",L"open Firefox",L"press tab",L"open Explorer"}){
   if(FAILED(grammar->AddWordTransition(root,nullptr,phrase,L" ",SPWT_LEXICAL,1.f,nullptr)))return false;
  }
  return SUCCEEDED(grammar->Commit(0))&&SUCCEEDED(grammar->SetRuleState(L"Navigation",nullptr,SPRS_ACTIVE));
@@ -184,37 +185,50 @@ UINT preferredInput(){
     &&index<waveInGetNumDevs())return index;
  return WAVE_MAPPER;
 }
-bool offlineReady();
-void offlineSpeech(int id, bool diagnostic, UINT device, const string& language);
-void mic(int id,bool diagnostic,string selection,bool continuous,string engine,string language){
+// Resolve the Windows recording default to the same WinMM endpoint SAPI opens.
+// The mapper alone can miss a default change when both devices stay plugged in.
+wstring endpointID(UINT index){
+ DWORD n=0;
+ auto h=(HWAVEIN)(UINT_PTR)index;
+ if(waveInMessage(h,0x0812,(DWORD_PTR)&n,0)||n<2||n>32768)return {};
+ vector<wchar_t> id(n/2+1);
+ if(waveInMessage(h,0x0811,(DWORD_PTR)id.data(),n))return {};
+ return id.data();
+}
+UINT defaultInput(){
+ Com<IMMDeviceEnumerator> api;Com<IMMDevice> mic;
+ LPWSTR id=nullptr;
+ if(SUCCEEDED(CoCreateInstance(CLSID_MMDeviceEnumerator,nullptr,CLSCTX_INPROC_SERVER,
+     IID_IMMDeviceEnumerator,(void**)&api.p))&&
+    SUCCEEDED(api->GetDefaultAudioEndpoint(eCapture,eConsole,&mic.p))&&
+    SUCCEEDED(mic->GetId(&id))&&id){
+  wstring key(id);CoTaskMemFree(id);
+  for(UINT i=0,n=waveInGetNumDevs();i<n;i++)if(endpointID(i)==key)return i;
+ }
+ return preferredInput();
+}
+void testLevel(int id,UINT device,bool playback);
+void mic(int id,bool diagnostic,string selection,bool continuous,string engine){
  // A rapid stop/start must not compete with the previous recognizer for the input.
  static mutex audioLock;
  unique_lock<mutex> lock(audioLock);
  if(id!=micEpoch)return;
- UINT device=preferredInput();
- const auto initialInputs=recordingInputs();
- if(initialInputs=="[]"&&engine!="playback"){post("micError","No microphone detected. Connect one and check Windows Sound input.",id);return;}
- if(!selection.empty()&&engine!="playback"){
-  device=UINT(atoi(selection.c_str()));
-  const auto name=inputName(device);
-  if(name.empty()||selection!=to_string(device)+":"+name){
-   post("micError","Your microphone changed. Select it again in Settings.",id);return;
-  }
- }
- // Keep an explicit headset pinned on both speech paths.
- UINT route=selection.empty()?WAVE_MAPPER:device;
- if(diagnostic&&(engine=="meter"||engine=="playback")){
-  offlineSpeech(id,true,route,engine);return;
- }
- if(engine=="offline"&&!offlineReady()){
-  post("speechUnavailable","Download the speech pack in Settings or choose Automatic.",id);return;
- }
- if(engine=="offline"&&offlineReady()){
-  offlineSpeech(id,diagnostic,route,language);return;
- }
  if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))){
   post("micError","Could not initialize Windows speech. Restart SkyGlide.",id);return;
  }
+ struct Apartment{~Apartment(){CoUninitialize();}} apartment;
+ if(diagnostic&&engine=="playback"){testLevel(id,WAVE_MAPPER,true);return;}
+ UINT device=defaultInput();
+ if(!waveInGetNumDevs()){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
+ if(!selection.empty()){
+  device=UINT(atoi(selection.c_str()));
+  const auto name=inputName(device);
+  if(name.empty()||selection!=to_string(device)+":"+name){
+   post("micRetry","Selected microphone unavailable. Reconnect it or choose Automatic.",id);return;
+  }
+ }
+ if(diagnostic&&engine=="meter"){testLevel(id,selection.empty()?WAVE_MAPPER:device,false);return;}
+ const auto endpoint=endpointID(device);
  string failure;
  {
  Com<ISpRecognizer> rec;Com<ISpRecoContext> ctx;Com<ISpRecoGrammar> grammar,commands;
@@ -227,7 +241,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
   failure=string(stage)+" ("+hex+"). ";
   return false;
  };
- const ULONGLONG events=SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|
+ const ULONGLONG events=SPFEI(SPEI_END_SR_STREAM)|SPFEI(SPEI_FALSE_RECOGNITION)|SPFEI(SPEI_RECOGNITION)|
   SPFEI(SPEI_HYPOTHESIS)|SPFEI(SPEI_SOUND_START)|SPFEI(SPEI_SOUND_END);
  bool ok=step(CoCreateInstance(CLSID_SpInprocRecognizer,0,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,(void**)&rec.p),"Speech engine unavailable")&&
   step(rec->SetRecognizer(nullptr),"No default speech recognizer")&&
@@ -249,31 +263,54 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
   post("micError","Windows denied access. Open Access and allow microphone use for desktop apps.",id);
   failure.clear();
  }
- if(ok&&!dictation&&engine=="auto"&&offlineReady()){
-  ok=false;failure="Only shortcut recognition available. ";
- }
  // Endpointing remains with the installed speech engine. Unsupported properties
  // leave the recognizer's own silence timeouts intact.
  if(ok){
   rec->SetPropertyNum(L"ResponseSpeed",450);
   rec->SetPropertyNum(L"ComplexResponseSpeed",800);
  }
- if(ok)post("micReady",dictation?"":"Short commands only. Try Open Calculator.",id);
  const auto started=GetTickCount64();
- auto checked=started;
+ auto checked=started,lastProgress=started;
+ ULONGLONG position=0;
+ bool ready=false;
+ auto notifyReady=[&](){
+  if(ready)return;
+  ready=true;
+  string name=inputName(device);
+  post("micReady",dictation?(name.empty()?"Listening…":"Listening · "+name):"Short commands only. Try Open Calculator.",id);
+ };
  while(ok&&id==micEpoch){
- if(GetTickCount64()-checked>1000){
-  checked=GetTickCount64();
-  if((selection.empty()&&device!=preferredInput())||initialInputs!=recordingInputs()){
+ const auto now=GetTickCount64();
+ if(now-checked>=500){
+  checked=now;
+  if((selection.empty()&&device!=defaultInput())||endpointID(device)!=endpoint||
+     (!selection.empty()&&selection!=to_string(device)+":"+inputName(device))){
    post("routeChanged","",id);break;
+  }
+  // Silent PCM advances these counters. Never end a session just for being quiet.
+  SPRECOGNIZERSTATUS status{};
+  HRESULT state=rec->GetStatus(&status);
+  if(state==E_ACCESSDENIED){post("micError","Windows denied microphone access. Allow desktop apps in Access.",id);break;}
+  if(SUCCEEDED(state)){
+   auto cursor=max(status.AudioStatus.CurDevicePos,status.ullRecognitionStreamPos);
+   if(cursor!=position){position=cursor;lastProgress=now;notifyReady();}
+   if(now-lastProgress>6500){
+    post("micRetry","No audio from Windows. Check microphone access and the input device.",id);break;
+   }
   }
  }
  if(!continuous&&GetTickCount64()-started>=30000){post("timeout","",id);break;}
  HRESULT wake=ctx->WaitForNotifyEvent(80);
- if(FAILED(wake)){post("micError","Windows lost the microphone. Check your input and retry.",id);break;}
+ if(FAILED(wake)){post("micRetry","Windows lost the microphone.",id);break;}
  if(wake!=S_OK)continue;
  SPEVENT e{};ULONG count=0;
- while(ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ while(id==micEpoch&&ctx->GetEvents(1,&e,&count)==S_OK&&count){
+ if(e.eEventId==SPEI_END_SR_STREAM){
+  if(HRESULT(e.lParam)==E_ACCESSDENIED)post("micError","Windows denied microphone access. Allow desktop apps in Access.",id);
+  else post("micRetry","Windows ended the speech stream.",id);
+  ok=false;break;
+ }
+ lastProgress=GetTickCount64();notifyReady();
  if(e.eEventId==SPEI_SOUND_END){if(diagnostic)post("soundEnd","",id);continue;}
  if(e.eEventId==SPEI_SOUND_START){post("soundStart","",id);continue;}
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
@@ -288,11 +325,10 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  post(e.eEventId==SPEI_HYPOTHESIS?"partial":low?"uncertain":"heard",utf(words),id);CoTaskMemFree(words);}
  if(r)r->Release();
  }}
- }CoUninitialize();
- if(!failure.empty()&&id==micEpoch){
-  if(engine=="auto"&&offlineReady())offlineSpeech(id,diagnostic,route,language);
-  else post("speechUnavailable",failure+"Try the offline speech pack or check Windows speech settings.",id);
  }
+ if(!failure.empty()&&id==micEpoch)
+  post(failure.find("microphone")!=string::npos||failure.find("device")!=string::npos?"micRetry":"speechUnavailable",
+       failure+"Check Windows microphone access and installed speech languages.",id);
 }
 string b64(BYTE* p,DWORD n){
  DWORD len=0;auto flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
@@ -468,7 +504,16 @@ bool sendText(wstring t){
  a.push_back(v);v.ki.dwFlags|=KEYEVENTF_KEYUP;a.push_back(v);}
  return SendInput(a.size(),a.data(),sizeof(INPUT))==a.size();
 }
+#include "installed_apps.h"
 bool launch(string name){
+ static const map<string,string> aliases={
+  {"edge","Microsoft Edge"},{"word","Word"},{"excel","Excel"},{"powerpoint","PowerPoint"},
+  {"firefox","Firefox"},{"brave","Brave"},{"spotify","Spotify"},{"whatsapp","WhatsApp"},
+  {"teams","Microsoft Teams"},{"outlook","Outlook (new)"},{"comet","Comet"},{"postman","Postman"},
+  {"antigravity","Antigravity"},{"zoom","Zoom Workplace"},{"discord","Discord"}
+ };
+ auto it=aliases.find(name);
+ if(it!=aliases.end())return installedApp(it->second)||(it->second!=name&&installedApp(name));
  if(name=="chrome"||name=="vs code"||name=="terminal")return openTool(name);
  wstring path;wchar_t sys[MAX_PATH];GetSystemDirectory(sys,MAX_PATH);
  if(name=="notepad"||name=="calculator"||name=="paint")path=wstring(sys)+L"\\"+(name=="notepad"?L"notepad.exe":name=="paint"?L"mspaint.exe":L"calc.exe");
@@ -532,11 +577,8 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
 void halt();
 #include "local_voice.h"
 #include "speech.h"
-bool offlineReady(){return LocalVoice::installed();}
-void offlineSpeech(int id,bool diagnostic,UINT device,const string& language){
- if(language!="meter"&&language!="playback")post("loadingSpeech","Starting offline speech…",id);
- bool meter=diagnostic&&(language=="meter"||language=="playback");
- Speech::listen(id,language,!meter,diagnostic,"",false,language=="playback"?WAVE_MAPPER:device,meter,language=="playback");
+void testLevel(int id,UINT device,bool playback){
+ Speech::listen(id,"",false,true,"",false,device,true,playback);
 }
 #include "dock.h"
 #include "settings.h"
@@ -562,6 +604,8 @@ void revealFrame(){
 bool opening=false;
 int panelWidth=410;
 bool sheet=false;
+struct SheetSize{int width=0,height=0;} setupSize,settingsSize;
+SheetSize* userSize=nullptr;
 POINT dragStart{};
 RECT dragRect{};
 bool sizing=false;
@@ -575,7 +619,7 @@ void resizeBar(int height){
  if(!height)h=int(352*k+0.9);
  else if(w!=r.right-r.left)x=(r.left+r.right-w)/2;
  x=max(int(desk.left),min(x,int(desk.right)-w));y=max(int(desk.top),min(y,int(desk.bottom)-h));
- int radius=(compactNative||height==66)?h:int(38*k);
+ int radius=(compactNative||height<=66)?h:int(38*k);
  bool expand=opening&&!compactNative&&height>66;
  if(!opening&&!compactNative&&height&&w==r.right-r.left&&h==r.bottom-r.top&&x==r.left&&y==r.top)return;
  KillTimer(bar,6);reveal.start=0;
@@ -604,7 +648,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="speechSettings"&&op!="speechStatus"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -620,11 +664,6 @@ void bridge(const char* id,const char* raw,void*){
   endWatch();halt();++micEpoch;checkEpoch=-1;listening=false;meter={};
   done(launchSettings(true)?"true":"false");return;
  }
- if(op=="speechStatus"){
-  bool able=IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)&&
-   GetFileAttributesW(LocalVoice::path(L"SkyVoice.dll").c_str())!=INVALID_FILE_ATTRIBUTES;
-  done(quote(!able?"unsupported":offlineReady()?"ready":"available"));return;
- }
  if(op=="speechSettings"||op=="releases"||op=="downloads"){
   wstring dest=op=="speechSettings"?L"ms-settings:speech":L"https://github.com/sivasaiboggu/SkyGlide/releases";
   if(op=="downloads"){
@@ -637,7 +676,7 @@ void bridge(const char* id,const char* raw,void*){
   return;
  }
  if(op=="maintenance"){
-  if(arg!="speechPack"&&arg!="updates"&&arg!="stageUpdate"){bad("Unknown request.");return;}
+  if(arg!="updates"&&arg!="stageUpdate"){bad("Unknown request.");return;}
   thread([seq=string(id),arg](){
    auto exe=LocalVoice::path(L"SkyAccount.exe");
    auto output=BundledPlan::exchangeWithWorker(exe,L"\""+exe+L"\"","{\"Action\":"+quote(arg)+"}",-1,2048,210000);
@@ -651,7 +690,7 @@ void bridge(const char* id,const char* raw,void*){
   return;
  }
  if(op=="account"){
-  if(listening||dockTalk||watch.hwnd||armed){bad("Stop voice and sharing before opening ChatGPT.");return;}
+  if((listening&&(checkEpoch==micEpoch||arg.rfind("{\"Action\":\"ask\",",0)!=0))||dockTalk||watch.hwnd||armed){bad("Stop voice and sharing before opening ChatGPT.");return;}
   thread([seq=string(id),request=arg,gen=int(epoch)](){
    string result=BundledPlan::account(request,gen);
    bool ok=gen==epoch&&!result.empty();
@@ -848,7 +887,12 @@ void bridge(const char* id,const char* raw,void*){
   if(arg!="write"||!Captions::show(a[3],a[4])){bad("Could not show text on this display.");return;}
   done("true");return;
  }
- if(op=="size"){sheet=a[4]=="sheet";panelWidth=clamp(atoi(a[3].c_str()),310,740);resizeBar(clamp(atoi(arg.c_str()),66,740));}
+ if(op=="size"){
+  sheet=a[4]=="sheet";
+  userSize=sheet?(a[5]=="setup"?&setupSize:&settingsSize):nullptr;
+  panelWidth=userSize&&userSize->width?userSize->width:clamp(atoi(a[3].c_str()),280,740);
+  resizeBar(userSize&&userSize->height?userSize->height:clamp(atoi(arg.c_str()),52,740));
+ }
  if(op=="micSettings"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:privacy-microphone",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
  if(op=="recordingInputs"){done(recordingInputs());return;}
  if(op=="inputs"){done((INT_PTR)ShellExecuteW(bar,L"open",L"ms-settings:sound",nullptr,nullptr,SW_SHOW)>32?"true":"false");return;}
@@ -859,7 +903,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="quit"){PostMessage(bar,WM_CLOSE,0,0);}
  if(op=="mic"){int id=++micEpoch;checkEpoch=arg=="test"?id:-1;listening=arg=="on"||id==checkEpoch;if(!listening)meter={};if(listening){
-  thread(mic,id,id==checkEpoch,a[4],arg=="on"&&a[5]=="continuous",a[3],a[6]).detach();
+  thread(mic,id,id==checkEpoch,a[4],arg=="on"&&a[5]=="continuous",a[3]).detach();
  }}
  if(op=="phrase"){
   if(!voice||!listening||!dockTalk||arg.empty()||arg.size()>12000||speakingTurn.empty()||
@@ -1019,6 +1063,11 @@ void bridge(const char* id,const char* raw,void*){
  bool ok=kind=="media"?media(value):kind=="search"?searchWeb(value,a[7]=="chrome"):globalMove(value);
  if(ok)done("true");else bad("Windows could not complete that request.");return;
  }
+ if(kind=="installed"&&op=="act"){
+  if(!installedApp(value))bad("No unique app opened. Use the exact name shown in Windows Start.");
+  else done("true");
+  return;
+ }
  if(kind=="open"&&op=="act"){
  if(value=="vs code"&&!a[10].empty()){
  auto path=wide(a[10]);
@@ -1029,7 +1078,7 @@ void bridge(const char* id,const char* raw,void*){
  bad("Check the project folder and VS Code installation.");return;}
  done("true");return;
  }
- if(!launch(value)){bad("Could not open that app.");return;}done("true");return;}
+ if(!launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("No unique app opened. Check the name in Windows Start.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||sensitiveApp(bound)||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="window"){if(op=="mark"||applyLayout(bound,value))done("true");else bad("This window cannot be arranged.");return;}
@@ -1126,8 +1175,10 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_APP+44){if(l==WM_RBUTTONUP)dockMenu();if(l==WM_LBUTTONUP){ShowWindow(bar,SW_SHOW);SetForegroundWindow(bar);event("focus");}return 0;}
  if(msg==WM_APP+45){endWatch();halt();event("configured",configJSON());return 0;}
  if(msg==WM_APP+46){if(!locked&&!LiveVoice::active)event("cloudVoiceEnd");return 0;}
+ if(msg==WM_DEVICECHANGE&&sheet)event("inputsChanged");
+ if(msg==WM_TIMER&&w==13){Captions::tick();return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
- if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{halt();event("stop");}return 0;}
+ if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{++micEpoch;listening=false;Captions::clear();halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==12){Captions::clear();return 0;}
  if(msg==WM_TIMER&&w==11){
   if(GetAsyncKeyState(VK_LBUTTON)>=0){KillTimer(bar,11);return 0;}
@@ -1143,6 +1194,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
   if(sizing){
    width=min(int(d.right-r.left),clamp(width+dx,int(360*scale),int(900*scale)));
    height=min(int(d.bottom-r.top),clamp(height+dy,int(320*scale),int(850*scale)));
+   if(userSize)*userSize={int(width/scale+.5),int(height/scale+.5)};
    clipBar(width,height,int(34*scale));
   }
   int x=max(d.left,min(r.left,d.right-width)),y=max(d.top,min(r.top,d.bottom-height));
@@ -1164,7 +1216,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(next!=interval){SetTimer(bar,1,next,nullptr);interval=next;}
  static bool esc=false,spoken=false;
  bool down=GetAsyncKeyState(VK_ESCAPE)<0;
- if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){Captions::clear();halt();event("stop");}lastEsc=now;}esc=down;
+ if(down&&!esc){DWORD now=GetTickCount();if(lastEsc&&now-lastEsc<800){++micEpoch;listening=false;Captions::clear();halt();event("stop");}lastEsc=now;}esc=down;
  HWND current=GetForegroundWindow();
  static HWND lastVoiceFocus=nullptr;
  if(lastVoiceFocus!=current){

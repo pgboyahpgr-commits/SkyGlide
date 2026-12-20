@@ -15,12 +15,9 @@ import (
 )
 
 // Public downloads never receive the user's account credentials.
-const installedTag = "v0.12.0-rc.15"
+const installedTag = "v0.12.0-rc.16"
 const repo = "sivasaiboggu/SkyGlide"
 const previewName = "SkyGlide-Setup-x64-unsigned.exe"
-const speechDigest = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
-const speechURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin?download=true"
-
 var releasePattern = regexp.MustCompile(`^v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})(?:-rc\.([1-9][0-9]{0,5}))?$`)
 
 func newer(tag, current string) bool {
@@ -89,12 +86,6 @@ func download(url,folder,name,digest string,limit int64)error{
  return os.Rename(f.Name(),target)
 }
 func maintain(action string)updateResult{
- if action=="speechPack"{
-  if download(speechURL,"models","ggml-base-q5_1.bin",speechDigest,64000000)!=nil{
-   return updateResult{Notice:"Could not download or verify the speech pack. Check your connection and retry."}
-  }
-  return updateResult{Ready:true}
- }
  failure:=updateResult{Notice:"Update check unavailable. Try again later."}
  body,err:=fetchPublic("https://api.github.com/repos/"+repo+"/releases?per_page=15",12*time.Second)
  if err!=nil{return failure}

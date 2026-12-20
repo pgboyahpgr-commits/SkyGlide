@@ -80,7 +80,7 @@ internal fun Home(host: Main) {
     var alternate by remember { mutableStateOf(false) }
     val choices = if (alternate) listOf("Dawn","Cove") else listOf("Tide","Reef")
     var last by remember { mutableStateOf<String?>(null) }
-    var quick by remember { mutableStateOf(prefs.getBoolean("direct", false)) }
+    var quick by remember { mutableStateOf(prefs.getBoolean("direct", true)) }
     var avatar by remember { mutableStateOf(host.avatar()) }
     val scope = rememberCoroutineScope()
     var automatic by remember { mutableStateOf(prefs.getBoolean("updates", true)) }
@@ -120,7 +120,6 @@ internal fun Home(host: Main) {
     val resultView = remember { BringIntoViewRequester() }
     var reviewDeadline by remember { mutableLongStateOf(0L) }
     fun review(task: PhoneResult.Preview) {
-        voice.stop()
         pending = task
         reviewDeadline = SystemClock.elapsedRealtime() + 60_000L
     }
@@ -182,14 +181,15 @@ internal fun Home(host: Main) {
                     val match = host.launchers().singleOrNull { it.title.equals(result.value, ignoreCase = true) }
                     if (match != null) {
                         selected = match
-                        review(result.copy(description = "Open " + match.title + " • " + match.component.packageName))
+                        review(result.copy(description = "Open " + match.title))
+                        if (direct && quick && quickDestination(result.target, match.component.packageName)) confirm()
                         return
                     }
                     command = "Open ${result.value}"
                     show(Sheet.APPS)
                 } else {
                     review(result)
-                    if (direct && quick && result.target in setOf(Destination.SETTINGS, Destination.WIFI, Destination.CAMERA))
+                    if (direct && quick && quickDestination(result.target))
                         confirm()
                 }
             }
@@ -209,19 +209,12 @@ internal fun Home(host: Main) {
         feedback = ""
         command = text.take(200)
         val chosen = host.planModel()
-        // The Tools tab and unsigned-in shortcuts never send a transcript.
-        if (page == Page.TOOLS || chosen.isBlank()) {
-            present(PhoneCommands.parse(command, choices, last), !spoken)
+        // Only locally parsed commands can take the direct route. The model
+        // cannot grant itself permission to run its own suggestions.
+        val local = PhoneCommands.parse(command, choices, last)
+        if (page == Page.TOOLS || chosen.isBlank() || local != PhoneResult.Unknown) {
+            present(local, true)
             return
-        }
-        // A newer final utterance supersedes the pending answer. Partial speech never submits.
-        if (spoken) {
-            val local = PhoneCommands.parse(command, choices, last)
-            if (local is PhoneResult.Answer || (local is PhoneResult.Preview &&
-                local.target in setOf(Destination.TIMER, Destination.CAMERA, Destination.WIFI, Destination.SETTINGS))) {
-                present(local, false)
-                return
-            }
         }
         val ticket = generation
         val goal = command
@@ -248,10 +241,18 @@ internal fun Home(host: Main) {
         if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             (pendingSource == GuideSpeech.LOCAL || phoneSpeech)) {
             clear()
-            voice.start(pendingSource) { submit(it, true) }
+            voice.start(pendingSource, continuous) { submit(it, true) }
         }
     }
+    var micAllowed by remember { mutableStateOf(host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val setupPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAllowed = granted
+        needsVoiceSetup = !granted
+        feedback = if (granted) "Microphone allowed. Tap the mic when you’re ready."
+            else "Allow microphone access in App info or keep typing."
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAllowed = granted
         if (granted) begin() else {
             needsVoiceSetup = true
             feedback = "Microphone access is off. Allow it in App info or keep typing."
@@ -294,6 +295,7 @@ internal fun Home(host: Main) {
                 selected = null
                 sheet = null
             } else if (event == Lifecycle.Event.ON_RESUME) {
+                micAllowed = host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 model = host.planModel()
                 language = prefs.getString("language", "").orEmpty()
             }
@@ -342,19 +344,23 @@ internal fun Home(host: Main) {
                 // Leave the composer, setup button and account choices visible on small phones.
                 val heroLimit = (maxHeight - 380.dp).coerceAtLeast(180.dp)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (voice.running) Surface(color = ink, contentColor = Color.White) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AndroidView({ voice.meter }, Modifier.size(44.dp, 26.dp))
-                            Text(voice.caption, Modifier.weight(1f), maxLines = 2)
-                            Button({ clear() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb12a2e))) { Text("Stop") }
+                    AnimatedVisibility(visible = voice.running, enter = fadeIn() + expandVertically(), exit = fadeOut()) {
+                        Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                            shape = RoundedCornerShape(32.dp), color = ink, contentColor = Color.White, shadowElevation = 5.dp) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Image(painterResource(R.drawable.icon), null, Modifier.size(30.dp))
+                                AndroidView({ voice.meter }, Modifier.size(44.dp, 26.dp))
+                                Text(if (pending != null) "Awaiting review · say Stop to cancel" else voice.caption, Modifier.weight(1f), maxLines = 2)
+                                Button({ clear() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb12a2e))) { Text("Stop") }
+                            }
                         }
                     }
                     Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll)
                         .padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         key(page) {
                             if (page == Page.HOME) {
-                                Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank(), heroLimit)
+                                Hero({ go(Page.SETTINGS) }, voice.phase, pending != null || feedback.isNotBlank(), heroLimit, micAllowed)
                             } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton({ go(Page.HOME) }) { Icon(painterResource(R.drawable.sg_back), "Back") }
                                 Text(if (page == Page.TOOLS) "Phone tools" else "Settings", style = MaterialTheme.typography.headlineSmall)
@@ -427,6 +433,9 @@ internal fun Home(host: Main) {
                                             }
                                         }
                                         if (needsVoiceSetup) {
+                                            TextButton({
+                                                host.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", host.packageName, null)))
+                                            }) { Text("Open app permissions") }
                                             TextButton({ go(Page.SETTINGS) }) { Text("Check voice settings") }
                                         }
                                         pending?.let { task ->
@@ -443,7 +452,7 @@ internal fun Home(host: Main) {
                                                     selected?.let { Text(it.component.packageName) }
                                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Button(::confirm) { Text("Confirm") }
-                                                        TextButton(::clear) { Text("Cancel") }
+                                                        TextButton({ pending = null; selected = null; command = ""; feedback = "" }) { Text("Cancel") }
                                                     }
                                                 }
                                             }
@@ -452,12 +461,19 @@ internal fun Home(host: Main) {
                                 }
                                 when (page) {
                                     Page.HOME -> {
-                                        Button({ if (inFlight != null) clear() else mic() },
+                                        Button({
+                                            when {
+                                                inFlight != null || voice.running -> clear()
+                                                !micAllowed -> setupPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                                else -> mic()
+                                            }
+                                        },
                                             Modifier.fillMaxWidth().animateContentSize().heightIn(min = 56.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = ink)) {
                                             Text(when {
                                                 voice.running -> "Stop listening"
                                                 inFlight != null -> "Stop request"
+                                                !micAllowed -> "Allow microphone"
                                                 phoneSpeech -> "Listen with phone speech"
                                                 model.isNotEmpty() -> "Speak to ChatGPT"
                                                 else -> if (continuous) "Listen until stopped" else "Speak once"
@@ -498,7 +514,7 @@ internal fun Home(host: Main) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("Quick navigation")
-                                                Text("Skip review for typed or shortcut requests for Camera, Wi-Fi and Settings.",
+                                                Text("Open Wi-Fi, Settings and common apps directly. Camera, personal data and ChatGPT proposals still need review.",
                                                     style = MaterialTheme.typography.bodySmall)
                                             }
                                             Switch(quick, { quick = it; prefs.edit { putBoolean("direct", it) } },
@@ -508,7 +524,7 @@ internal fun Home(host: Main) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("Continuous listening")
-                                                Text("Listen again on Home until Stop, review or leaving the app. A new request replaces a pending reply.",
+                                                Text("Stay on Home to listen until Stop. During review only Stop is accepted. A new request replaces a pending reply.",
                                                     style = MaterialTheme.typography.bodySmall)
                                             }
                                             Switch(continuous, { continuous = it; prefs.edit { putBoolean("continuous", it) } },
@@ -559,7 +575,7 @@ internal fun Home(host: Main) {
                                             avatar = it
                                             Cue.active?.refreshAvatar()
                                         }
-                                        if (host.timings.isNotEmpty()) {
+                                        if (host.timings.isNotEmpty() && host.connected) {
                                             Heading("Voice timings")
                                             host.timings.forEach { Text(it) }
                                             TextButton({ VoiceTimings.clear(); host.timings = emptyList() }) { Text("Clear timings") }
@@ -614,7 +630,7 @@ private fun Setting(icon: Int, label: String, detail: String, action: () -> Unit
 }
 
 @Composable
-private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean, limit: androidx.compose.ui.unit.Dp) {
+private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolean, limit: androidx.compose.ui.unit.Dp, micAllowed: Boolean) {
     val listening = phase == HomeVoice.Phase.READY
     val flight = remember { Animatable(0f) }
     LaunchedEffect(Unit) { flight.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
@@ -680,7 +696,7 @@ private fun Hero(settings: () -> Unit, phase: HomeVoice.Phase, hasResult: Boolea
     Text(phase.heading, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp)
     Text(when (phase) {
-        HomeVoice.Phase.IDLE -> "What can I do on your phone?"
+        HomeVoice.Phase.IDLE -> if (micAllowed) "What can I do on your phone?" else "Allow the mic, then tap to listen."
         HomeVoice.Phase.READY -> "Say “Stop” when you’re done."
         HomeVoice.Phase.THINKING -> "Checking your request on this device."
         else -> "Wait for the listening signal."

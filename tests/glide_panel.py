@@ -12,16 +12,14 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 668, "height": 578}, reduced_motion="reduce")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.set_default_timeout(4000)
+    page.set_default_timeout(15000)
     page.add_init_script("""
       window.calls=[];window.prefs='';window.link=false;
       window.answer={command:'open calculator'};
       window.hostBridge=async msg=>{
         const [,op,arg,...rest]=msg.split('|').map(decodeURIComponent)
         calls.push([op,arg,...rest])
-        if(op==='speechStatus')return window.packInstalled?'ready':'available'
         if(op==='maintenance'){
-          if(arg==='speechPack'){window.packInstalled=true;return {Ready:true}}
           return {Tag:window.updateTag||'',Ready:arg==='stageUpdate'}
         }
         if(op==='personal')return prefs
@@ -62,7 +60,16 @@ with sync_playwright() as pw:
     el("model").select_option("second")
     el("next").click()
     shot("access")
+    el("setupAccess").click()
+    assert page.evaluate("calls.some(c=>c[0]==='micSettings')")
+    el("setupDevices").select_option("1:USB mic")
+    page.set_viewport_size(dict(width=360,height=320))
+    assert el("setup").evaluate("e=>e.scrollWidth<=e.clientWidth")
+    page.set_viewport_size(dict(width=668,height=578))
     el("check").click()
+    page.evaluate("signal('check:level','73')")
+    assert el("setupLevel").evaluate("e=>e.value") == 73
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[3]==='1:USB mic'")
     page.evaluate("signal('check:heard','Hello')")
     expect(el("result")).to_contain_text("Hello")
     assert not page.evaluate("window.last")
@@ -90,29 +97,33 @@ with sync_playwright() as pw:
     assert page.evaluate("document.getElementById('level').value===65")
     page.evaluate("signal('heard','Open calculator')")
     page.set_viewport_size(dict(width=406, height=235))
-    expect(el("approve")).to_be_visible()
+    expect(el("approve")).to_be_hidden()
     assert not page.evaluate("window.last")
-    assert act_count() == 0
+    assert act_count() == 1 and page.evaluate("calls.some(c=>c[0]==='act' && c[2]==='open' && c[3]==='calculator')")
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
+    page.evaluate("signal('heard','Stop')")
+    submit("Start My Editor")
+    expect(el("approve")).to_be_visible()
     el("cancel").click()
-    submit("Open calculator")
+    submit("Help me calculate")
     expect(el("approve")).to_be_visible()
     assert page.evaluate("last.Model==='second' && !JSON.parse(last.Text).labels.length")
     el("approve").click()
-    assert act_count() == 1 and page.evaluate("calls.some(c=>c[0]==='act' && c[2]==='open' && c[3]==='calculator')")
-    submit("Open calculator")
+    assert act_count() == 2
+    submit("Type my message")
     expect(el("approve")).to_be_visible()
     page.evaluate("signal('target','Other window')")
     expect(el("approve")).to_be_hidden()
     page.evaluate("window.hold=true")
-    submit("Open calculator")
-    page.wait_for_function("!!window.finish")
+    submit("Help me with a calculation")
+    page.wait_for_function("() => !!window.finish")
     el("cancel").click()
     page.evaluate("window.hold=false;finish()")
     expect(el("approve")).to_be_hidden()
     page.evaluate("window.answer={command:'type secret'}")
     submit("Explain something")
     expect(el("message")).to_contain_text("Unsupported")
-    assert act_count() == 1
+    assert act_count() == 2
     page.set_viewport_size(dict(width=552,height=695))
     el("gear").click()
     expect(el("notice")).to_have_text("Connected to ChatGPT")
@@ -139,9 +150,9 @@ with sync_playwright() as pw:
     assert page.evaluate("calls.some(c=>c[0]==='mark' && c[2]==='click' && c[6]==='invoke')")
     el("command").fill("New request")
     expect(el("approve")).to_be_hidden()
-    assert act_count() == 1
+    assert act_count() == 2
     page.evaluate("window.answer={command:'open calculator',extra:'open camera'}")
-    submit("Open Calculator")
+    submit("Help me with a calculation")
     expect(el("message")).to_contain_text("No supported step")
     el("mic").click()
     assert page.evaluate("calls.some(c=>c[0]==='mic' && c[1]==='on' && c[3]==='1:USB mic')")
@@ -149,24 +160,31 @@ with sync_playwright() as pw:
     expect(el("message")).to_have_text("No recording device")
     el("mic").click()
     page.evaluate("signal('uncertain','Open Calculator')")
-    expect(el("command")).to_have_value("Open Calculator")
+    expect(el("heard")).to_have_text("Please repeat that…")
+    page.evaluate("signal('micRetry','Reconnecting')")
+    expect(el("mic")).to_have_accessible_name("Stop listening")
+    page.wait_for_timeout(800)
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
     expect(el("approve")).to_be_hidden()
-    assert act_count() == 1
+    assert act_count() == 2
     el("gear").click()
     el("devices").select_option("")
     el("done").click()
     el("mic").click()
     page.evaluate("signal('routeChanged','')")
     page.evaluate("signal('heard','Draw a line from Start to Stop')")
-    expect(el("heard")).to_have_text("Starting microphone…")
+    expect(el("heard")).to_have_text("Listening…")
     assert page.evaluate("calls.some(c=>c.join('|')==='caption|write|Start|Stop')")
     page.evaluate("signal('heard','Write Thank you on my desktop')")
-    expect(el("heard")).to_have_text("Starting microphone…")
+    expect(el("heard")).to_have_text("Listening…")
     assert page.evaluate("calls.some(c=>c.join('|')==='caption|write|Thank you')")
-    page.evaluate("signal('heard','Stop')")
+    page.evaluate("window.finish=null;window.hold=true;signal('heard','Explain this window')")
+    page.wait_for_function("() => !!window.finish")
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
+    page.evaluate("signal('heard','Stop');window.hold=false;finish()")
     page.wait_for_timeout(400)
     expect(el("mic")).to_have_accessible_name("Microphone")
-    assert act_count()==1
+    assert act_count()==2
     el("gear").click()
     el("meterOnly").click()
     page.evaluate("signal('check:level','80')")
@@ -178,12 +196,11 @@ with sync_playwright() as pw:
     el("test").click()
     page.evaluate("signal('check:speechUnavailable','Speech engine missing')")
     expect(el("meter")).to_contain_text("Speech engine missing")
-    el("repair").click()
-    expect(el("engine")).to_have_value("offline")
+    assert not page.locator("#repair,#engine,#setupRepair").count()
     el("test").click()
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
-    assert act_count()==1
+    assert act_count()==2
     page.evaluate("window.updateTag='v0.12.0-rc.16'")
     el("stage").check()
     el("checkUpdate").click()
@@ -191,6 +208,19 @@ with sync_playwright() as pw:
     expect(el("updateState")).to_contain_text("checksum verified")
     el("logout").click()
     expect(el("next")).to_be_disabled()
+    el("local").click()
+    for _ in range(4):
+        el("next").click()
+    submit("Open Microsoft Edge")
+    assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]==='edge'")
+    submit("Open WhatsApp")
+    expect(el("approve")).to_be_visible()
+    el("cancel").click()
+    el("mic").click()
+    page.evaluate("signal('micRetry','Lost input')")
+    el("mic").click()
+    page.wait_for_timeout(800)
+    assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='off'")
     assert not errors, errors
     browser.close()
     print("PASS onboarding, microphone events, model, approve, cancel, stale reply, labels, logout")

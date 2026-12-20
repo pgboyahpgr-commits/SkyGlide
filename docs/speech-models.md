@@ -1,3 +1,5 @@
+> Historical developer notes for older builds. RC16 uses Windows speech and no longer offers a SkyGlide speech model download. See [current setup](../README.md#voice-and-writing).
+
 # Choose a local speech model
 
 The installer ships multilingual Whisper Base Q5_1. Base stays selected unless you choose something else. An optional multilingual Whisper Small Q5_1 can be useful when Base misses words. It uses more CPU and memory and may take longer to respond. It is **not** a language model that interprets requests or has permission to act. The local Basic planner and the optional Ollama planner are separate.
