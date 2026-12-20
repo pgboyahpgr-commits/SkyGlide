@@ -20,6 +20,7 @@ class AccountActivity : ComponentActivity() {
     private val account by lazy { ChatAccount(applicationContext) }
     override fun onDestroy() {
         account.close()
+        stopService(Intent(this, LoginSessionService::class.java))
         super.onDestroy()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +39,7 @@ class AccountActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var identity by remember { mutableStateOf(ChatAccount.Identity()) }
         val label = identity.label
+        var authorizing by remember { mutableStateOf(false) }
         var checking by remember { mutableStateOf(true) }
         var models by remember { mutableStateOf(emptyList<Pair<String,String>>()) }
         var current by remember { mutableStateOf<Pair<String,String>?>(null) }
@@ -53,9 +55,39 @@ class AccountActivity : ComponentActivity() {
             scope.launch {
                 try { status = task() }
                 catch (e: CancellationException) { throw e }
+                catch (e: AccountFailure) { status = e.notice }
+                catch (_: java.net.SocketTimeoutException) { status = "Connection timed out. Check your network." }
+                catch (_: java.net.SocketException) { status = "Connection closed. Retry or use local mode." }
+                catch (_: java.io.IOException) { status = "Check your connection and try again." }
                 catch (_: Exception) {
-                    status = "Couldn’t finish. Check your connection and plan access, or sign out and reconnect."
+                    status = "Couldn’t verify the session. Check your phone’s clock and selected account."
                 } finally { busy = false }
+            }
+        }
+        fun signIn(renew: Boolean) {
+            runTask("Finish in your browser, then return here.") {
+                authorizing = true
+                val service = Intent(this@AccountActivity, LoginSessionService::class.java)
+                val browserFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+                try {
+                    startForegroundService(service)
+                    withContext(Dispatchers.IO) {
+                        account.connect(renew) { uri -> runOnUiThread {
+                            if (!isFinishing && !isDestroyed) runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                            }.onFailure { browserFailed.set(true); account.cancel() }
+                        } }
+                    }
+                    identity = withContext(Dispatchers.IO) { account.identity() }
+                    question = ""; filter = ""; models = emptyList(); current = null
+                    if (identity.sharing) "Choose a model to get started." else ""
+                } catch (e: java.net.SocketException) {
+                    if (browserFailed.get()) throw AccountFailure("No browser opened. Set a default browser and try again.")
+                    throw e
+                } finally {
+                    authorizing = false
+                    stopService(service)
+                }
             }
         }
         LaunchedEffect(Unit) {
@@ -75,19 +107,7 @@ class AccountActivity : ComponentActivity() {
             if (checking) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else if (label.isEmpty() && !broken) {
-                Button({
-                    runTask("Finish in your browser, then return here.") {
-                        withContext(Dispatchers.IO) {
-                            account.connect { uri -> runOnUiThread {
-                                if (!isFinishing && !isDestroyed) runCatching {
-                                    startActivity(Intent(Intent.ACTION_VIEW,uri))
-                                }.onFailure { account.cancel() }
-                            } }
-                        }
-                        identity = withContext(Dispatchers.IO) { account.identity() }
-                        if (identity.sharing) "Check which models your plan offers." else ""
-                    }
-                }, Modifier.fillMaxWidth().heightIn(min=54.dp), enabled = !busy) { Text("Continue with ChatGPT") }
+                Button({ signIn(false) }, Modifier.fillMaxWidth().heightIn(min=54.dp), enabled = !busy) { Text("Continue with ChatGPT") }
                 if (account.registered()) TextButton({
                     runTask("Switching…") { withContext(Dispatchers.IO) { account.forget() }; "Choose a new account when signing in." }
                 },enabled = !busy) { Text("Use another ChatGPT account") }
@@ -95,7 +115,7 @@ class AccountActivity : ComponentActivity() {
             } else {
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 if (!broken && !identity.sharing) {
-                    Text("Plan access is off. Sign out and reconnect to enable it.")
+                    Text("Plan access is off. You can request access or stay in local mode.")
                 }
                 if (!broken && identity.sharing) {
                     Text("Using ChatGPT plan")
@@ -126,6 +146,9 @@ class AccountActivity : ComponentActivity() {
                         },Modifier.fillMaxWidth(),enabled = !busy && question.isNotBlank()) { Text("Send to " + current?.second) }
                     }
                 }
+                if (!broken) OutlinedButton({ signIn(true) }, enabled=!busy) {
+                    Text(if (identity.sharing) "Reconnect" else "Request plan access")
+                }
                 OutlinedButton({
                     runTask("Signing out…") {
                         val revoked = withContext(Dispatchers.IO) { account.disconnect() }
@@ -134,6 +157,7 @@ class AccountActivity : ComponentActivity() {
                     }
                 },enabled=!busy) { Text("Sign out") }
             }
+            if (authorizing) TextButton({ account.cancel() }) { Text("Cancel sign-in") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status.isNotEmpty()) Text(status)
             TextButton({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } }) {

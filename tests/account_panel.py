@@ -41,8 +41,13 @@ with sync_playwright() as pw:
         assert page.locator("#logoutPlan").is_visible()
         page.evaluate("document.querySelector('#listPlan').click()")
         assert page.evaluate("window.sent.map(x=>x.Action)") == ["status","connect"]
+        page.evaluate("window.identityOnly=false")
+        page.click("#renewPlan")
+        page.get_by_text("Using ChatGPT plan",exact=True).wait_for()
+        assert page.evaluate("window.sent.at(-1).Action") == "renew"
+        assert page.locator("#listPlan").is_visible()
         page.click("#logoutPlan")
-        page.evaluate("window.identityOnly=false;window.sent=[]")
+        page.evaluate("window.sent=[]")
         page.click("#connectPlan")
         page.get_by_text("Using ChatGPT plan",exact=True).wait_for()
         page.click("#listPlan")

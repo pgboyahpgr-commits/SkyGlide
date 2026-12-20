@@ -18,7 +18,8 @@
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
   <activity android:name=".FocusActivity" android:exported="false" android:excludeFromRecents="true"/>
-  <activity android:name=".AccountActivity" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
+  <service android:name=".LoginSessionService" android:stopWithTask="true" android:exported="false" android:foregroundServiceType="shortService"/>
+  <activity android:name=".AccountActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
   <activity android:name=".TalkActivity" android:exported="false" android:excludeFromRecents="true"/>
   <activity android:name=".CompanionActivity" android:exported="false" android:excludeFromRecents="true"/>
   <activity android:name=".Request" android:exported="false" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" android:theme="@style/GlideReview" android:taskAffinity="dev.glidecue.request"/>

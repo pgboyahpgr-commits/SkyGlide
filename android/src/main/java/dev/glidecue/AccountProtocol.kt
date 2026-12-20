@@ -47,3 +47,15 @@ internal fun callbackTarget(reader: BufferedReader, host: String): String? {
     }
     return null
 }
+
+internal class AccountFailure(val notice: String) : IOException(notice)
+
+// Map statuses to fixed messages. Never display callback URLs, tokens or server bodies.
+internal fun accountNotice(status: Int) = when (status) {
+    400 -> "That request was rejected. Start sign-in again or choose another available model."
+    401 -> "Session expired. Reconnect your account."
+    403 -> "This account, workspace or region does not allow that request. Local mode is available."
+    429 -> "Usage limit reached. Try again later or use local mode."
+    in 500..599 -> "The service is unavailable. Try again later."
+    else -> "Connection failed. Check your network and try again."
+}

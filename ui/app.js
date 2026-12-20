@@ -1954,7 +1954,7 @@ function chooseLocal(){
 $('arrivalNext').onclick=()=>arrivalIndex===steps.length-1?chooseLocal():arrival(arrivalIndex+1)
 $('useLocal').onclick=chooseLocal
 let accountEpoch=0, planSharing=false, accountBusy=false
-const planButtons=['connectPlan','listPlan','sendPlan','logoutPlan','switchPlan']
+const planButtons=['connectPlan','renewPlan','listPlan','sendPlan','logoutPlan','switchPlan']
 function leaveAccount(){
  planSharing=false;accountBusy=false
  $('planGrant').textContent=''
@@ -1977,7 +1977,7 @@ async function accountTask(Action){
  }
  accountBusy=true
  planButtons.forEach(id=>$(id).disabled=true)
- $('accountReply').textContent=Action==='connect'?'Finish in your browser, then return to SkyGlide.':'Checking…'
+ $('accountReply').textContent=['connect','renew'].includes(Action)?'Finish in your browser, then return to SkyGlide.':'Checking…'
  try{
   const data=JSON.parse(await call('account',JSON.stringify(payload)))
   if(ticket!==accountEpoch)return
@@ -1985,13 +1985,15 @@ async function accountTask(Action){
    planSharing=!!data.Label && data.Sharing===true
    $('identity').textContent=data.Label
    $('listPlan').hidden=!planSharing
-   $('planGrant').textContent=!data.Label?'':planSharing?'Using ChatGPT plan':'Plan access is off. Sign out and reconnect to enable it.'
+   $('renewPlan').textContent=planSharing?'Reconnect':'Request plan access'
+   if(Action==='renew'){ $('planText').value='';$('planQuestion').hidden=true;$('choicePlan').replaceChildren() }
+   $('planGrant').textContent=!data.Label?'':planSharing?'Using ChatGPT plan':'Plan access is off. Request access or keep using local mode.'
    if(!planSharing){$('planText').value='';$('planQuestion').hidden=true;$('choicePlan').replaceChildren()}
    $('connectPlan').hidden=!!data.Label
    $('planControls').hidden=!data.Label
    $('switchPlan').hidden=!!data.Label||!data.Registered
   }
-  if(Action==='models'&&planSharing){
+  if(Action==='models'&&planSharing&&Array.isArray(data.Models)){
    $('choicePlan').replaceChildren(...(data.Models||[]).map(m=>new Option(m.display_name,m.Slug)))
    $('planQuestion').hidden=!$('choicePlan').options.length
   }
@@ -2010,6 +2012,7 @@ $('linkChat').onclick=$('accountOpen').onclick=async()=>{
  endTour();leaveAccount();compact=false;view('accountPane');accountTask('status')
 }
 $('managePlan').onclick=()=>call('planUsage').catch(()=>{$('accountReply').textContent='Open ChatGPT Settings to check usage.'})
+$('renewPlan').onclick=()=>accountTask('renew')
 $('connectPlan').onclick=()=>accountTask('connect')
 $('listPlan').onclick=()=>accountTask('models')
 $('logoutPlan').onclick=()=>accountTask('logout')

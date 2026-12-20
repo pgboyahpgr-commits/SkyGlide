@@ -68,13 +68,16 @@ internal class ChatAccount(context: Context) {
             connection.connectTimeout = 12000
             connection.readTimeout = 45000
             connection.useCaches = false
+            connection.setRequestProperty("Accept", if (stream) "text/event-stream" else "application/json")
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
             if (body != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", if (stream) "application/json" else "application/x-www-form-urlencoded")
-                connection.outputStream.use { it.write(body.toByteArray()) }
+                val bytes = body.toByteArray()
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
             }
-            if (connection.responseCode !in 200..299) throw IOException("Request declined")
+            if (connection.responseCode !in 200..299) throw AccountFailure(accountNotice(connection.responseCode))
             connection.inputStream.bufferedReader().use { reader ->
                 if (!stream) return reader.readBounded(4 * 1024 * 1024)
                 var remaining = 8 * 1024 * 1024
@@ -130,7 +133,8 @@ internal class ChatAccount(context: Context) {
         if (nonce != null || data.has("id_token")) {
             val claims = validate(data.getString("id_token"), client, nonce)
             val subject = claims.getString("sub")
-            check(prefs.getString("subject",subject) == subject)
+            if (prefs.getString("subject",subject) != subject)
+                throw AccountFailure("Different account selected. Sign out and choose another account first.")
             check(prefs.edit().putString("subject",subject).commit())
             record.put("label",claims.optString("email").ifBlank { "Connected account" })
         }
@@ -148,8 +152,9 @@ internal class ChatAccount(context: Context) {
     @Volatile private var closed = false
     fun cancel() { listener?.close() }
     fun close() { closed = true; cancel() }
-    fun connect(open: (Uri) -> Unit) = synchronized(sessionLock) {
-        check(!closed && !prefs.contains("session"))
+    fun connect(renew: Boolean, open: (Uri) -> Unit) = synchronized(sessionLock) {
+        check(!closed && prefs.contains("session") == renew)
+        if (renew) check(registered() && prefs.contains("subject"))
         connectInBrowser(open)
     }
     private fun connectInBrowser(open: (Uri) -> Unit) {
@@ -170,10 +175,13 @@ internal class ChatAccount(context: Context) {
                     MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())))
             if (client == null) args["agent_name_hint"] = "SkyGlide"
             open(Uri.parse("$auth/api/accounts/authorize?" + form(args)))
-            val end = SystemClock.elapsedRealtime() + 180000
+            val end = SystemClock.elapsedRealtime() + 135000
             while (SystemClock.elapsedRealtime() < end) {
                 socket.soTimeout = (end - SystemClock.elapsedRealtime()).toInt().coerceAtLeast(1)
-                val callback = socket.accept().use { peer ->
+                val incoming = try { socket.accept() } catch (_: SocketTimeoutException) {
+                    throw AccountFailure("Browser sign-in timed out. Start again on this phone.")
+                }
+                val callback = incoming.use { peer ->
                     peer.soTimeout = 4000
                     try {
                         val reader = peer.getInputStream().bufferedReader(Charsets.US_ASCII)
@@ -192,7 +200,10 @@ internal class ChatAccount(context: Context) {
                         uri
                     } catch (_: IOException) { null }
                 } ?: continue
-                check(!closed && "error" !in callback.queryParameterNames)
+                check(!closed)
+                if ("error" in callback.queryParameterNames) throw AccountFailure(
+                    if (callback.getQueryParameter("error") == "access_denied") "Permission declined. You can keep using local mode."
+                    else "The browser could not complete sign-in. Try again with the same account.")
                 val code = callback.getQueryParameters("code").single()
                 val issued = callback.getQueryParameter("client_id") ?: client ?: error("Missing client")
                 check(prefs.edit().putString("client",issued).commit())
@@ -200,7 +211,7 @@ internal class ChatAccount(context: Context) {
                     "redirect_uri" to redirect),nonce)
                 return
             }
-            error("Timed out")
+            throw SocketTimeoutException()
         }
     }
     fun disconnect(): Boolean = synchronized(sessionLock) {

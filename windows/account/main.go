@@ -91,13 +91,17 @@ func requestHTTP(endpoint string, body string, token string) (io.ReadCloser, err
 		}
 		req.Header.Set("Content-Type", typ)
 	}
+	req.Header.Set("Accept", "application/json")
+	if endpoint == api+"/responses" {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
-		return nil, invalid
+		return nil, httpNotice(res.StatusCode)
 	}
 	return res.Body, nil
 }
@@ -158,7 +162,9 @@ func (p *profile) exchange(v url.Values, nonce string) {
 	need(strings.TrimSpace(g.Access) != "" && g.Expires > 0 && g.Expires <= (1<<63-1)-time.Now().Unix())
 	if nonce != "" || g.ID != "" {
 		subject, label := verify(g.ID, p.Client, nonce)
-		need(p.Subject == "" || subject == p.Subject)
+		if p.Subject != "" && p.Subject != subject {
+			panic(accountNotice("Different account selected. Sign out and choose another account first."))
+		}
 		p.Subject = subject
 		p.Label = label
 		p.ID = "" // Do not retain a verified ID token.
@@ -198,7 +204,7 @@ func callbackQuery(r *http.Request, host, state, clientID string) (url.Values, b
 	return q, len(q["code"]) == 1 && strings.TrimSpace(q.Get("code")) != ""
 }
 
-func (p *profile) connect() {
+func (p *profile) connect(launch func(string)) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	must(err)
 	defer ln.Close()
@@ -230,12 +236,15 @@ func (p *profile) connect() {
 	})}
 	go srv.Serve(ln)
 	defer srv.Close()
-	openBrowser(auth + "/api/accounts/authorize?" + args.Encode())
+	launch(auth + "/api/accounts/authorize?" + args.Encode())
 	select {
 	case q := <-ch:
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		srv.Shutdown(ctx)
+		if q.Get("error") == "access_denied" {
+			panic(accountNotice("Permission declined. Local mode is still available."))
+		}
 		need(!q.Has("error") && len(q["code"]) == 1 && q.Get("code") != "")
 		id := q.Get("client_id")
 		if p.Client == "" {
@@ -247,7 +256,7 @@ func (p *profile) connect() {
 		}
 		p.exchange(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "code_verifier": {verifier}, "redirect_uri": {callback}}, nonce)
 	case <-time.After(180 * time.Second):
-		panic(invalid)
+		panic(accountNotice("Browser sign-in timed out. Start again on this PC."))
 	}
 }
 func (p *profile) sharing() bool {
@@ -329,8 +338,9 @@ func (p *profile) save() {
 }
 func main() {
 	defer func() {
-		if recover() != nil {
-			fmt.Print(`{"Notice":"Check your connection, eligibility and plan access. If needed, sign out and reconnect."}`)
+		if reason := recover(); reason != nil {
+			data, _ := json.Marshal(map[string]string{"Notice": failureNotice(reason)})
+			os.Stdout.Write(data)
 		}
 	}()
 	var q request
@@ -345,8 +355,12 @@ func main() {
 	var out result
 	switch q.Action {
 	case "status":
-	case "connect":
-		need(p.Access == "")
+	case "connect", "renew":
+		if q.Action == "renew" {
+			need(p.Access != "" && p.Subject != "" && p.Client != "" && p.Host != "")
+		} else {
+			need(p.Access == "")
+		}
 		if p.Host == "" {
 			b := sum(random())
 			b[6] = b[6]&15 | 64
@@ -354,7 +368,7 @@ func main() {
 			p.Host = fmt.Sprintf("urn:uuid:%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:16])
 			p.save()
 		}
-		p.connect()
+		p.connect(openBrowser)
 	case "logout":
 		if !p.logout() {
 			out.Notice = "Cleared locally. Check the connection in ChatGPT Settings."
