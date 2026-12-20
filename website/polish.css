@@ -187,7 +187,7 @@ html[data-motion=off] *{transition:none!important;animation:none!important}
 #film-title em{white-space:nowrap}
 @media(max-width:370px){.hero .demo-link{font-size:.88rem;padding:0 6px;gap:6px}}
 
-/* RC7 gallery. Keep the emulator captures at their original aspect ratio. */
+/* App gallery. Keep the emulator captures at their original aspect ratio. */
 .screens{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);align-items:center;gap:clamp(30px,6vw,90px);margin-top:clamp(64px,8vw,120px)}
 .screen-copy{max-width:490px;width:100%;margin:auto}
 .screen-copy h2{font-size:clamp(3rem,5.5vw,5.6rem);line-height:1.03;letter-spacing:-.068em;margin:14px 0 18px}
@@ -224,3 +224,12 @@ html[data-motion=on] .screen-list button,html[data-motion=on] .chapters button{t
 .phone-copy a.screen-link{margin-inline-start:16px}
 .capture{touch-action:pan-y pinch-zoom}
 @media(max-width:440px){.phone-copy a.screen-link{display:block;margin:0;width:fit-content}}
+
+#pc-summary{color:#455a72;font-size:1.09rem;line-height:1.55;min-height:4.65em;margin-bottom:10px}
+.panel-shot{display:grid;place-items:center;min-width:0;min-height:510px;padding:24px;
+ background:radial-gradient(ellipse at 30% 100%,#ffe2cb,transparent 58%),linear-gradient(145deg,#88bfea,#dee4ff 80%);
+ border-radius:30px;touch-action:pan-y pinch-zoom}
+.panel-shot img{max-width:100%;width:350px;max-height:496px;height:auto;border-radius:14px;box-shadow:0 28px 52px -14px #10275473}
+#windows .screen-link{display:inline-block;margin:20px 0 0;text-underline-offset:5px;color:#184db9}
+@media(min-width:801px){.panel-shot{grid-column:1;grid-row:1}#windows .screen-copy{grid-column:2;grid-row:1}}
+@media(max-width:800px){#windows{grid-template-columns:1fr}.panel-shot{min-height:min(113vw,510px)}.panel-shot img{width:min(100%,330px)}}

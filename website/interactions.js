@@ -74,49 +74,60 @@
 
 ;(() => {
   const items = {
-    home: ['SkyGlide home with the glider and Auto selected', 'Type a command or start the microphone. Choose Auto to check local commands first.'],
+    home: ['SkyGlide home with the glider and Auto selected', 'Type a command or tap the mic. Auto checks local commands first. ChatGPT has its own button.'],
     review: ['Camera request with Confirm and Cancel', 'Check the action before opening Camera. Cancel leaves the other app closed.'],
-    tools: ['Phone tools with a timer, maps, calendar and practice list', 'Choose a shortcut or practice on a sample list. Keep quick navigation off to review sensitive shortcuts.'],
-    settings: ['Model, screen access and microphone options', 'Check microphone access and choose your model. Screen guidance has a separate permission.']
+    tools: ['Phone tools with a timer, maps, calendar and practice list', 'Try a timer, a place or a date. Practice on Tide and Reef before granting any screen access.'],
+    settings: ['Model, screen access and microphone options', 'Adjust Quick navigation and voice setup, choose a model, or review screen access.']
   }
-  const capture = document.querySelector('.capture')
-  const img = capture.querySelector('img')
-  const controls = [...document.querySelectorAll('[data-screen]')]
-  let active = 0, effect
-  controls.forEach((button, index) => button.addEventListener('click', () => {
-    if (active === index) return
-    const direction = Math.sign(index - active)
-    active = index
-    controls.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
-    const key = button.dataset.screen
-    capture.href = img.src = 'android/' + key + '.png'
-    img.alt = items[key][0]
-    document.getElementById('screen-summary').textContent = items[key][1]
-    effect?.cancel()
-    if (document.documentElement.dataset.motion === 'on' && img.animate) {
-      effect = img.animate([
-        {transform:'translateX('+ direction * 24 +'px) rotate('+ direction * 2 +'deg)',opacity:.55},
-        {transform:'translateX(0) rotate(0)',opacity:1}
-      ], {duration:360,easing:'cubic-bezier(.17,.8,.2,1)'})
-    }
-  }))
-  document.addEventListener('skyglide:motionchange', () => effect?.cancel())
+  const panels = {
+    welcome: ['SkyGlide welcome with local mode and ChatGPT options', 'Start in local mode without signing in. The microphone stays off until you turn it on.'],
+    access: ['Choose what to share', 'Local commands work without sending screen images. Review an image before sharing it with a provider.'],
+    shortcut: ['Bring Glide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Stop ends the current task.'],
+    account: ['ChatGPT sign-in panel', 'Use an eligible plan for typed questions. Replies stay in the chat. Choose Back to local to return to commands.']
+  }
+  function gallery(selector, attribute, folder, summary, entries) {
+    const capture = document.querySelector(selector)
+    const img = capture.querySelector('img')
+    const controls = [...document.querySelectorAll('[data-' + attribute + ']')]
+    let active = 0, effect
+    controls.forEach((button, index) => button.addEventListener('click', () => {
+      if (active === index) return
+      const direction = Math.sign(index - active)
+      active = index
+      controls.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
+      const key = button.dataset[attribute]
+      capture.href = img.src = folder + '/' + key + '.png'
+      img.alt = entries[key][0]
+      document.getElementById(summary).textContent = entries[key][1]
+      effect?.cancel()
+      if (document.documentElement.dataset.motion === 'on' && img.animate) {
+        effect = img.animate([
+          {transform:'translateX('+ direction * 24 +'px) rotate('+ direction * 2 +'deg)',opacity:.55},
+          {transform:'translateX(0) rotate(0)',opacity:1}
+        ], {duration:360,easing:'cubic-bezier(.17,.8,.2,1)'})
+      }
+    }))
+    document.addEventListener('skyglide:motionchange', () => effect?.cancel())
 
-  // A short horizontal swipe changes screens. Vertical movement still scrolls the page.
-  let touch
-  capture.addEventListener('touchstart', event => {
-    touch = event.touches.length === 1 ? event.touches[0] : null
-  }, {passive:true})
-  capture.addEventListener('touchcancel', () => { touch = null })
-  capture.addEventListener('touchend', event => {
-    if (!touch || event.touches.length) return
-    const end = event.changedTouches[0]
-    const dx = end.clientX - touch.clientX, dy = end.clientY - touch.clientY
-    touch = null
-    if (Math.abs(dx) < 42 || Math.abs(dx) <= 1.6 * Math.abs(dy)) return
-    if (event.cancelable) event.preventDefault()
-    controls[(active - Math.sign(dx) + controls.length) % controls.length].click()
-  }, {passive:false})
+    // A short horizontal swipe changes screens. Vertical movement still scrolls the page.
+    let touch
+    capture.addEventListener('touchstart', event => {
+      touch = event.touches.length === 1 ? event.touches[0] : null
+    }, {passive:true})
+    capture.addEventListener('touchcancel', () => { touch = null })
+    capture.addEventListener('touchend', event => {
+      if (!touch || event.touches.length) return
+      const end = event.changedTouches[0]
+      const dx = end.clientX - touch.clientX, dy = end.clientY - touch.clientY
+      touch = null
+      if (Math.abs(dx) < 42 || Math.abs(dx) <= 1.6 * Math.abs(dy)) return
+      if (event.cancelable) event.preventDefault()
+      controls[(active - Math.sign(dx) + controls.length) % controls.length].click()
+    }, {passive:false})
+
+  }
+  gallery('.capture', 'screen', 'android', 'screen-summary', items)
+  gallery('.panel-shot', 'panel', 'windows', 'pc-summary', panels)
 
   const video = document.querySelector('#film video')
   const chapters = [...document.querySelectorAll('.chapters button')]

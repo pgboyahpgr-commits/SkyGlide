@@ -10,14 +10,14 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 ## Download SkyGlide
 
-[Watch the 1:56 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC8 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.8)
+[Watch the 2:26 tour](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Try the browser demos](https://skyglide.pages.dev/#demo) · [RC9 release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.9)
 
-| Platform | Direct RC8 download | Before installing |
+| Platform | Direct RC9 download | Before installing |
 | --- | --- | --- |
-| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SkyGlide-Setup-x64-unsigned.exe) (536.9 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
-| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
+| Windows 10/11 x64 | [SkyGlide-Setup-x64-unsigned.exe](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SkyGlide-Setup-x64-unsigned.exe) (539 MB) | **Unsigned preview.** Quit the older tray app first. Bundled Whisper Base and Qwen2.5 need AVX2. |
+| Android 8+ | [SkyGlide-rc.apk](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SkyGlide-rc.apk) (9.9 MB) | **Temporary development key.** Use a test profile. An existing install may have a conflicting key. Uninstalling erases local app data. |
 
-[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.8/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50526731391) · [Privacy and permissions](PRIVACY.md)
+[SHA256SUMS.txt](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.9/SHA256SUMS.txt) · [GitHub build and verification](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50592245682) · [Privacy and permissions](PRIVACY.md)
 
 ### Watch SkyGlide in action
 
@@ -25,15 +25,27 @@ SkyGlide is an [MIT-licensed](LICENSE) voice assistant. On Android, calculate of
 
 [Widescreen MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Vertical MP4](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/media/SkyGlide-vertical.mp4) · [Remotion source and rendering guide](tools/FILM.md)
 
-The 15-scene tour covers Android commands, voice setup, the Windows microphone check, window placement, review and privacy. It combines RC7 emulator captures with illustrated examples, synthetic English narration, open captions and original music. The site also has a transcript.
+The 18 scenes combine Android emulator screens, Windows panel previews and illustrated walkthroughs with synthetic English narration, captions and original music. [Jump to a chapter or read the transcript](https://skyglide.pages.dev/#film).
 
-### What changed in RC8
+### What changed in RC9
 
-On Android, the glider moves up to make room for answers and review controls. The mic becomes a stop button during capture. A late recognition event can no longer switch the screen from processing back to listening. Windows shows your progress through three microphone test phrases and offers a way back to settings if the input fails to start.
+- **Android** puts Glide, a single command box, Phone tools and ChatGPT on the home screen. Find voice setup and Quick navigation in Settings. Auto checks offline commands first. Gemini Nano can handle questions on supported phones.
+- **Windows** opens with a choice of local mode or ChatGPT. Press **Ctrl + Shift + Space** to reopen the bar and **Ctrl + Shift + D** to toggle the mic. The x64 installer includes Whisper Base and a Qwen2.5 navigation planner.
+- **Optional ChatGPT** opens your browser for sign-in with an eligible account. Choose a model and send a typed question. Answers stay in chat and cannot execute commands. Plan limits apply. Android requests Internet permission for this feature. Tests used simulated responses. Live account sign-in, physical microphones and Bluetooth still need device checks.
+
+[Performance measurements](docs/PERFORMANCE.md) · [Device checklist](DEVICE-CHECKS.md) · [Source for the website](website/README.md)
+
+### Windows setup
+
+| Welcome | Access | Shortcut | Optional sign-in |
+| --- | --- | --- | --- |
+| ![Choose local mode](website/windows/welcome.png) | ![Review screen access](website/windows/access.png) | ![Open SkyGlide](website/windows/shortcut.png) | ![ChatGPT account](website/windows/account.png) |
+
+These previews render the Windows interface with a simulated host. [Watch the 15-second desktop test](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/windows-pointer.mp4) to see the guide pointer and grid on a sample gallery. It uses scripted input.
 
 ### Android in four screens
 
-These are [RC8](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.8) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
+These are [RC9](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.9) captures from the Android 15 emulator. Tap an image for a closer look. The downloads above are pinned to this release. Later changes on `main` require a new build.
 
 | Home | Review | Phone tools | Settings |
 | --- | --- | --- | --- |
@@ -380,7 +392,7 @@ Say **Stop**, tap the meter or companion, or tap the foreground notification. Tw
 The speech meter adapts the [Joyride animation](https://github.com/fundotinc/joyride/blob/690d633d5e1e47be00dffb5ea840c455a1f53e9d/kernel/service/src/inc/fun/joyride/skydive/VoiceBars.kt) to recent recognition levels on Android and a single level on Windows. It uses elapsed frame time and rests when silent. See [NOTICE.txt](NOTICE.txt) for the MIT license.
 
 
-**Voice setup**, inside **Talk on this phone**, shows whether Android supports on-device recognition and whether the microphone is allowed. On Android 12+ with a compatible local recognizer, **Test local speech** listens for up to 12 seconds in the selected language and reports whether it heard words. Tap **Stop speech check** or leave the screen to stop it. It needs neither Gemini Nano nor Accessibility, never switches to a network recognizer, and does not display or save the test words. It checks recognition, not text-to-speech voices or Gemini Nano. The separate setup idea was inspired by the [Freedive Android guide](https://github.com/LarryWg/freedive/blob/main/docs/ANDROID.md#voice); this implementation is independent.
+**Settings → Voice setup and speech test** shows whether Android supports on-device recognition and whether the microphone is allowed. On Android 12+ with a compatible local recognizer, **Test local speech** listens for up to 12 seconds in the selected language and reports whether it heard words. Tap **Stop speech check** or leave the screen to stop it. It needs neither Gemini Nano nor Accessibility, never switches to a network recognizer, and does not display or save the test words. It checks recognition, not text-to-speech voices or Gemini Nano. The separate setup idea was inspired by the [Freedive Android guide](https://github.com/LarryWg/freedive/blob/main/docs/ANDROID.md#voice); this implementation is independent.
 
 **Talk on this phone** uses Gemini Nano through Android AICore on [supported devices](https://developers.google.com/ml-kit/genai/prompt/android). Download the model when offered. Ask a typed question, or start a voice conversation with an installed offline recognizer and local voice. Choose English, Hindi or Telugu. Language availability and answer quality depend on the installed components. On-device speech needs Android 12 or later. After starting or resuming a voice turn, wait for **Listening locally**: SkyGlide shows it only after Android reports that the recognizer is ready. The microphone pauses for a reply and resumes automatically. If it can’t start, use the specific recovery message, **Voice setup**, or the typed question field. Say **Stop** when listening, tap **End conversation** or leave the screen. The app keeps up to three recent exchanges in memory during a voice session. Typed-only sessions expire after five minutes. This mode cannot control apps or send messages to a PC.
 
