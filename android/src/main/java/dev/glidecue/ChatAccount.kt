@@ -50,7 +50,16 @@ internal class ChatAccount(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob, 0, 12))
         return JSONObject(String(cipher.doFinal(blob, 12, blob.size - 12), Charsets.UTF_8))
     }
-    fun identity() = session()?.getString("label").orEmpty()
+    // One local registration per installation. Serialize token rotation and
+    // sign-out across Activity recreations, including pending network work.
+    companion object {
+        private val sessionLock = Any()
+    }
+    data class Identity(val label: String = "", val sharing: Boolean = false)
+    fun identity(): Identity = synchronized(sessionLock) {
+        val data = session() ?: return@synchronized Identity()
+        Identity(data.getString("label"), hasPlanAccess(data.optString("scope"), data.optString("access_token")))
+    }
     fun registered() = prefs.contains("client")
     private fun request(url: String, body: String? = null, bearer: String? = null, stream: Boolean = false): String {
         val connection = URL(url).openConnection() as HttpsURLConnection
@@ -67,18 +76,20 @@ internal class ChatAccount(context: Context) {
             }
             if (connection.responseCode !in 200..299) throw IOException("Request declined")
             connection.inputStream.bufferedReader().use { reader ->
-                if (!stream) return reader.readText()
+                if (!stream) return reader.readBounded(4 * 1024 * 1024)
+                var remaining = 8 * 1024 * 1024
                 val answer = StringBuilder()
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = reader.boundedLine(minOf(remaining, 2 * 1024 * 1024)) ?: break
+                    remaining -= line.length + 1
                     if (!line.startsWith("data:")) continue
                     val event = JSONObject(line.substring(5).trim())
                     when (event.optString("type")) {
                         "response.output_text.delta", "response.refusal.delta" -> answer.append(event.getString("delta"))
-                        "response.completed" -> return answer.toString().ifBlank { "No text returned." }
+                        "response.completed" -> return answer.toString().ifBlank { throw IOException("Empty answer") }
                         "response.failed", "response.incomplete", "error" -> break
                     }
-                    check(answer.length <= 250000)
+                    check(answer.length <= 60000)
                 }
                 throw IOException("Incomplete response")
             }
@@ -111,6 +122,10 @@ internal class ChatAccount(context: Context) {
     private fun exchange(values: Map<String,String>, nonce: String?, previous: JSONObject? = null): JSONObject {
         val client = prefs.getString("client", null) ?: error("Register first")
         val data = JSONObject(request("$auth/api/accounts/oauth/token", form(values + mapOf("resource" to api, "client_id" to client))))
+        val lifetime = data.getLong("expires_in")
+        val now = System.currentTimeMillis()/1000
+        require(lifetime in 1L..(Long.MAX_VALUE - now))
+        require(data.opt("access_token") is String && data.getString("access_token").isNotBlank())
         val record = previous ?: JSONObject()
         if (nonce != null || data.has("id_token")) {
             val claims = validate(data.getString("id_token"), client, nonce)
@@ -119,15 +134,25 @@ internal class ChatAccount(context: Context) {
             check(prefs.edit().putString("subject",subject).commit())
             record.put("label",claims.optString("email").ifBlank { "Connected account" })
         }
-        for (k in listOf("id_token","access_token","refresh_token","scope")) if (data.has(k)) record.put(k,data.getString(k))
-        check(data.getString("access_token").isNotBlank())
-        record.put("until",System.currentTimeMillis()/1000 + data.getLong("expires_in"))
+        record.remove("id_token")
+        for (k in listOf("access_token","refresh_token","scope")) if (data.has(k)) {
+            require(data.opt(k) is String)
+            record.put(k,data.getString(k))
+        }
+        record.put("until",now + lifetime)
+        if (nonce != null) check(!closed)
         save(record)
         return record
     }
     @Volatile private var listener: ServerSocket? = null
+    @Volatile private var closed = false
     fun cancel() { listener?.close() }
-    fun connect(open: (Uri) -> Unit) {
+    fun close() { closed = true; cancel() }
+    fun connect(open: (Uri) -> Unit) = synchronized(sessionLock) {
+        check(!closed && !prefs.contains("session"))
+        connectInBrowser(open)
+    }
+    private fun connectInBrowser(open: (Uri) -> Unit) {
         val state = random()
         val nonce = random()
         val verifier = random()
@@ -136,6 +161,7 @@ internal class ChatAccount(context: Context) {
         val client = prefs.getString("client",null)
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { socket ->
             listener = socket
+            check(!closed)
             val redirect = "http://127.0.0.1:${socket.localPort}/auth/callback"
             val args = mutableMapOf("client_id" to (client ?: "dynamic_agent_client"), "ext_agent_host_id" to host,
                 "redirect_uri" to redirect, "response_type" to "code", "resource" to api, "nonce" to nonce,
@@ -149,23 +175,26 @@ internal class ChatAccount(context: Context) {
                 socket.soTimeout = (end - SystemClock.elapsedRealtime()).toInt().coerceAtLeast(1)
                 val callback = socket.accept().use { peer ->
                     peer.soTimeout = 4000
-                    val reader = peer.getInputStream().bufferedReader()
-                    val line = StringBuilder()
-                    while (line.length < 16384) {
-                        val c = reader.read()
-                        if (c == -1 || c == 13 || c == 10) break
-                        line.append(c.toChar())
-                    }
-                    if (!line.startsWith("GET /auth/callback?")) return@use null
-                    val uri = Uri.parse("http://127.0.0.1" + line.toString().split(" ")[1])
-                    if (uri.getQueryParameters("state") != listOf(state)) return@use null
-                    runCatching { peer.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to SkyGlide to check your connection.").toByteArray()) }
-                    uri
+                    try {
+                        val reader = peer.getInputStream().bufferedReader(Charsets.US_ASCII)
+                        val target = callbackTarget(reader, "127.0.0.1:${socket.localPort}") ?: return@use null
+                        val uri = Uri.parse("http://127.0.0.1" + target)
+                        if (uri.getQueryParameters("state") != listOf(state)) return@use null
+                        val clients = uri.getQueryParameters("client_id")
+                        if (clients.size > 1) return@use null
+                        if ("error" !in uri.queryParameterNames) {
+                            if (uri.getQueryParameters("code").singleOrNull().isNullOrBlank()) return@use null
+                            val issued = clients.singleOrNull() ?: client
+                            if (issued.isNullOrBlank() || issued == "dynamic_agent_client" ||
+                                (client != null && client != issued)) return@use null
+                        }
+                        runCatching { peer.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\nReturn to SkyGlide to check your connection.").toByteArray()) }
+                        uri
+                    } catch (_: IOException) { null }
                 } ?: continue
-                check(callback.getQueryParameter("error") == null)
+                check(!closed && "error" !in callback.queryParameterNames)
                 val code = callback.getQueryParameters("code").single()
                 val issued = callback.getQueryParameter("client_id") ?: client ?: error("Missing client")
-                require(issued.isNotBlank() && issued != "dynamic_agent_client" && (client == null || client == issued))
                 check(prefs.edit().putString("client",issued).commit())
                 exchange(mapOf("grant_type" to "authorization_code","code" to code,"code_verifier" to verifier,
                     "redirect_uri" to redirect),nonce)
@@ -174,7 +203,7 @@ internal class ChatAccount(context: Context) {
             error("Timed out")
         }
     }
-    fun disconnect(): Boolean {
+    fun disconnect(): Boolean = synchronized(sessionLock) {
         val confirmed = runCatching {
             val token = session()?.optString("refresh_token").orEmpty()
             if (token.isBlank()) return@runCatching false
@@ -187,25 +216,27 @@ internal class ChatAccount(context: Context) {
             false
         }.getOrDefault(false)
         check(prefs.edit().remove("session").commit())
-        return confirmed
+        confirmed
     }
-    fun forget() { check(!prefs.contains("session")); check(prefs.edit().remove("client").remove("subject").commit()) }
+    fun forget() = synchronized(sessionLock) { check(!prefs.contains("session")); check(prefs.edit().remove("client").remove("subject").commit()) }
     private fun access(): String {
         var data = session() ?: error("Sign in")
+        check(!closed && hasPlanAccess(data.optString("scope"), data.optString("access_token")))
         if (data.getLong("until") <= System.currentTimeMillis()/1000 + 90) {
             data = exchange(mapOf("grant_type" to "refresh_token","refresh_token" to data.getString("refresh_token")),null,data)
         }
-        check("chatgpt.tokens.use.direct" in data.getString("scope").split(" "))
+        check(!closed && hasPlanAccess(data.optString("scope"), data.optString("access_token")) && data.getLong("until") > System.currentTimeMillis()/1000)
         return data.getString("access_token")
     }
-    fun models(): List<Pair<String,String>> {
+    fun models(): List<Pair<String,String>> = synchronized(sessionLock) {
         val list = JSONObject(request("$api/models",bearer=access())).getJSONArray("models")
-        return (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("visibility") == "list" }
+        (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("visibility") == "list" }
             .map { it.getString("slug") to it.getString("display_name") }
     }
-    fun ask(model: String, text: String): String {
+    fun ask(model: String, text: String): String = synchronized(sessionLock) {
+        require(model.isNotBlank() && text.isNotBlank() && text.length <= 3000)
         val message = JSONObject().put("role","user").put("content",text)
         val body = JSONObject().put("model",model).put("input",JSONArray().put(message)).put("stream",true).put("store",false)
-        return request("$api/responses",body.toString(),access(),true)
+        request("$api/responses",body.toString(),access(),true)
     }
 }

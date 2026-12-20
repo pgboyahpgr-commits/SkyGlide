@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 class AccountActivity : ComponentActivity() {
     private val account by lazy { ChatAccount(applicationContext) }
     override fun onDestroy() {
-        account.cancel()
+        account.close()
         super.onDestroy()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +36,9 @@ class AccountActivity : ComponentActivity() {
 
     @Composable private fun Account() {
         val scope = rememberCoroutineScope()
-        var label by remember { mutableStateOf("") }
+        var identity by remember { mutableStateOf(ChatAccount.Identity()) }
+        val label = identity.label
+        var checking by remember { mutableStateOf(true) }
         var models by remember { mutableStateOf(emptyList<Pair<String,String>>()) }
         var current by remember { mutableStateOf<Pair<String,String>?>(null) }
         var filter by remember { mutableStateOf("") }
@@ -57,8 +59,9 @@ class AccountActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(Unit) {
-            try { label = withContext(Dispatchers.IO) { account.identity() } }
+            try { identity = withContext(Dispatchers.IO) { account.identity() } }
             catch (_: Exception) { broken = true; status = "Clear this unreadable session to reconnect." }
+            finally { checking = false }
         }
         Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -69,7 +72,9 @@ class AccountActivity : ComponentActivity() {
             Text("Ask a question", style = MaterialTheme.typography.titleLarge)
             Text("Use an eligible ChatGPT plan. Only text you send here goes to OpenAI for answers. Device commands stay local.")
             Text("Your plan limits or credits apply. Replies can’t operate your phone.", style = MaterialTheme.typography.bodyMedium)
-            if (label.isEmpty() && !broken) {
+            if (checking) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (label.isEmpty() && !broken) {
                 Button({
                     runTask("Finish in your browser, then return here.") {
                         withContext(Dispatchers.IO) {
@@ -79,8 +84,8 @@ class AccountActivity : ComponentActivity() {
                                 }.onFailure { account.cancel() }
                             } }
                         }
-                        label = withContext(Dispatchers.IO) { account.identity() }
-                        "Signed in. Check which models your plan offers."
+                        identity = withContext(Dispatchers.IO) { account.identity() }
+                        if (identity.sharing) "Check which models your plan offers." else ""
                     }
                 }, Modifier.fillMaxWidth().heightIn(min=54.dp), enabled = !busy) { Text("Continue with ChatGPT") }
                 if (account.registered()) TextButton({
@@ -89,7 +94,11 @@ class AccountActivity : ComponentActivity() {
                 OutlinedButton({ finish() }, Modifier.fillMaxWidth()) { Text("Keep using local mode") }
             } else {
                 Text(label, style = MaterialTheme.typography.titleMedium)
-                if (!broken) {
+                if (!broken && !identity.sharing) {
+                    Text("Plan access is off. Sign out and reconnect to enable it.")
+                }
+                if (!broken && identity.sharing) {
+                    Text("Using ChatGPT plan")
                     Button({
                         runTask("Checking available models…") {
                             models = withContext(Dispatchers.IO) { account.models() }
@@ -120,14 +129,14 @@ class AccountActivity : ComponentActivity() {
                 OutlinedButton({
                     runTask("Signing out…") {
                         val revoked = withContext(Dispatchers.IO) { account.disconnect() }
-                        broken=false; question=""; filter=""; label=""; current=null; models=emptyList()
+                        broken=false; question=""; filter=""; identity=ChatAccount.Identity(); current=null; models=emptyList()
                         if (revoked) "Signed out." else "Cleared locally. Check the connection in ChatGPT Settings."
                     }
                 },enabled=!busy) { Text("Sign out") }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status.isNotEmpty()) Text(status)
-            TextButton({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/#settings"))) } }) {
+            TextButton({ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } }) {
                 Text("Manage usage in ChatGPT ↗")
             }
         }
