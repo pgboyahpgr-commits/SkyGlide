@@ -178,7 +178,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('heard','Write Thank you on my desktop')")
     expect(el("heard")).to_have_text("Listening…")
     assert page.evaluate("calls.some(c=>c.join('|')==='caption|write|Thank you')")
-    page.evaluate("window.finish=null;window.hold=true;signal('heard','Explain this window')")
+    page.evaluate("window.finish=null;window.hold=true;void signal('heard','Explain this window')")
     page.wait_for_function("() => !!window.finish")
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
     page.evaluate("signal('heard','Stop');window.hold=false;finish()")

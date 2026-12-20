@@ -1272,6 +1272,8 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE,LPSTR,int){
  CoCreateInstance(CLSID_CUIAutomation,0,CLSCTX_INPROC_SERVER,IID_IUIAutomation,(void**)&ua);
  CoCreateInstance(CLSID_SpVoice,0,CLSCTX_ALL,IID_ISpVoice,(void**)&voice);
  readConfig();
+ BOOL animations=TRUE;
+ if(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&animations,0))reduced=!animations;
  Ink::init(inst);createDock(inst);
  WTSRegisterSessionNotification(bar,NOTIFY_FOR_THIS_SESSION);
  hotkeys[3]=RegisterHotKey(bar,4,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_OEM_COMMA);

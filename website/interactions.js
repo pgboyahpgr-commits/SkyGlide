@@ -91,7 +91,7 @@
     bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Type a request and press Enter, or tap the microphone. Drag the SkyGlide logo to move the bar.'],
     listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Review sensitive actions before approving.'],
     settings: ['Windows recording device picker and sample account', 'Choose a microphone and press Test. The level meter shows input without running a command. You can also change your model and manage control sharing.'],
-    account: ['ChatGPT sign-in panel', 'Sign in through your browser, select a model from your plan and review suggested actions before they run.']
+    account: ['ChatGPT sign-in panel', 'Connect your plan for ChatGPT replies or continue with local shortcuts. You can test your microphone either way.']
   }
   let pauseTour
   function gallery(selector, attribute, folder, summary, entries) {

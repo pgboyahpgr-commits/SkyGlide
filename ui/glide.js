@@ -154,7 +154,8 @@ function stopMic(){
  $('mic').setAttribute('aria-label','Microphone')
  $('command').placeholder='Control computer'
  if(active==='on'&&page==='bar')layout()
- $('mic').innerHTML=micIcon;$('bar').classList.remove('listening')
+ $('mic').innerHTML=handsFree?stopIcon:micIcon;$('bar').classList.remove('listening')
+ if(handsFree)$('mic').setAttribute('aria-label','Stop listening')
  $('check').textContent='Test mic';$('test').textContent='Test'
  if(active)return call('mic','off')
 }
@@ -367,7 +368,7 @@ window.signal=(name,data)=>{
  if(name==='timeout')data=heardSound?'Audio detected but no words recognized. Check your speech language.':'No speech detected. Choose a microphone in Settings and check Access.'
  if(name==='partial'&&data){heardSound=true;feedback(data)}
  if(name==='unclear'){heardSound=true;feedback('Try speaking again…')}
- if(name==='micError'&&mic==='on'&&(review||running)){cancel();report(data,'Microphone');return}
+ if(name==='micError'&&mic==='on'){cancel();report(data,'Microphone');return}
  if(name==='micError'||name==='timeout'||name==='uncertain'||name==='heard'){
   const testing=mic==='test'
   if(!testing&&handsFree&&name!=='micError'){
