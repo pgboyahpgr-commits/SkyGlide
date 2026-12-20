@@ -8,7 +8,7 @@ const Tasks=(function(engine){
  const invalid=()=>{throw Error('Unsupported sequence. Try “Open Notepad then snap right”.')}
  function parts(text){
   if(engine.teaching(text)||/^(?:type|write|label|draw|share window|search for|google) /i.test(text))return null
-  const list=text.split(/(?:,?\s+(?:and then|then)\s+|,\s*|\s+and\s+)/i)
+  const list=text.split(/(?:[.,]?\s+(?:and then|then)\s+|,\s*|\s+and\s+)/i)
   if(list.length<2)return null
   const result=[]
   let pos=0
@@ -27,9 +27,11 @@ const Tasks=(function(engine){
   return result.length>1?result:null
  }
  function compile(steps,request,shared=null){
-  if(!Array.isArray(steps)||steps.length<2||steps.length>8||engine.teaching(request))invalid()
+  if(!Array.isArray(steps)||steps.length<2||steps.length>64||engine.teaching(request))invalid()
   if(blocked.test(request))throw Error('Complete sensitive tasks directly in the app.')
   const explicit=parts(request)||[]
+  // Only the explicit user sequence can repeat a single operation at length.
+  if(steps.length>8&&steps.every(x=>x===steps[0])&&explicit.length!==steps.length)invalid()
   return steps.map((s,i)=>{
    if(typeof s!=='string'||!s.trim()||s.length>500||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s))invalid()
    const a=engine.direct(s.trim())

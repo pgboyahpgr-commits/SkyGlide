@@ -224,6 +224,15 @@ function localAnswer(q){
  if(q.length>140)return
  const digits=q.replace(/^(?:what is |calculate )/,'').replace(/\b[a-z]+\b/g,w=>
   small.includes(w)?String(small.indexOf(w)):tens.includes(w)?String(10*tens.indexOf(w)):w)
+ const unitsMatch=digits.replace(/^convert /,'').match(/^(\d{1,8}(?:\.\d{1,4})?) (kg|g|lb|lbs|pounds?|kilograms?|cm|m|meters?|ft|feet|inches|km|kilometers?|miles?|minutes?|seconds?|hours?) (?:in|to) (kg|g|lb|lbs|pounds?|kilograms?|cm|m|meters?|ft|feet|inches|km|kilometers?|miles?|minutes?|seconds?|hours?)$/)
+ if(unitsMatch){
+  const [,value,from,to]=unitsMatch
+  for(const table of [{kg:1,kilogram:1,kilograms:1,g:.001,lb:.45359237,lbs:.45359237,pound:.45359237,pounds:.45359237},
+    {cm:.01,m:1,meter:1,meters:1,ft:.3048,feet:.3048,inches:.0254,km:1000,kilometer:1000,kilometers:1000,mile:1609.344,miles:1609.344},
+    {minute:60,minutes:60,hour:3600,hours:3600,second:1,seconds:1}]){
+   if(table[from]&&table[to]&&from!==to)return value+' '+from+' = '+Number((Number(value)*table[from]/table[to]).toFixed(3))+' '+to
+  }
+ }
  const distance=digits.match(/^(\d{1,8}(?:\.\d{1,4})?) (miles?|km) (?:in|to) (km|miles?)$/)
  if(distance&&(distance[2]==='km')!==(distance[3]==='km')){
   const result=Number(distance[1])*(distance[2]==='km'?1/1.609344:1.609344)
@@ -309,11 +318,12 @@ function direct(text){
 // Unaddressed free dictation may be another speaker or the PC's own audio.
 function voiceRequest(raw){
  const words=raw.trim().replace(/[.?!]+$/,'')
- const address=/^(?:hey +)?sky *glide[ ,:]+/i
+ const address=/^(?:hey[, ]+)?sky *glide[ ,:.!]+/i
  const body=words.replace(address,'').trim()
- if(!body||body.length>500||/[\x00-\x1f]/.test(body))return ''
+ if(!body||body.length>4096||/[\x00-\x1f]/.test(body))return ''
  if(address.test(words))return body
  const q=body.replace(/^(?:(?:could|would|can) you )?(?:please )?/i,'')
+ if(/^(?:send (?:this |the )?(?:email|mail|message)|close (?:this |the )?(?:window|app)|(?:set |start )?(?:a |an )?timer\b)/i.test(q))return body
  if(direct(q)||/^(?:open|start|launch|bring up|pull up|write|draw|connect|label|clear|display|share (?:this |the )?window|explain|describe|summari[sz]e|what|why|how|when|where|which|who|tell me|help me|calculate|translate|compare|read)\b/i.test(q))return body
  return ''
 }
