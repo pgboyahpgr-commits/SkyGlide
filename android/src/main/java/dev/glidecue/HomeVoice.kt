@@ -70,7 +70,11 @@ internal class HomeVoice(private val context: Context) {
     private fun unlocked() = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
 
     fun start(source: GuideSpeech, repeat: Boolean, onCommand: (String) -> Unit) {
-        if (running || !unlocked()) return
+        if (running) return
+        if (!unlocked()) return stop("Unlock your phone to speak.")
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return stop("Allow microphone access in App info.")
+        if (!source.available(context)) return stop("Speech service unavailable. Check voice settings.")
         route = source
         continuous = repeat
         running = true
@@ -99,11 +103,11 @@ internal class HomeVoice(private val context: Context) {
             lateinit var timeout: Runnable
             fun recover(detail: String) {
                 if (!current()) return
-                val delay = recovery.retryDelay() ?: if (continuous) 6000L else return stop(detail)
+                val delay = recovery.retryDelay() ?: return stop(detail)
                 handler.removeCallbacks(timeout)
                 release()
                 phase = Phase.RETRY
-                caption = if (delay >= 6000) "Still trying · $detail" else "Reconnecting to speech…"
+                caption = "Reconnecting to speech…"
                 schedule(ticket, onCommand, delay)
             }
             timeout = Runnable { recover(timeoutMessage) }
@@ -118,12 +122,18 @@ internal class HomeVoice(private val context: Context) {
                 handler.removeCallbacks(timeout)
                 release()
                 recovery.progress()
-                if (endConversation(words)) { onCommand(words); return stop() }
+                if (endConversation(words)) { stop(); onCommand(words); return }
+                if (!continuous) {
+                    if (words.isBlank()) return stop("No speech detected. Check microphone access or try again.")
+                    stop()
+                    onCommand(words)
+                    return
+                }
                 if (words.isNotBlank()) {
                     misses = 0
                     onCommand(words)
                 } else misses++
-                if (!running) return
+                if (!running || session != ticket) return
                 phase = Phase.BETWEEN
                 caption = "Waiting for speech…"
                 schedule(ticket, onCommand, silenceDelay(misses))
@@ -134,7 +144,7 @@ internal class HomeVoice(private val context: Context) {
                     stage = stage.ready()
                     awaitSpeech()
                     phase = Phase.READY
-                    caption = "Listening · say “Stop” to end"
+                    caption = if (continuous) "Listening · say “Stop” to end" else "Listening…"
                 }
                 override fun onRmsChanged(rmsdB: Float) {
                     if (current() && stage == TalkMicStage.LISTENING) meter.level(rmsdB)
@@ -164,14 +174,17 @@ internal class HomeVoice(private val context: Context) {
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
                         SpeechRecognizer.ERROR_AUDIO,
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> recover(detail)
+                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+                        SpeechRecognizer.ERROR_CLIENT -> recover(detail)
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> next("")
                         else -> stop(detail)
                     }
                 }
                 override fun onPartialResults(results: Bundle?) {
                     if (!current()) return
-                    if (phase != Phase.READY) return
+                    if (stage == TalkMicStage.TRANSCRIBING) return
+                    stage = stage.ready()
+                    phase = Phase.READY
                     awaitSpeech()
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
                     if (endConversation(words)) { onCommand(words); stop() } else if (words.isNotBlank()) caption = words.take(70)

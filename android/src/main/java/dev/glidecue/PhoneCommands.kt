@@ -19,7 +19,7 @@ internal enum class Destination { CAMERA, WIFI, SETTINGS, TIMER, PLACE, SEARCH, 
 // Match package identity after a unique launcher label match. A lookalike
 // label, an unknown app or a private destination always goes through review.
 internal fun quickDestination(target: Destination, packageName: String = "") = when (target) {
-    Destination.SETTINGS, Destination.WIFI -> true
+    Destination.SETTINGS, Destination.WIFI, Destination.TIMER -> true
     Destination.APP -> packageName in setOf("com.android.chrome", "org.mozilla.firefox",
         "com.brave.browser", "com.microsoft.emmx", "com.google.android.youtube",
         "com.spotify.music", "com.google.android.calculator", "com.android.calculator2",

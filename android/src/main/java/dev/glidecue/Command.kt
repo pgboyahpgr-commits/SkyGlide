@@ -8,7 +8,7 @@ private val spokenMark = Regex("""^(.+?) +(circle karo|circle cheyi|सर्क
 
 fun parseCommand(raw: String): Command? {
     if (raw.length > 120 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return null
-    val note = Regex("""^(?:note|write|नोट लिखो|నోట్ రాయి) +(.+)$""", RegexOption.IGNORE_CASE)
+    val note = Regex("""^(?:note|write(?: +on +(?:the +)?screen)?|नोट लिखो|నోట్ రాయి) +(.+)$""", RegexOption.IGNORE_CASE)
         .matchEntire(raw.trim())?.groupValues?.get(1)
     if (note != null) {
         val cards = note.split(nextCard).map { it.trim() }
