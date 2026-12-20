@@ -17,6 +17,7 @@ for (const asset of [
   cpSync('../../website/' + asset, 'out/public/' + asset)
 }
 cpSync('stills', 'out/public/android', { recursive: true })
+cpSync('panels', 'out/public/windows', { recursive: true })
 const serveUrl = await bundle({
   entryPoint: resolve('Tour.jsx'),
   publicDir: resolve('out/public'),
@@ -30,6 +31,7 @@ for (const id of process.argv.slice(2)) {
   const composition = await selectComposition({ ...opts, id })
   if (process.env.PROOF) {
     for (const [i, scene] of timeline.entries()) {
+      if (process.env.SHOTS && !process.env.SHOTS.split(',').includes(scene.key)) continue
       await renderStill({
         ...opts,
         composition,
@@ -46,7 +48,7 @@ for (const id of process.argv.slice(2)) {
     codec: 'h264',
     crf: 19,
     jpegQuality: 94,
-    concurrency: 3,
+    concurrency: Number(process.env.RENDER_WORKERS || 3),
     muted: true,
     outputLocation: 'out/' + id + '-silent.mp4',
     onProgress: ({ progress }) => {

@@ -2,7 +2,7 @@
 
 [Watch the film](https://raw.githubusercontent.com/sivasaiboggu/SkyGlide/main/website/SkyGlide.mp4) · [Widescreen MP4](../website/SkyGlide.mp4) · [Vertical MP4](../media/SkyGlide-vertical.mp4)
 
-The tour follows a cooking task from a phone to a PC. The phone images are actual Android 15 emulator captures from RC7. The enlarged callouts, pointer, Windows desktop and audio meters are illustrations. The film uses the SkyGlide glider, DM Sans, Fraunces, a locally synthesized Kokoro voice (af_heart) and an original piano and pad score. Both edits have open captions. The site includes a transcript and chapter buttons.
+The 18 scenes move from phone shortcuts to Windows onboarding, local models and optional text questions. The phone images are actual Android 15 emulator captures from RC9. The Windows welcome and account screens are rendered from the RC9 panel with a simulated host. The enlarged callouts, pointer, Windows desktop and audio meters are illustrations. The film uses the SkyGlide glider, DM Sans, Fraunces, a locally synthesized Kokoro voice (af_heart) and an original piano and pad score. Both edits have open captions. The site includes a transcript and chapter buttons.
 
 ## Files
 
@@ -31,7 +31,7 @@ PROOF=1 node render.mjs SkyGlide Vertical
 node render.mjs SkyGlide Vertical
 ```
 
-Review the frames in `out/`. Verify both exports play through the last caption and the audio stays in sync. The current edit has 2,788 frames at 24 fps. A change in voice, speed or text can move chapter times. Update the transcript and chapter positions in the site when editing the script.
+Review the frames in `out/`. Verify both exports play through the last caption and the audio stays in sync. The current edit has 3,496 frames at 24 fps. A change in voice, speed or text can move chapter times. Update the transcript and chapter positions in the site when editing the script.
 
 Keep one copy of each finished video in Git. Use `website/SkyGlide.mp4` for the player and horizontal social posts, and `media/SkyGlide-vertical.mp4` for vertical posts. Keep the full-resolution WAVs, silent renders, model files and dependency directories out of commits. The earlier 26-second version is preserved in the RC7 tag.
 
@@ -42,4 +42,4 @@ ffmpeg -i out/SkyGlide.mp4 -c:v libx264 -crf 25 -preset medium -pix_fmt yuv420p 
 ffmpeg -i out/Vertical.mp4 -c:v libx264 -crf 25 -preset medium -pix_fmt yuv420p -c:a aac -b:a 104k -movflags +faststart ../../media/SkyGlide-vertical.mp4
 ```
 
-The repository includes the original RC7 phone captures under `tools/film/stills` to make the film reproducible even when the website gallery changes.
+The repository includes the RC9 captures under `tools/film/stills` and `tools/film/panels` to make the film reproducible even when the website gallery changes.

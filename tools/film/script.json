@@ -1,17 +1,20 @@
 [
- ["intro","Two devices.","One voice.","Your hands are full, and the recipe is on your screen.","With SkyGlide, you can keep cooking."],
- ["math","Scale the","recipe.","On Android, type eighteen times four.","Seventy-two. Calculations and unit conversions work offline."],
+ ["intro","Two devices.","One voice.","What if you could move a window without putting down your coffee?","Meet SkyGlide, an open source assistant for Android and Windows."],
+ ["convert","Check the","distance.","On Android, try five miles to kilometers.","A little over eight. Unit conversions work even when your phone is offline."],
  ["timer","Five minutes","on the clock.","Ask for a five minute timer.","Check the duration, then confirm to hand it over to Clock."],
  ["voice","Watch for","the signal.","On supported phones, tap the mic and wait for the listening signal.","Say your next command, or say stop to finish."],
- ["camera","Keep the","final say.","Ready for a photo? Ask to open the camera.","With previews on, you can always change your mind."],
+ ["camera","Keep the","final say.","Ask to open the camera.","With previews on, you can always change your mind."],
  ["tools","A few useful","shortcuts.","In Phone tools, find a place, pick a date, or plan a focus session.","Try the practice list before turning on screen access."],
  ["auto","Start with","Auto.","Auto checks local commands first.","On supported phones with Gemini Nano ready, other typed questions open as drafts."],
+ ["welcome","Start on","Windows.","On your PC, choose local mode to get started without an account.","The welcome guide walks you through access and the keyboard shortcut."],
+ ["shortcut","Bring up","the bar.","Use the shortcut shown in the guide to bring up SkyGlide.","Type a request, or turn on the microphone when you’re ready."],
  ["input","Check your","microphone.","On Windows, pick your microphone and test it with three phrases.","The test listens without running any commands."],
  ["snap","Make room","for notes.","Say, snap this window left.","Then say, the other side, to move it back across."],
  ["find","Find the","right control.","Where’s the search button?","A separate guide points it out, leaving your mouse exactly where it was."],
  ["ink","Draw their","attention.","While you explain, mark a detail right on the window.","Clear the marks when you’re done."],
  ["plan","One step","at a time.","For a longer task, ask for a walkthrough.","Review each step, change it, or drop a later step."],
  ["local","Choose what","runs locally.","The full installer includes Whisper for speech, and a local planner.","For longer conversations, connect a compatible local model."],
+ ["account","Ask in","ChatGPT.","On either device, you can sign in with an eligible ChatGPT account.","Send a typed question. The answer stays text and can’t control your device."],
  ["privacy","Share on","your terms.","The microphone starts off. Say stop listening to mute it.","Cloud voice is optional and paid. Sharing a window needs separate approval."],
  ["outro","Try","SkyGlide.","Explore the demos, download a preview, or read the open source code.","Visit Sky Glide dot pages dot dev."]
 ]

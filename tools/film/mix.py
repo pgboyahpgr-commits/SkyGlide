@@ -50,9 +50,10 @@ chords = [
     [31, 54, 57, 59, 62, 66],
     [38, 54, 57, 61, 64, 69],
 ]
-for n in range(36):
+bars = max(1, round(frames / 24 / 3.2))
+for n in range(bars):
     at = n * 3.2
-    chord = chords[n % 8] if n < 35 else chords[0]
+    chord = chords[n % 8] if n < bars - 1 else chords[0]
     for k, m in enumerate(chord[:4]):
         play(at, m, 0.015, 0.2 * np.cos(k), True)
     pattern = [[1, 3, 4, 5, 2], [2, 4, 3, 1, 4], [1, 2, 5, 4, 3], [2, 3, 4, 3, 1]][
@@ -60,7 +61,7 @@ for n in range(36):
     ]
     for k, j in enumerate(pattern):
         t = at + [0, 0.09, 0.8, 1.6, 2.4][k]
-        if n == 35 and k > 2:
+        if n == bars - 1 and k > 2:
             break
         play(t, chord[j], 0.034 if k != 3 else 0.044, 0.29 * np.sin(j))
         play(t + 0.4, chord[j], 0.007, -0.35 * np.sin(j))

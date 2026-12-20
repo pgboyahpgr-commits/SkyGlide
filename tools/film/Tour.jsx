@@ -117,7 +117,7 @@ function Phone({ id, f, turn }) {
           ? 'settings'
           : 'home'
   const text = {
-    math: '18 times 4',
+    convert: '5 miles to km',
     timer: 'Timer for 5 minutes',
     voice: 'Listening on device',
     camera: 'Open Camera',
@@ -125,7 +125,7 @@ function Phone({ id, f, turn }) {
     auto: 'Auto · recommended',
   }[id]
   const reply = {
-    math: '18 × 4 = 72',
+    convert: '≈ 8.05 km',
     timer: 'Set a 5-minute timer in Clock?',
     camera: 'Confirm or cancel',
     tools: 'Practice list',
@@ -187,7 +187,7 @@ function Phone({ id, f, turn }) {
             padding: '19px 22px',
             marginTop: 14,
             ...fly(f, turn - 3),
-            fontSize: id === 'math' ? 37 : 24,
+            fontSize: id === 'convert' ? 37 : 24,
             fontWeight: 700,
             color: blue,
           }}
@@ -488,6 +488,39 @@ function Emblem({ f, end }) {
     </div>
   )
 }
+function Setup({ id, f, turn }) {
+  const swap = ease(f, turn - 7, 21)
+  const account = id === 'account'
+  const shortcut = id === 'shortcut'
+  const screens = id === 'welcome' ? ['welcome', 'access'] : [id]
+  return (
+    <div style={{ ...at(0, 0), width: 580, height: 480 }}>
+      {screens.map((name, i) => (
+        <div key={name} style={{
+          ...at(0, 0), ...center, width: '100%', height: '100%',
+          opacity: i ? swap : screens.length === 1 ? 1 : 1 - swap,
+          transform: 'translateX(' + (screens.length > 1 ? (i - swap) * 108 : 0) +
+            'px) scale(' + (.95 + .05 * ease(f, 0, 46)) + ')'
+        }}>
+          <Img src={staticFile('windows/' + name + '.png')} style={{
+            ...card, width: account ? 530 : 366, borderRadius: 15
+          }} />
+        </div>
+      ))}
+      {account && <Tag style={{ ...at(100, 423), width: 380, ...fly(f, turn) }}>Text only · Optional</Tag>}
+      {shortcut && <div style={{ ...at(59, 344), ...center, width: 462, gap: 10 }}>
+        {['Ctrl','Shift','Space'].map((key, i) => (
+          <div key={key} style={{
+            ...card, padding: '17px 24px', fontSize: 30, fontWeight: 700,
+            borderRadius: 15, background: ink, color: paper, borderBottom: '6px solid #366eb8',
+            ...fly(f, 13 + i * 6)
+          }}>{key}</div>
+        ))}
+      </div>}
+    </div>
+  )
+}
+
 function Tour() {
   const f = useCurrentFrame(),
     { width, height, durationInFrames } = useVideoConfig(),
@@ -505,7 +538,7 @@ function Tour() {
     ? 'OPEN SOURCE'
     : phone
       ? 'ANDROID'
-      : id === 'privacy'
+      : id === 'account' ? 'ANDROID + WINDOWS' : id === 'privacy'
         ? 'PRIVACY'
         : 'WINDOWS'
   const enter = ease(t, 0, 16),
@@ -562,7 +595,7 @@ function Tour() {
           letterSpacing: 2,
         }}
       >
-        {String(i + 1).padStart(2, '0')}　/　15
+        {String(i + 1).padStart(2, '0')}　/　{scenes.length}
       </div>
       <AbsoluteFill
         style={{
@@ -636,6 +669,8 @@ function Tour() {
             <Emblem f={t} end={last} />
           ) : phone ? (
             <Phone id={id} f={t} turn={turn} />
+          ) : ['account', 'welcome', 'shortcut'].includes(id) ? (
+            <Setup id={id} f={t} turn={turn} />
           ) : stacks[id] ? (
             <Panel id={id} f={t} turn={turn} />
           ) : (
