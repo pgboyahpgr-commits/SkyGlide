@@ -1,11 +1,23 @@
 """Exercise the shipped static site and gallery without microphone permissions."""
 
-import os, json
+import os, json, re, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 site = Path(__file__).resolve().parents[1] / "website"
 errors = []
+headers = dict(line.strip().split(": ", 1) for line in (site / "_headers").read_text().splitlines()[1:])
+assert "microphone=()" in headers["Permissions-Policy"]
+assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+release = "https://github.com/sivasaiboggu/SkyGlide/releases/"
+readme = (site.parent / "README.md").read_text()
+tags = set(re.findall(re.escape(release) + r"download/([^/]+)/", readme))
+assert len(tags) == 1, tags
+tag = tags.pop()
+downloads = {release + f"download/{tag}/{name}" for name in (
+    "SkyGlide-Setup-x64-unsigned.exe", "SkyGlide-rc.apk", "SHA256SUMS.txt"
+)}
+assert all(link in readme for link in downloads)
 timeline = json.loads((site.parent / "tools/film/timeline.json").read_text())
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
@@ -58,8 +70,8 @@ with sync_playwright() as pw:
             shot.scroll_into_view_if_needed()
             shot.evaluate("(img)=>img.decode()")
             assert shot.evaluate("(img)=>img.naturalWidth>350 && !img.getAnimations().length")
-        for href in page.locator('a[href*="/releases/"]').evaluate_all("a=>a.map(l=>l.href)"):
-            assert "/v0.12.0-rc.9" in href, href
+        links = page.locator('a[href*="/releases/"]').evaluate_all("a=>a.map(l=>l.href)")
+        assert set(links) == downloads | {release + "tag/" + tag}, links
         assert page.locator("video").get_attribute("preload") == "none"
         assert page.locator(".chapters button").count() == 8
         starts = [round(scene["start"] / 24, 3) for scene in timeline]
@@ -117,22 +129,35 @@ with sync_playwright() as pw:
         page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(
-            "https://tour.test/*",
+            "https://tour.test/**",
             lambda route: route.fulfill(
-                status=200, path=site / route.request.url.rsplit("/", 1)[1]
+                status=200, headers=headers, path=site / route.request.url.split("tour.test/", 1)[1]
             ),
         )
+        page.add_init_script("""document.addEventListener("securitypolicyviolation",
+            e => console.error("Blocked by site policy: " + e.violatedDirective))""")
+        page.on("console", lambda msg: errors.append(msg.text) if msg.text.startswith("Blocked by site policy:") else None)
         requested = []
         page.on("request", lambda r: requested.append(r.url))
         page.goto("https://tour.test/index.html")
+        assert page.evaluate("""() => ['camera','microphone','geolocation','display-capture']
+            .every(name => !document.featurePolicy.allowsFeature(name))""")
         assert not any(url.endswith(".mp4") for url in requested)
         page.locator("video").evaluate("v => {v.muted = true}")
         page.locator(".chapters button").last.tap()
-        page.wait_for_function("document.querySelector('video').currentTime > 126")
+        # Playwright's wait_for_function uses eval, which the site intentionally blocks.
+        def expect_playing(start, end):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                playing, position = page.locator("video").evaluate("v => [!v.paused, v.currentTime]")
+                if playing and start < position < end:
+                    return
+                page.wait_for_timeout(50)
+            raise AssertionError((start, end, playing, position, errors))
+
+        expect_playing(126, 146)
         page.locator(".chapters button").nth(1).tap()
-        page.wait_for_function(
-            "() => {const v = document.querySelector('video'); return !v.paused && v.currentTime > 9 && v.currentTime < 12}"
-        )
+        expect_playing(9, 12)
         print("PASS chapter jumps without range responses", flush=True)
     browser.close()
 assert not errors, errors
