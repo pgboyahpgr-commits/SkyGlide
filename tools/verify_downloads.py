@@ -25,7 +25,11 @@ class Links(HTMLParser):
 
 
 def fetch(url):
-    response = urllib.request.urlopen(url, timeout=90)
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "SkyGlide-ReleaseCheck/1.0 (+https://github.com/sivasaiboggu/SkyGlide)",
+        "Accept": "text/html" if url == SITE else "*/*",
+    })
+    response = urllib.request.urlopen(request, timeout=90)
     if response.status != 200 or not response.url.startswith("https://"):
         response.close()
         raise ValueError(f"Unexpected response for {url}")
