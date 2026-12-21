@@ -92,7 +92,7 @@
     stop: ['Stop listening or cancel a task', 'Press Esc twice to stop and clear desktop labels. You can also tap the square while listening.'],
     ready: ['SkyGlide is ready', 'Open the bar and try “Draw a line from Start to Stop”. The labels disappear after 30 seconds.'],
     bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Try “Open Calculator then snap left”. Drag the SkyGlide logo to move the bar.'],
-    listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Review sensitive actions before approving.'],
+    listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Try “Open You Tube”. Use Edit to fix an uncertain transcript, or choose Use this. Tap the square to stop.'],
     settings: ['Windows recording device picker and sample account', 'Test the mic, set your action speed and add custom instructions. Realtime voice is optional and billed separately.'],
     account: ['ChatGPT sign-in panel', 'Connect your plan for ChatGPT replies or continue with local shortcuts. You can test your microphone either way.']
   }

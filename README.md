@@ -8,18 +8,21 @@ SkyGlide is an open-source voice and keyboard assistant for Windows and Android.
 
 ## Download SkyGlide
 
-**[RC22 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.22)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50717021490)
+**[RC23 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.23)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50720667220)
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer (60.17 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK (1.76 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.23/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.23/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.22)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.23/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.23)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
 
 ## Windows
+
+**New in RC23** — The microphone filters low-frequency noise and adjusts for quieter inputs. SkyGlide can match small spelling differences and spoken app names against your installed Windows apps. Your Start menu list stays on your PC.
+
 
 ![SkyGlide command bar](website/windows/bar.png)
 
@@ -33,6 +36,10 @@ These are test builds. Check the file hash before installing. A temporary Androi
 
 | Say or type | What happens |
 | --- | --- |
+| Open What’s App | Matches WhatsApp Desktop when installed. If it is missing, the bar offers WhatsApp Web. |
+| Open You Tube | Opens YouTube in your default browser. Other supported sites include Gmail, Google Maps, GitHub and ChatGPT. |
+| Open Studio | If several apps match, choose a suggestion or say “Second one”. |
+| Click first Search | Selects the first matching Search control in reading order. |
 | Open Calculator then snap left then open Notepad then snap right | SkyGlide verifies each window before arranging it. |
 | Switch to Calculator | Activates a uniquely matching open window. |
 | Circle Search | Shows a guide over the named control and leaves the mouse alone. |
@@ -50,9 +57,10 @@ These are test builds. Check the file hash before installing. A temporary Androi
 
 The installer includes Whisper Base for local recognition on AVX2 PCs. The default follows the Windows input device. A selected headset stays pinned. The separate Windows speech profiles and **Commands only** remain available for compatibility. The portable build can require a Windows speech language.
 
+- **The bar shows a transcript** — Select **Use this** to submit it or **Edit** to switch to typing. Two matching uncertain final utterances within ten seconds can confirm a supported low-risk shortcut. Sensitive actions and text entry still use their own checks.
 - **No signal** — Check hardware mute and Windows input volume. In Settings choose **Test input level** and speak. **Test system audio** only measures speaker playback.
 - **Signal but wrong words** — Try **On device · English**, Hindi or Telugu if available. Check the language and reconnect a missing headset. Switch off **Commands only** for dictation.
-- **Recognition works but no task runs** — Try “Open Calculator”. For a click, use the exact visible control name. For a question, check ChatGPT sign-in, model and usage. A new foreground window can invalidate a pending action.
+- **Recognition works but no task runs** — Try “Open Calculator”. Try “Open You Tube” or a shorter app name. If several apps match, choose by number. For routine clicks, a small typo can still match a unique navigation control. For a question, check ChatGPT sign-in, model and usage. A new foreground window can invalidate a pending action.
 - **Shortcuts** — Ctrl + Shift + D toggles the mic, Ctrl + Shift + comma opens Settings, and Ctrl + Shift + period stops a task.
 
 ### Optional Realtime voice for Windows
@@ -115,7 +123,7 @@ The portable Windows archive is in dist. For the installer, follow the installer
 
 [Hardware test checklist](DEVICE-CHECKS.md) · [How to contribute](CONTRIBUTING.md)
 
-The [RC22 Windows speech replay](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50717021490/job/156501570270) used 32 synthetic clips. It produced 25 exact action cases, one review and one pointer guide. Three clips were uncertain and two fell outside those categories. The simulated controller sent no action on mismatched transcripts. This test does not measure a physical microphone or the Realtime service.
+The [Windows speech replay](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50720667220) checks synthetic speech and a low-volume pass with a simulated microphone offset. This does not measure a physical microphone or a live Realtime service.
 
 The benchmark times 20,000 local command parses. It excludes microphone capture, recognition, network time and Windows input delivery. Use the dispatch measurements in Settings and the device checklist for those separate checks.
 
