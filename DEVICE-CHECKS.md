@@ -2,6 +2,13 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## RC22 Windows acceptance checks
+
+- Test clean install and interactive reinstall on Windows 10 and 11. Skip the mic, verify typed commands work, then replay setup with desktop microphone access denied and granted. Check Automatic, USB and Bluetooth input. Confirm a muted input reports silence and a disconnected pinned headset never switches devices.
+- With a blank test document, try two spoken commands, a correction, Stop, double Esc and the start shortcut. Move the mouse and press a key in separate runs during a pending model request and between steps. Verify no remaining steps run.
+- Test Deliberate, Balanced and Fast. Check circle, label and background color on both monitors. Confirm overlays let clicks through. Test a blank City field, a populated field, a password field, duplicate Search buttons and a fake Pay button. No real messages or purchases.
+- Only with an approved API test budget, use a temporary client secret. Check audio starts after negotiation, new speech interrupts, mismatches do nothing and disconnect stops capture. Verify the app never persists the secret or audio. Check the local mic again with networking disabled.
+
 ## RC19 Windows acceptance checks
 
 - Test two available speech profiles on the same input. Repeat with Commands only enabled. After a restart verify both selections persist. Compare correct, rejected and wrong transcripts over the same phrases. Check that diagnostic phrases never run.

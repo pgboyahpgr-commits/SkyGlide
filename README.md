@@ -8,96 +8,74 @@ SkyGlide is an open-source voice and keyboard assistant for Windows and Android.
 
 ## Download SkyGlide
 
-**RC19** adds multi-step Windows tasks, a speech language picker and a commands-only mode for noisy rooms. Use the [Windows guide](#windows) to check your microphone or the [Android guide](#android) to set up the floating bar.
-
-**[RC19 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.19)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50671279608)
+**[RC22 preview](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.22)** · [Windows and Android checks](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50717021490)
 
 | Platform | Preview | Requirements |
 | --- | --- | --- |
-| Windows | [Download the unsigned installer (4.88 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.19/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
-| Android | [Download the development APK (1.76 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.19/SkyGlide-rc.apk) | Android 8 or newer |
+| Windows | [Download the unsigned installer (60.17 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SkyGlide-Setup-x64-unsigned.exe) | Windows 10 or 11 x64 with WebView2 |
+| Android | [Download the development APK (1.76 MB)](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SkyGlide-rc.apk) | Android 8 or newer |
 
-[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.19/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.19)
+[SHA-256 checksums](https://github.com/sivasaiboggu/SkyGlide/releases/download/v0.12.0-rc.22/SHA256SUMS.txt) · [Release notes](https://github.com/sivasaiboggu/SkyGlide/releases/tag/v0.12.0-rc.22)
 
 These are test builds. Check the file hash before installing. A temporary Android signing key can prevent an in-place upgrade. Use a separate test device or profile to avoid losing existing app data.
-
-## Updates
-
-Both apps check GitHub at startup and every six hours while running. The apps detect published versions with matching packages. A source push alone does not update an installed copy. Maintainers can publish the numbered candidate by running **Build and check** manually on main. The release job checks both packages, emulator tests and attestations before publishing. Failed builds do not replace working downloads. See [Releases](https://github.com/sivasaiboggu/SkyGlide/releases) for the newest available installer.
-
-- **Windows** marks the gear when a newer installer is available. In Settings, use **Check now** or change **Download new installers automatically**. New installations enable it by default. Existing preferences are preserved. SkyGlide verifies the file against the GitHub asset digest and saves it in `%LOCALAPPDATA%\SkyGlide\Updates`. Choose **Show download** to review and install it yourself. A checksum does not establish publisher identity.
-- **Android** displays a release link on Home. Use **Settings → App updates** to check manually or disable automatic checks. Android controls installation. Keep existing data safe if a temporary key prevents an upgrade.
 
 ## Windows
 
 ![SkyGlide command bar](website/windows/bar.png)
 
-![Compact listening bar with input level, Stop and Settings](website/windows/listening.png)
+1. Run the installer and open SkyGlide. The seven setup screens also appear after an interactive reinstall. Use **Settings → Replay setup** to start again.
+2. Sign in through your browser and choose an available ChatGPT model, or choose **Continue with local commands**. Your plan and workspace determine which models are available.
+3. In **Check your microphone**, leave the input on Automatic or pick your headset. Select **Allow & test mic** and say “Open Calculator”. Setup displays what it heard without executing it. If Windows blocks recording, use **Access** to allow microphone access for desktop apps. You can skip voice and type instead.
+4. In **Screen sharing**, decide whether to share control names or allow previews. Leave both off for private windows. “Share window, explain this chart” shows you the image first. Only **Share once** sends it. The image response is read-only.
+5. Open the bar with **Ctrl + Shift + Space**. Tap the microphone once to keep listening across commands. Say “Stop” or tap the square to end the session.
 
-<img src="website/windows/welcome.png" width="550" alt="SkyGlide welcome with an animated listening example">
+### Try a task
 
-Drag the top strip to move any setup step or Settings. Drag the lower right corner to resize. The minus button hides setup while you sign in. Press **Ctrl + Shift + Space** to return. The command bar stays above other windows and moves by its logo.
-
-1. Run the installer and leave **Open SkyGlide** selected on the last page. The seven setup screens appear again after an interactive reinstall. Use **Settings → Replay setup** anytime. Silent updates preserve completed setup.
-2. Choose **Connect ChatGPT** and select a model, or choose **Continue with local commands**. A workspace policy can block plan access. This does not prevent local speech or app launches.
-3. On **Check your microphone**, choose your headset and the installed speech profile closest to the language you speak. Choose **Allow & test mic** and say “Open Calculator”. Watch for the meter and transcript. This test runs no commands. If Windows blocks recording, open **Access** and allow desktop apps to use your microphone.
-4. In **Screen sharing**, choose whether to send control names and whether to enable single-window previews. Both start off. Keep them off when working with private information.
-5. Follow the keyboard shortcut, double-Esc stop lesson and parachute screen.
-6. Select **Open SkyGlide**. Try “Open Calculator”, “Open Microsoft Edge” or “Snap left”. Routine steps run immediately. Additional apps can be opened by their exact Windows Start name after review. Duplicate and missing matches fail safely.
-
-| Shortcut | Action |
+| Say or type | What happens |
 | --- | --- |
-| Ctrl + Shift + Space | Show the floating bar |
-| Ctrl + Shift + D | Toggle the microphone on the bar |
-| Ctrl + Shift + , | Open settings from the bar |
-| Ctrl + Shift + . or double Esc | Stop a pending request |
+| Open Calculator then snap left then open Notepad then snap right | SkyGlide verifies each window before arranging it. |
+| Switch to Calculator | Activates a uniquely matching open window. |
+| Circle Search | Shows a guide over the named control and leaves the mouse alone. |
+| Click Search | Prefers Windows UI Automation. A few navigation buttons support a checked pointer fallback. |
+| Type London | Can fill a recognized empty City or Search field or a blank supported Notepad document. Other fields can require review. |
+| Create a folder called Sketches in Documents | Creates one new folder in Documents or Downloads. Existing items stay intact. |
+| Write Hello on my screen | Displays click-through text for 30 seconds. Try “Change the background color to blue”, “Text color yellow” or “Clear labels”. |
+| Open Chrome then new tab then zoom in | Checks that the browser is active before using shortcuts. |
 
-### Multi-step tasks
+**Take over at any time.** Click Stop, press Esc twice, or press Ctrl + Shift + Space during the task. Manual mouse and keyboard activity cancels queued Windows actions. Completed actions cannot be undone by Stop. The gear beside the microphone opens **Action speed & instructions**. Deliberate pauses before actions, Balanced spaces out successive steps and Fast skips the added delay. Custom instructions accompany ChatGPT planning requests. Keep personal information and secrets out of them.
 
-Start with two disposable windows. Type the first example, then try it by voice. Say **Stop** or press **Esc twice** to cancel the remaining steps.
+**Review matters.** Routine navigation runs immediately. Sending messages, payments, deletion, permissions, ambiguous controls and some typing require review or are blocked. A changed target cancels the step. Never enter passwords, card details or verification codes in the bar. Always check the destination before approving.
 
-| Request | What to expect |
-| --- | --- |
-| Open Calculator then snap left then open Notepad then snap right | SkyGlide waits for each expected app before arranging it. |
-| Open Notepad then type Pick up milk and tea | A verified, empty Microsoft Notepad editor can receive literal text directly. The text after “type” stays together. |
-| Open Chrome then new tab then zoom in | Windows checks that the tab command targets a supported browser. |
+### Voice and troubleshooting
 
-The bar accepts **up to eight supported steps**. Simple sequences work locally. ChatGPT can translate other requests into a structured plan. SkyGlide validates the whole plan first, checks the target again as it goes and stops when it cannot verify a required window. “Dispatched” means Windows accepted the inputs. Check the result in the app. A cancelled or failed step leaves earlier changes in place.
+The installer includes Whisper Base for local recognition on AVX2 PCs. The default follows the Windows input device. A selected headset stays pinned. The separate Windows speech profiles and **Commands only** remain available for compatibility. The portable build can require a Windows speech language.
 
-**When review appears** · Private destinations, unfamiliar controls, typing outside the blank-editor shortcut and sharing a window image can expose or change data. Check the target before approving. Complete payments, account permissions and security prompts in the destination app. Password fields, protected windows and arbitrary scripts are outside the supported actions.
+- **No signal** — Check hardware mute and Windows input volume. In Settings choose **Test input level** and speak. **Test system audio** only measures speaker playback.
+- **Signal but wrong words** — Try **On device · English**, Hindi or Telugu if available. Check the language and reconnect a missing headset. Switch off **Commands only** for dictation.
+- **Recognition works but no task runs** — Try “Open Calculator”. For a click, use the exact visible control name. For a question, check ChatGPT sign-in, model and usage. A new foreground window can invalidate a pending action.
+- **Shortcuts** — Ctrl + Shift + D toggles the mic, Ctrl + Shift + comma opens Settings, and Ctrl + Shift + period stops a task.
 
-### Voice and writing
+### Optional Realtime voice for Windows
 
-<img src="website/windows/sharing.png" width="480" alt="Two optional Windows screen sharing controls">
+The regular microphone works without an API key. **Realtime is a separate, billable OpenAI API preview**. It streams live audio, including pauses and background sounds, to OpenAI until stopped. It requires a temporary client secret. A ChatGPT subscription alone does not pay for this mode. The current tests simulate the connection.
 
-Focus the target app and press **Ctrl + Shift + Space**. The bar uses the active window for supported actions. It leaves protected windows alone. ChatGPT can propose a plan or answer a question. A written reply cannot trigger input.
+<details>
+<summary>Connect a single Realtime session</summary>
 
-Tap the mic once to begin. The bar shows the input level and live transcript. Continuous listening stays on through quiet periods and while a request is processing. While SkyGlide works, say “Stop” before starting another request. Unclear speech prompts a retry. Start open-ended requests with “Hey SkyGlide” to help separate them from background speech. This filter cannot tell speakers apart. During review only Stop is accepted by voice. Read-aloud temporarily pauses recognition to prevent feedback. Use **Stop**, double Esc or **Ctrl + Shift + .** to end the session. Locking Windows also stops capture. You can disable continuous listening in Settings.
+Use a trusted environment with your own OpenAI API billing and `OPENAI_API_KEY` already configured. Create a [short-lived client secret](https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create) in PowerShell. Never paste a permanent API key into SkyGlide.
 
-| Try saying | What happens |
-| --- | --- |
-| Open Calculator and Notepad | Starts both apps. Name up to eight common apps together. Private or unknown destinations need separate requests. |
-| Close this tab | Sends Ctrl+W to a supported, focused browser. Check for unsaved work first. |
-| Reopen the last closed tab | Asks the browser to restore a tab. |
-| Share window — explain this chart | Opens a private preview when enabled. Only **Share once** sends the image to ChatGPT. |
-| Draw a line from Start to Stop | Two labels appear with a connecting line. |
-| Write Thank you on my desktop | A centered label appears below the line. |
-| Clear labels | Removes the overlay. |
-| Type Thank you | Inserts text in a verified blank Notepad document. Other fields require review. |
+~~~powershell
+$session = Invoke-RestMethod -Method Post `
+  -Uri 'https://api.openai.com/v1/realtime/client_secrets' `
+  -Headers @{ Authorization = "Bearer $env:OPENAI_API_KEY" } `
+  -ContentType 'application/json' `
+  -Body '{"session":{"type":"realtime","model":"gpt-realtime-2.1"}}'
+$session.value
+~~~
 
-Labels are local and click-through. They disappear after 30 seconds or on Stop. Keep private details off shared screens. Long labels may be shortened.
+Paste only the temporary `ek_` value in **Settings → Realtime voice**, then close Settings and tap the mic. Clear the clipboard. The app sends 40 ms mono PCM chunks at 24 kHz. New speech interrupts pending work. A complete model command must match the transcript before it reaches local checks. No action runs on partial speech. Read-aloud is disabled in this mode. Stop closes the session. Use a fresh secret to reconnect.
 
-The gear beside the microphone opens account, model, input, voice output and control sharing settings. The logo is a drag handle. SkyGlide uses its logo to mark targets. Your normal Windows pointer stays available. Use an exact control name for a supported button, link, menu item, tab or list item. SkyGlide checks the target again before activating it. Settings shows median and p95 dispatch time for up to 50 successful actions in this session. Avoid sensitive apps and check every preview. A stop cannot undo input that has already reached another app.
-
-**Automatic input** follows the Windows preferred recording device. If Windows selects a connected headset, SkyGlide restarts the active input. Repeat any interrupted sentence. A manually selected device stays pinned and may need reselection after hardware changes. Recognition depends on Windows speech support and the installed language.
-
-### If Windows speech fails
-
-1. If Windows mishears you, open **Settings → Microphone**. Select **Automatic** or the exact headset. Press **Test input level** and speak for six seconds. This checks audio without starting recognition. If the meter stays flat, check the physical mute switch, **Input** and **Access**.
-2. If the meter moves but the words are wrong, change the speech profile below the device picker. Use **Speech** to check Windows language support. Say “Open Calculator” in **Test**. Uncertain results stay in the test and prompt another attempt.
-3. Try **Commands only** to disable free dictation and focus on familiar shortcuts. Switch it off for open questions. For longer requests, stop the SkyGlide mic, put the caret in the command bar and press **Win + H**. Windows voice typing may use online speech. Check the transcript before pressing Enter.
-4. If a headset connects, Automatic follows the Windows input default. Use **Sound** to change the default if Windows keeps the laptop mic. A pinned input stays pinned. **Test system audio** measures playback only and never treats speaker output as a command.
-5. If Windows only recognizes short commands, check which speech languages are available on your PC. You can always type. If your plan is unavailable, test a local action before reconnecting in Settings. SkyGlide cannot change workspace policies.
+</details>
 
 ## Android
 
@@ -111,6 +89,10 @@ The gear beside the microphone opens account, model, input, voice output and con
 
 **Continuous listening** waits for your next command until you say “Stop” or tap Stop. Wait for a pending reply before speaking again. Home capture ends when you leave. A spoken navigation command from the bar can continue in the original window with a visible Stop control. Changing windows, locking the phone or focusing a password ends that session. Your phone manages the audio input. If on-device recognition is unavailable, you can opt in to a phone speech service that may send audio to its provider.
 
+## Updates
+
+Both apps can check GitHub on launch and every six hours. Use the Windows gear or Android **Settings → App updates** to change that preference. Windows can stage a verified installer in `%LOCALAPPDATA%\SkyGlide\Updates` for manual installation. Choose **Show download** to locate it. A matching checksum does not establish publisher identity.
+
 ## Build and verify
 
 Use Python 3.12, Go, Node.js and Zig 0.13. Android uses JDK 21, SDK 35, build tools 35.0.0 and Gradle 8.11.1.
@@ -122,18 +104,21 @@ node --test tests/*.test.js
 node tools/benchmark-commands.js
 (cd windows/account && go test ./...)
 python tests/glide_panel.py
+python tests/voice_dispatch.py
 python windows/build.py
 python tests/windows_icon.py
 gradle -p android testDebugUnitTest testReleaseUnitTest assembleRelease lintDebug lintRelease
 python tests/site_tour.py
 ~~~
 
-The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It packages Windows speech with Inno Setup 6. For a new release, bump the candidate tag in the workflow, installer, Settings and both update clients. Increment the Android version code. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
+The portable Windows archive is in dist. For the installer, follow the installer job in .github/workflows/build.yml. It builds the pinned whisper.cpp recognizer with MSVC, verifies the model and packages the app with Inno Setup 6. For a new release, bump the candidate tag in the workflow, installer, Settings and both update clients. Increment the Android version code. For Android signing and emulator tests see the [build workflow](.github/workflows/build.yml). The WebView test simulates account and microphone events. Verify a real account, microphone and final action on each device before relying on the preview.
 
 [Hardware test checklist](DEVICE-CHECKS.md) · [How to contribute](CONTRIBUTING.md)
+
+The [RC22 Windows speech replay](https://github.com/sivasaiboggu/SkyGlide/actions/runs/50717021490/job/156501570270) used 32 synthetic clips. It produced 25 exact action cases, one review and one pointer guide. Three clips were uncertain and two fell outside those categories. The simulated controller sent no action on mismatched transcripts. This test does not measure a physical microphone or the Realtime service.
 
 The benchmark times 20,000 local command parses. It excludes microphone capture, recognition, network time and Windows input delivery. Use the dispatch measurements in Settings and the device checklist for those separate checks.
 
 ## Credits
 
-SkyGlide is [MIT licensed](LICENSE). The plan connection and one-step proposal flow draw on [Freedive](https://github.com/sivasaiboggu/freedive). See [third-party notices](NOTICE.txt) for dependencies. SkyGlide is an independent project.
+SkyGlide is [MIT licensed](LICENSE). The plan connection and one-step proposal flow draw on [Freedive](https://github.com/sivasaiboggu/freedive). See [third-party notices](NOTICE.txt) for dependencies. The Windows voice design also draws on a review of [Open Skydive](https://github.com/Valen-Team/open-skydive) and [DeskDive](https://github.com/lymvista/DeskDive). SkyGlide is an independent project.

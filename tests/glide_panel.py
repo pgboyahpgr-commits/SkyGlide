@@ -384,6 +384,47 @@ with sync_playwright() as pw:
     page.evaluate("signal('focus','')")
     page.wait_for_timeout(520)
     assert act_count()==before
+    # Run the packaged panel against an in-memory Realtime peer. No audio,
+    # paid API access, user account or network is needed.
+    page.evaluate("""() => {
+      window.WebSocket=class {
+        constructor(){ window.peer=this; this.readyState=1; this.bufferedAmount=0; this.sent=[] }
+        send(value){ this.sent.push(JSON.parse(value)) }
+        close(){ this.readyState=3 }
+        emit(type,body={}){ this.onmessage?.({data:JSON.stringify({type,...body})}) }
+        say(id,command){
+          this.emit('input_audio_buffer.speech_started',{item_id:id})
+          this.emit('input_audio_buffer.committed',{item_id:id})
+          this.emit('conversation.item.input_audio_transcription.completed',{item_id:id,transcript:command})
+          const output=[{type:'function_call',call_id:id,name:'control',arguments:JSON.stringify({command})}]
+          this.emit('response.done',{response:{metadata:{utterance:id},output,status:'completed'}})
+        }
+      }
+      window.noFocus=false
+      window.targets=[['Pay',300,300]]
+    }""")
+    el("gear").click()
+    page.evaluate("""() => {
+      document.querySelector('#temporary').value='ek_dummy_session'
+      document.querySelector('#pace').value='Fast'
+    }""")
+    el("done").click()
+    el("mic").click()
+    assert page.evaluate("!calls.some(c=>c.includes('realtime'))")
+    page.evaluate("peer.emit('session.created');peer.emit('session.updated')")
+    assert page.evaluate("calls.some(c=>c[0]==='mic'&&c[2]==='realtime')")
+    assert page.evaluate("!JSON.stringify(calls).includes('ek_dummy_session')&&!document.querySelector('#temporary').value")
+    page.evaluate("signal('micReady','shared');signal('realtimePCM','A'.repeat(2560))")
+    assert page.evaluate("peer.sent.at(-1).type==='input_audio_buffer.append'")
+    page.evaluate("peer.say('first','Open Calculator')")
+    expect(el('message')).to_contain_text("Opening calculator")
+    page.evaluate("peer.say('second','Click Pay')")
+    expect(el('approve')).to_be_visible()
+    assert act_count()==before+1
+    page.evaluate("peer.say('third','Stop')")
+    expect(el('approve')).to_be_hidden()
+    assert page.evaluate("peer.readyState===3")
+    assert act_count()==before+1
     assert not errors, errors
     browser.close()
     print("PASS onboarding, speech profiles, multi-step plans, target checks, approval, cancellation, stale replies, labels, logout")

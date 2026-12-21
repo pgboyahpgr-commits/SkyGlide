@@ -14,7 +14,7 @@ The browser demo runs locally. The Pages `_headers` file disables camera, microp
 
 ## Updating downloads
 
-When publishing a new preview, update both download links for that platform in `index.html`, along with the checksum, release notes, requirements and signing details. Keep the release tag and file names in sync with the repository README. The site tests compare both sets of download links.
+When publishing a new preview, update both download links for that platform in `index.html`, along with the checksum, release notes, requirements and signing details. Keep the release tag and file names in sync with the repository README. The site tests compare both sets of download links. After publishing the release, run `python tools/verify_downloads.py` to stream both installers and verify their file headers and their SHA-256 hashes against the published checksum list. Repeat with `--live` after deployment to check production links too. Check publisher identity separately.
 
 ## Check the tour and gallery
 
@@ -22,4 +22,4 @@ From the repository root, install Playwright for Python and Google Chrome with H
 
 See [the film guide](../tools/FILM.md) to edit the narration or render the two video layouts. Keep the vertical export outside the site output so regular visitors only load the widescreen player.
 
-The Windows tour shows RC19. The setup test simulates a clean launch, an interactive reinstall and a returning user independently. The Android tour includes the bar and its options from the API 35 gallery. Keep direct downloads on the last published preview until the next release has both packages and checksums. The public release job requires a manual **Build and check** run on main.
+The Windows tour shows RC22. The setup test simulates a clean launch, an interactive reinstall and a returning user independently. The Android tour includes the bar and its options from the API 35 gallery. Keep direct downloads on the last published preview until the next release has both packages and checksums. The public release job requires a manual **Build and check** run on main.

@@ -29,10 +29,10 @@
       done:'Search is marked', result:'The SkyGlide logo points to Search. Your pointer stays in place.'
     },
     review: {
-      command:'“Open Outlook.”',
-      description:'An inbox may show private mail. Choose whether to reveal a sample inbox.',
-      busy:'Waiting for your approval', progress:'Open the sample inbox?',
-      done:'Approved step completed', result:'The sample inbox opened. Your account stays private.'
+      command:'“Send this email.”',
+      description:'Review the simulated Send action. This demo cannot send mail.',
+      busy:'Waiting for your approval', progress:'Send the sample email?',
+      done:'Approved step completed', result:'The simulation finished. No email was sent.'
     }
   };
   let scene = frame.dataset.scene || 'arrange', phase = 'ready', timer = null, token = 0;
