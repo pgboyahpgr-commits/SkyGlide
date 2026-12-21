@@ -40,9 +40,10 @@
   const controls = area.querySelector('.phone-controls')
   const result = area.querySelector('#phone-result')
   const replies = {
-    math: ['5 miles ≈ 8.05 km'],
+    math: ['7 + 6 = 13'],
+    search: ['YouTube would show results for “rain sounds”.'],
     timer: ['Clock would start a 5-minute timer.'],
-    camera: ['Open Camera?', 'Camera would open here.'],
+    private: ['Share this email with your search app?', 'Search approved in this demo.'],
     draft: ['Wi-Fi settings would open here.']
   }
   let current = examples[0]
@@ -60,7 +61,7 @@
     current = button
     examples.forEach(other => other.setAttribute('aria-pressed', String(other === button)))
     const draft = button.dataset.sample === 'draft'
-    area.querySelector('#phone-goal').textContent = draft ? 'Help me change networks' : button.textContent
+    area.querySelector('#phone-goal').textContent = ({draft:'Help me change networks', search:'Search YouTube for rain sounds', private:'Search for me@example.com'})[button.dataset.sample] || button.textContent
     area.querySelector('.phone-demo small').textContent = draft ? 'ChatGPT · Sample reply' : 'Example · Interactive preview'
     const messages = replies[button.dataset.sample]
     present(messages[0], messages.length > 1)
@@ -91,7 +92,7 @@
     shortcut: ['Bring SkyGlide back with Ctrl + Shift + Space', 'Press Ctrl + Shift + Space to open the bar. Ctrl + Shift + D toggles the mic. Use the start shortcut again to stop.'],
     stop: ['Stop listening or cancel a task', 'Press Esc twice to stop and clear desktop labels. You can also tap the square while listening.'],
     ready: ['SkyGlide is ready', 'Open the bar and try “Draw a line from Start to Stop”. The labels disappear after 30 seconds.'],
-    bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Try “Open Calculator then snap left”. Drag the SkyGlide logo to move the bar.'],
+    bar: ['Compact SkyGlide command bar with a microphone and settings gear', 'Try “In Calculator add 7+6”. Drag the SkyGlide logo to move the bar.'],
     listening: ['Compact listening bar with the SkyGlide logo, input level and Stop button', 'Watch the blue bars respond as you speak. Tap the square to stop listening. Review sensitive actions before approving.'],
     settings: ['Windows recording device picker and sample account', 'Test the mic, set your action speed and add custom instructions. Realtime voice is optional and billed separately.'],
     account: ['ChatGPT sign-in panel', 'Connect your plan for ChatGPT replies or continue with local shortcuts. You can test your microphone either way.']

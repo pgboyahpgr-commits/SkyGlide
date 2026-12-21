@@ -2,6 +2,14 @@
 
 Use test documents and a separate device profile. Record the build, hardware, OS, display refresh rate, recognizer, language, audio route and model. Repeat each interaction at least 30 times. Publish sample counts and failed attempts alongside median and p95. Keep cold starts separate.
 
+## RC24 acceptance checks
+
+- In setup, start the level test and compare normal speech with a quiet phrase. Keep a muted microphone muted for at least six seconds. Verify that the same device is retried and a second input is never substituted for a pinned headset. Change the default Windows device in Automatic mode, then reconnect a USB headset.
+- In the Windows bar, type “in calculator add 7+6”. Repeat by voice. Verify 13 in Standard mode and in the bar. Change focus during entry and check that no further input reaches the other window. Simulate missing buttons and check that local math is clearly labeled. On Android, check for the answer inside SkyGlide.
+- Say “In Telegran scroll down” with Telegram Desktop installed. Check the app and scroll target. Try a name matching two apps. Confirm that no app starts until a choice is made.
+- Try “On YouTube search for red pandas” and “Search GitHub for C++”. Check the host and decoded query in the results. Try a fake email address and cancel review. Confirm no navigation occurred.
+- With Android Accessibility enabled, try “In Chrome scroll down” from Home. Repeat with Accessibility off. Check that the second attempt explains what permission is missing. Stop during a plan, lock the phone and change windows. No subsequent action should leak into another app.
+
 ## RC22 Windows acceptance checks
 
 - Test clean install and interactive reinstall on Windows 10 and 11. Skip the mic, verify typed commands work, then replay setup with desktop microphone access denied and granted. Check Automatic, USB and Bluetooth input. Confirm a muted input reports silence and a disconnected pinned headset never switches devices.

@@ -10,6 +10,8 @@
 
 **Audio diagnostics.** The six-second level tests read microphone input or default speaker playback in memory. They do not transcribe, save or upload those samples. Recognized requests can still go to your selected ChatGPT model.
 
+**App and site requests.** App matching compares names on your device. A request like “Search YouTube for rain sounds” opens a results URL in the browser or its associated app. The named service receives the search and it may appear in history. Windows can check the browser address locally to verify the destination before a follow-up step.
+
 **Updates.** Automatic checks send a public release request to GitHub at startup and every six hours while running. They do not include ChatGPT credentials, voice data or transcripts. Both apps offer an off switch. New Windows installs automatically stage a checksum-verified update unless you turn off downloads. Installation requires user action.
 
 **ChatGPT.** Browser sign-in uses OpenAI authorization with a local callback and PKCE. Credentials are stored on the device with Windows DPAPI or Android Keystore protection. Select an eligible model to send requests with your plan. Text, including recognized speech, and short action instructions go to OpenAI. The client requests streaming replies with storage disabled. Provider data policies and workspace controls still apply. Sign out in the app to remove local access. Review the connection in ChatGPT settings if revocation fails.

@@ -91,14 +91,14 @@ with sync_playwright() as pw:
         starts = [round(scene["start"] / 24, 3) for scene in timeline]
         for chapter in page.locator(".chapters button").all():
             assert float(chapter.get_attribute("data-time")) in starts
-        for key, action in [("camera", "cancel"), ("camera", "confirm")]:
+        for key, action in [("private", "cancel"), ("private", "confirm")]:
             page.locator("[data-sample=" + key + "]").click()
             page.locator("#phone-" + action).click()
             assert page.locator(".phone-controls").get_attribute("hidden") is not None
-            assert ("Cancelled" if action == "cancel" else "Camera") in page.locator(
+            assert ("Cancelled" if action == "cancel" else "Search approved") in page.locator(
                 "#phone-result"
             ).inner_text()
-        for key, expected in [("timer", "Clock"), ("draft", "Wi-Fi settings")]:
+        for key, expected in [("timer", "Clock"), ("draft", "Wi-Fi settings"), ("search", "rain sounds"), ("math", "= 13")]:
             page.locator("[data-sample=" + key + "]").press("Enter")
             assert expected in page.locator("#phone-result").inner_text()
             assert page.locator(".phone-controls").get_attribute("hidden") is not None
