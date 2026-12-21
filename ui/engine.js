@@ -319,7 +319,7 @@ function direct(text){
 function voiceRequest(raw){
  const words=raw.trim().replace(/[.?!]+$/,'')
  const address=/^(?:hey[, ]+)?sky *glide[ ,:.!]+/i
- const body=words.replace(address,'').trim()
+ const body=words.replace(address,'').trim().replace(/^(open|launch|close), +(?=[a-z])/i,'$1 ')
  if(!body||body.length>4096||/[\x00-\x1f]/.test(body))return ''
  if(address.test(words))return body
  const q=body.replace(/^(?:(?:could|would|can) you )?(?:please )?/i,'')

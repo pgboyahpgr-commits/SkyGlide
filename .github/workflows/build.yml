@@ -257,7 +257,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == '3f3a00f26327efdadfec4b4df470db7343e10ed3' && github.event.head_commit.message == 'Publish the RC21 preview after Windows and Android checks'))
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == '56679b27fade6d4decccb282dfdda3d4a842a6c4' && github.event.head_commit.message == 'Reject looping speech and check ordinary and private drafts before RC21'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

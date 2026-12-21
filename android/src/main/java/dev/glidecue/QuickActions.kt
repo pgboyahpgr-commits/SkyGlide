@@ -1,7 +1,7 @@
 package dev.glidecue
 
 // Only explicit, locally recognised navigation can skip the preview.
-// Unknown labels and text insertion still need review.
+// Unknown labels and potentially private drafts still need review.
 internal fun Command.canNavigate() = when (verb) {
     "up", "down", "home", "back", "recent", "find", "circle", "underline", "note", "headings" -> true
     "type" -> !privateText(label)

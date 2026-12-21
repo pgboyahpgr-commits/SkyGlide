@@ -94,6 +94,12 @@ class GuideDeviceTest {
             ui.onNodeWithText("Confirm").assertDoesNotExist()
             ui.onNode(hasSetTextAction()).performTextReplacement("Type hello")
             ui.onNode(hasSetTextAction()).performImeAction()
+            ui.onNodeWithText("Confirm").assertDoesNotExist()
+            // This fixture has no live accessibility ticket. A normal draft
+            // must stop on the target check, never silently type elsewhere.
+            ui.onNodeWithText("Open Glide again", substring = true).assertExists()
+            ui.onNode(hasSetTextAction()).performTextReplacement("Type me@example.com")
+            ui.onNode(hasSetTextAction()).performImeAction()
             ui.onNodeWithText("Confirm").assertExists()
             ui.onNode(hasSetTextAction()).performTextReplacement("Scroll down")
             ui.onNodeWithText("Confirm").assertDoesNotExist()

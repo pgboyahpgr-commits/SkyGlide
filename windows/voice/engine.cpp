@@ -90,27 +90,29 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         p.print_progress = p.print_realtime = p.print_timestamps = p.print_special = false;
         p.temperature_inc = 0;
         p.greedy.best_of = 1;
+        // Bound decoder loops on short audio. Never execute a truncated prefix.
+        p.max_tokens = std::clamp(12 + n / 1600, 24, 162);
         p.abort_callback = cancel;
         p.abort_callback_user_data = turn;
         auto decode = [&]() -> int {
-        if (whisper_full(ctx, p, pcm.data(), n)) return -1;
-        if (whisper_full_n_segments(ctx) != 1) return 0;
-        const float noise = whisper_full_get_segment_no_speech_prob(ctx, 0);
-        if (!std::isfinite(noise) || noise > .6f) return 0;
-        const char* output = whisper_full_get_segment_text(ctx, 0);
-        if (!output || !*output || strlen(output) >= size_t(capacity)) return 0;
-        int tokens = 0;
-        double total = 0;
-        for (int i = 0; i < whisper_full_n_tokens(ctx, 0); ++i) {
-            if (whisper_full_get_token_id(ctx, 0, i) >= whisper_token_eot(ctx)) continue;
-            const float prob = whisper_full_get_token_p(ctx, 0, i);
-            if (!std::isfinite(prob)) return 0;
-            total += prob;
-            tokens++;
-        }
-        if (!tokens) return 0;
-        memcpy(result, output, strlen(output) + 1);
-        return noise < .25f && total / tokens >= .70 ? 2 : 1;
+            if (whisper_full(ctx, p, pcm.data(), n)) return -1;
+            if (whisper_full_n_segments(ctx) != 1) return 0;
+            const float noise = whisper_full_get_segment_no_speech_prob(ctx, 0);
+            if (!std::isfinite(noise) || noise > .6f) return 0;
+            const char* output = whisper_full_get_segment_text(ctx, 0);
+            if (!output || !*output || strlen(output) >= size_t(capacity)) return 0;
+            int tokens = 0;
+            double total = 0;
+            for (int i = 0; i < whisper_full_n_tokens(ctx, 0); ++i) {
+                if (whisper_full_get_token_id(ctx, 0, i) >= whisper_token_eot(ctx)) continue;
+                const float prob = whisper_full_get_token_p(ctx, 0, i);
+                if (!std::isfinite(prob)) return 0;
+                total += prob;
+                tokens++;
+            }
+            if (!tokens || tokens >= p.max_tokens) return 0;
+            memcpy(result, output, strlen(output) + 1);
+            return noise < .25f && total / tokens >= .70 ? 2 : 1;
         };
         int state = decode();
         if (state != 1 || !p.initial_prompt || n > 96000 || (cancel && cancel(turn))) return state;
@@ -125,7 +127,10 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
             return s;
         };
         p.initial_prompt = nullptr;
-        p.audio_ctx = 0;
+        // Keep the short audio context on the second pass. Supply silence
+        // at the tail to help with clipped final consonants.
+        pcm.resize(pcm.size()+4800,0.f);
+        n += 4800;
         if (decode() == 2 && normalized(result) == normalized(draft)) return 2;
         memcpy(result, draft.c_str(), draft.size()+1);
         return 1;

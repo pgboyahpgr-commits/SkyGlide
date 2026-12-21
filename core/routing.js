@@ -21,9 +21,22 @@ const Routing=(()=>{
   if(directSend.test(text))return 'click Send'
   return text.replace(/^where['’]s /i,'where is ').replace(/^where can i find /i,'where is ')
  }
+ // A decoder can repeat a high-confidence phrase long after a short sound.
+ // Screen and keyboard input never go through this speech-only filter.
+ function looped(q){
+  const words=q.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]
+  for(let size=1;size<=8&&size*3<=words.length;size++){
+   let repeated=0
+   for(let i=size;i<words.length;i++){
+    repeated=words[i]===words[i-size]?repeated+1:0
+    if(repeated>=size*2)return true
+   }
+  }
+  return false
+ }
  function noise(text){
   const q=text.trim()
-  return !q||secrets.test(q)||/^(?:\[.*\]|\(.*\)|[♪♫]+|thank you(?: for watching)?|subtitles by .*)[.!?]*$/i.test(q)||
+  return !q||q.length>500||q.split(/\bthen\b/i).some(looped)||secrets.test(q)||/^(?:\[.*\]|\(.*\)|[♪♫]+|thank you(?: for watching)?|subtitles by .*)[.!?]*$/i.test(q)||
    /\b(\w+)(?: +\1){4,}\b/i.test(q)||/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(q)
  }
  return {privateView,sensitive,secrets,neutral,directSend,normal,steer,timer,noise}
