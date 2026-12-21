@@ -656,7 +656,10 @@ static const map<string,wstring> webApps={
  {"google drive",L"https://drive.google.com/"},{"linkedin",L"https://www.linkedin.com/"},
  {"instagram",L"https://www.instagram.com/"},{"netflix",L"https://www.netflix.com/"},
  {"google docs",L"https://docs.google.com/"},{"google meet",L"https://meet.google.com/"},
- {"whatsapp web",L"https://web.whatsapp.com/"},{"reddit",L"https://www.reddit.com/"}
+ {"whatsapp web",L"https://web.whatsapp.com/"},{"reddit",L"https://www.reddit.com/"},
+ {"slack",L"https://app.slack.com/client/"},{"notion",L"https://www.notion.so/"},
+ {"figma",L"https://www.figma.com/"},{"teams web",L"https://teams.microsoft.com/"},
+ {"twitch",L"https://www.twitch.tv/"},{"x",L"https://x.com/"}
 };
 bool launch(string name){
  auto site=webApps.find(name);
