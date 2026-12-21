@@ -135,7 +135,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  if(id!=micEpoch){if(SUCCEEDED(hr))client->Stop();return Start::handled;}
  if(FAILED(hr))return failed();
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
- short frame[160]{};unsigned used=0;
+ short frame[240]{};unsigned used=0;
  bool ok=true,running=true;
  const UINT original=defaultInput();
  auto lastCheck=GetTickCount64();
@@ -170,7 +170,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
    if(health.packet(now,frames))post("micReady",processing?"communications":"shared",id);
    for(UINT32 i=0;i<frames&&id==micEpoch;i++){
     frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
-    if(used==160){consume(frame,sizeof frame);used=0;}
+    if(used==fmt.nSamplesPerSec/100){consume(frame,used*sizeof(short));used=0;}
    }
    if(FAILED(hr=capture->ReleaseBuffer(frames))){ok=false;break;}
   }
@@ -199,7 +199,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
-void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small,UINT pinned=WAVE_MAPPER,bool meterOnly=false,bool playback=false){
+void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small,UINT pinned=WAVE_MAPPER,bool meterOnly=false,bool playback=false,bool streaming=false){
  shared_ptr<LocalVoice::Decoder> engine;
  if(embedded){
   engine=make_shared<LocalVoice::Decoder>(id,small);
@@ -213,6 +213,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  }
  if(language!="te"&&language!="hi"&&language!="en")language="en";
  WAVEFORMATEX fmt{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
+ if(streaming){fmt.nSamplesPerSec=24000;fmt.nAvgBytesPerSec=48000;}
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
@@ -225,14 +226,31 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   pending->set_value(complete);
   pending.reset();
  };
- unsigned index=0;
+ unsigned index=0,quiet=0,filled=0;
+ BYTE packet[1920]{}; // four 10 ms frames of 24 kHz mono PCM16
+
  auto invalidate=[&](){
+  SecureZeroMemory(packet,sizeof packet);filled=0;
   resolve(false);
   if(engine)++engine->revision;
   SecureZeroMemory(clip.data(),clip.size());SecureZeroMemory(pre.data(),pre.size());
   pre.clear();clip.clear();gate=VoiceCapture::Detector(gate.endpoint*10);
  };
  auto consume=[&](const short* samples,DWORD length){
+  int peak=0;
+  for(unsigned i=0;i<length/sizeof(short);++i)peak=max(peak,abs(int(samples[i])));
+  if(peak>8)quiet=0;
+  else if(++quiet==500&&!playback)post("inputQuiet","No signal for 5 seconds. Check mute, input volume and the selected microphone.",id);
+  if(streaming){
+   if(length!=480||id!=micEpoch)return;
+   memcpy(packet+filled,samples,length);filled+=length;
+   if(filled==sizeof packet){
+    post("realtimePCM",b64(packet,sizeof packet),id);filled=0;
+    SecureZeroMemory(packet,sizeof packet);
+   }
+   if(++index%3==0)post("level",to_string(min(100,peak/60)),id);
+   return;
+  }
   if(length!=320)return;
   auto event=gate.feed(samples,pending&&engine?engine->pauseHint():0);
   using D=VoiceCapture::Detector;
@@ -297,15 +315,15 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  if(open){
   if(signal)CloseHandle(signal);
   const char* error=open==MMSYSERR_ALLOCATED?"The Windows input is busy. Close other recording apps, then retry.":
-    open==WAVERR_BADFORMAT?"This mic could not provide 16 kHz audio. Select an input in Settings and retry.":
+    open==WAVERR_BADFORMAT?"This mic could not provide the requested audio format. Select an input in Settings and retry.":
     "Could not open the Windows input. Test it in Windows Sound > Input and check microphone privacy settings.";
   post("micError",error,id);return;
  }
  constexpr int count=32;
- short raw[count][160]{};WAVEHDR buffers[count]{};
+ short raw[count][240]{};WAVEHDR buffers[count]{};
  int prepared=0;
  for(int i=0;i<count;i++){
-  auto& b=buffers[i];b.lpData=(char*)raw[i];b.dwBufferLength=sizeof raw[i];
+  auto& b=buffers[i];b.lpData=(char*)raw[i];b.dwBufferLength=fmt.nAvgBytesPerSec/100;
   if(waveInPrepareHeader(input,&b,sizeof b))break;
   prepared++;
   if(waveInAddBuffer(input,&b,sizeof b)){prepared--;waveInUnprepareHeader(input,&b,sizeof b);break;}
@@ -313,7 +331,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  bool running=id==micEpoch&&prepared==count&&!waveInStart(input);
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  int slot=0;
- short frame[160]{};unsigned used=0;
+ short frame[240]{};unsigned used=0;
  while(running&&id==micEpoch&&!health.finished(GetTickCount64())){
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){running=false;break;}
@@ -326,7 +344,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    if(health.packet(GetTickCount64(),samples))post("micReady","compatibility",id);
    for(DWORD j=0;j<samples;j++){
     frame[used++]=raw[slot][j];
-    if(used==160){consume(frame,sizeof frame);used=0;}
+    if(used==fmt.nSamplesPerSec/100){consume(frame,used*sizeof(short));used=0;}
    }
    b.dwBytesRecorded=0;
    if(waveInAddBuffer(input,&b,sizeof b))running=false;

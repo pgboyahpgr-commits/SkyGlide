@@ -287,6 +287,7 @@ HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device){
  }
  return rec->SetInput(audio.p,TRUE);
 }
+void streamCapture(int id,const string& endpoint);
 void localCapture(int id,bool diagnostic,const string& endpoint,const string& profile);
 bool useLocalCapture();
 void mic(int id,bool diagnostic,string selection,bool continuous,string engine,string profile,bool shortcutsOnly){
@@ -300,7 +301,8 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  struct Apartment{~Apartment(){CoUninitialize();}} apartment;
  if(diagnostic&&engine=="playback"){testLevel(id,WAVE_MAPPER,true);return;}
  UINT device=defaultInput();
- if(!waveInGetNumDevs()){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
+ // A modern WASAPI endpoint can exist even when the legacy mapper is empty.
+ if(!waveInGetNumDevs()&&(!selection.empty()||(engine!="realtime"&&engine!="meter"&&!useLocalCapture()))){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
  if(!selection.empty()){
   // Endpoint identity survives device renumbering and duplicate headset names.
   // A legacy index/name is accepted only if the name is unique.
@@ -320,6 +322,10 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  }
  if(diagnostic&&engine=="meter"){testLevel(id,device,false);return;}
  const auto endpoint=endpointID(device);
+ if(engine=="realtime"&&!diagnostic){
+  if(!selection.empty()&&endpoint.empty()){post("micError","Select an available microphone.",id);return;}
+  streamCapture(id,selection.empty()?"":utf(endpoint));return;
+ }
  const bool localProfile=profile=="local:en"||profile=="local:te"||profile=="local:hi";
  if(localProfile&&(!useLocalCapture()||(!selection.empty()&&endpoint.empty()))){
   post("micError","Local speech unavailable. Check the speech pack and selected input or choose a Windows speech profile.",id);return;
@@ -703,6 +709,9 @@ string http(bool local,string key,string body,int gen,bool speech=false,string s
 void halt();
 #include "local_voice.h"
 #include "speech.h"
+void streamCapture(int id,const string& endpoint){
+ Speech::listen(id,"",false,false,endpoint,false,WAVE_MAPPER,false,false,true);
+}
 bool useLocalCapture(){
  return LocalVoice::installed();
 }
@@ -772,8 +781,39 @@ void resizeBar(int height){
 #include "local_plan.h"
 #include "bundled_plan.h"
 void releaseField(){forgetInvoke();if(proposedField){proposedField->Release();proposedField=nullptr;}}
+// Register only while a task is pending. Do not retain key codes, text or positions.
+bool guarding=false,takenOver=false;
+bool guardTask(bool start){
+ if(start==guarding)return true;
+ DWORD flags=start?RIDEV_INPUTSINK:RIDEV_REMOVE;
+ HWND window=start?bar:nullptr;
+ RAWINPUTDEVICE devices[]={{1,2,flags,window},{1,6,flags,window}};
+ if(!RegisterRawInputDevices(devices,2,sizeof(RAWINPUTDEVICE)))return false;
+ guarding=start;
+ return true;
+}
+// Allow only an empty writable UIA edit with a recognized, low-risk name.
+// Re-read all properties on the same element immediately before SetValue.
+bool emptyField(IUIAutomationElement* field,Com<IUIAutomationValuePattern>& pattern){
+ BOOL flag=TRUE;CONTROLTYPEID type{};BSTR name=nullptr,value=nullptr;
+ if(!field||FAILED(field->get_CurrentControlType(&type))||type!=UIA_EditControlTypeId||
+    FAILED(field->get_CurrentIsPassword(&flag))||flag||
+    FAILED(field->get_CurrentIsEnabled(&flag))||!flag||
+    FAILED(field->get_CurrentHasKeyboardFocus(&flag))||!flag||
+    FAILED(field->get_CurrentIsOffscreen(&flag))||flag||
+    FAILED(field->get_CurrentName(&name))||!name)return false;
+ wstring label(name,SysStringLen(name));SysFreeString(name);
+ CharLowerBuffW(label.data(),DWORD(label.size()));
+ if(label!=L"search"&&label!=L"search box"&&label!=L"find"&&label!=L"filter"&&
+    label!=L"title"&&label!=L"first name"&&label!=L"last name"&&label!=L"city")return false;
+ if(FAILED(field->GetCurrentPatternAs(UIA_ValuePatternId,IID_IUIAutomationValuePattern,(void**)&pattern.p))||
+    !pattern.p||FAILED(pattern->get_CurrentIsReadOnly(&flag))||flag||
+    FAILED(pattern->get_CurrentValue(&value)))return false;
+ bool empty=SysStringLen(value)==0;SysFreeString(value);return empty;
+}
 string speakingTurn;
 void halt(){
+ guardTask(false);
  revokeLiveVoice();
  speakingTurn.clear();Background::pending={};Notepad::clear();
  armed=false;visionTicket=-1;liveTicket=0;releaseField();
@@ -784,7 +824,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="taskGuard"&&op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -1053,8 +1093,12 @@ void bridge(const char* id,const char* raw,void*){
    cursorDuration=a[3]=="slow"?400:a[3]=="fast"?100:0;
    done("true");return;
   }
-  if(arg=="color"){
-   Captions::inkColor=a[3]=="blue"?0xff8edaffu:a[3]=="yellow"?0xffffe277u:a[3]=="green"?0xff97ffbbu:0xffffffffu;
+  if(arg=="color"||arg=="background"){
+   bool bg=arg=="background";
+   auto color=a[3]=="blue"?(bg?0xff104879u:0xff8edaffu):a[3]=="yellow"?0xffffe277u:a[3]=="green"?0xff97ffbbu:a[3]=="black"?0xff070d16u:0xffffffffu;
+   (bg?Captions::background:Captions::inkColor)=color;
+   if(Captions::background==Captions::inkColor)(bg?Captions::inkColor:Captions::background)=color==0xff070d16u?0xffffffffu:0xff070d16u;
+   Captions::render(1.f);
    done("true");return;
   }
   if(arg=="clear"){Captions::clear();done("true");return;}
@@ -1090,6 +1134,12 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
+ if(op=="taskGuard"){
+  if(!guardTask(arg=="begin")){bad("Manual input monitoring unavailable.");return;}
+  if(arg=="begin")takenOver=false;
+  done("true");return;
+ }
+ if(op=="arm"&&takenOver){bad("You took over. Task cancelled.");return;}
  if(op=="arm"){LASTINPUTINFO info{sizeof info};armed=GetLastInputInfo(&info);armedAt=info.dwTime;}
  if(op=="stop"){if(arg=="all")endWatch();armed=false;halt();}
  if(op=="preview"){
@@ -1269,6 +1319,21 @@ void bridge(const char* id,const char* raw,void*){
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
  }
+ if(op=="act"&&kind=="folder"){
+  // One literal leaf under a known folder. Never invoke a shell or replace anything.
+  if((a[5]!="documents"&&a[5]!="downloads")||value.empty()||value.size()>64||value.back()==' '||
+     value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-")!=string::npos){
+   bad("Choose a simple folder name in Documents or Downloads.");return;
+  }
+  PWSTR base=nullptr;
+  if(FAILED(SHGetKnownFolderPath(a[5]=="documents"?FOLDERID_Documents:FOLDERID_Downloads,0,nullptr,&base))){
+   bad("Folder unavailable.");return;
+  }
+  wstring path=wstring(base)+L"\\"+wide(value);CoTaskMemFree(base);
+  LASTINPUTINFO info{sizeof info};if(!GetLastInputInfo(&info)||info.dwTime!=armedAt){bad("Input changed. Folder cancelled.");return;}
+  if(!CreateDirectoryW(path.c_str(),nullptr)){bad("Could not create that folder. Check its name and whether it already exists.");return;}
+  done("true");return;
+ }
  if(op=="act"&&kind=="switch"){
   HWND destination=windowForSwitch(value);
   if(!destination){bad("Use a unique open window title. Say list windows.");return;}
@@ -1355,6 +1420,8 @@ void bridge(const char* id,const char* raw,void*){
  if(at&&(x<0||x>=1000||y<0||y>=1000||!hit(p))){bad("That spot is covered. Move the panel or window and try again.");return;}
  bool invoke=kind=="click"&&a[7]=="invoke";
  AccessibleAction pattern;
+ Com<IUIAutomationValuePattern> field;
+ bool form=kind=="type"&&a[10]=="form";
  if(op=="mark"){
  releaseField();
  if(invoke&&!buttonPattern(p,value,true,pattern)){
@@ -1368,6 +1435,7 @@ void bridge(const char* id,const char* raw,void*){
   if(kind!="scroll"||a[11]!="instant")mark(p,a[8],value,atoi(a[9].c_str()));
  }
  else if(FAILED(ua->GetFocusedElement(&proposedField))||!proposedField){bad("Focus an editable control first.");return;}
+ if(form&&emptyField(proposedField,field)){done(quote("draft"));return;}
  done("true");return;
  }
  if(!at){
@@ -1375,6 +1443,7 @@ void bridge(const char* id,const char* raw,void*){
  if(!proposedField||FAILED(ua->GetFocusedElement(&now.p))||!now.p||
  FAILED(ua->CompareElements(proposedField,now.p,&equal))||!equal){
  releaseField();bad("The focused control changed. Ask again.");return;}
+ if(form&&!emptyField(now.p,field)){releaseField();bad("The field changed. Check it and ask again.");return;}
  releaseField();
  }
  if(at&&kind!="scroll"){
@@ -1392,14 +1461,19 @@ void bridge(const char* id,const char* raw,void*){
  if(!GetLastInputInfo(&finalInput)||finalInput.dwTime!=armedAt||GetForegroundWindow()!=bound){
  bad("Input or focus changed. Nothing sent.");return;}
  bool ok=false;
- if(invoke){
+ if(invoke&&pattern.pointer)forgetInvoke();
+ if(invoke&&!pattern.pointer){
   forgetInvoke();ticket++;
   if(FAILED(pattern.run())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
   completedTicket=ticket-1; // Observation only. Never re-arm a consumed action.
   if(!reduced&&bound==GetForegroundWindow()&&same())mark(p,"","",0,true);
   done("true");return;
  }
- if(kind=="type")ok=sendText(wide(value));
+ if(form){
+  auto words=wide(value);
+  BSTR text=SysAllocStringLen(words.data(),UINT(words.size()));
+  ok=text&&SUCCEEDED(field->SetValue(text));SysFreeString(text);
+ }else if(kind=="type")ok=sendText(wide(value));
  else if(kind=="key")ok=keyInput(value);
  else if(at&&kind!="point"&&SetCursorPos(p.x,p.y)&&hit(p)){
  INPUT in[4]{};for(auto& e:in)e.type=INPUT_MOUSE;
@@ -1420,6 +1494,16 @@ void bridge(const char* id,const char* raw,void*){
  done("true");
 }
 LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
+ if(msg==WM_INPUT&&guarding){
+  RAWINPUT input{};UINT size=sizeof(input);
+  auto read=GetRawInputData((HRAWINPUT)l,RID_INPUT,&input,&size,sizeof(RAWINPUTHEADER));
+  if(read==UINT(-1)||(input.header.dwType==RIM_TYPEKEYBOARD&&!(input.data.keyboard.Flags&RI_KEY_BREAK))||
+     (input.header.dwType==RIM_TYPEMOUSE&&(input.data.mouse.lLastX||input.data.mouse.lLastY||
+        (input.data.mouse.usButtonFlags&~(RI_MOUSE_LEFT_BUTTON_UP|RI_MOUSE_RIGHT_BUTTON_UP|RI_MOUSE_MIDDLE_BUTTON_UP))))){
+   takenOver=true;halt();event("takeover");
+  }
+  return DefWindowProcW(h,msg,w,l);
+ }
  static UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
  if(msg==WM_WTSSESSION_CHANGE&&(w==WTS_SESSION_LOCK||w==WTS_REMOTE_DISCONNECT||w==WTS_CONSOLE_DISCONNECT)){
  Captions::clear();KillTimer(bar,11);locked=true;Background::history.clear();endWatch();layouts.clear();minimized.clear();badges.clear();pixels.clear();boundTitle.clear();target=nullptr;
@@ -1437,7 +1521,7 @@ LRESULT CALLBACK windowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
  if(msg==WM_DEVICECHANGE&&sheet)event("inputsChanged");
  if(msg==WM_TIMER&&w==13){Captions::tick();return 0;}
  if(msg==WM_MOVE&&dock&&compactNative)placeDock();
- if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{++micEpoch;listening=false;Captions::clear();halt();event("stop");}return 0;}
+ if(msg==WM_HOTKEY){if(w==4||w==3){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event(w==4?"preferences":"toggleMic");return 0;}if(w==1&&!guarding&&!listening){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);event("focus");}else{++micEpoch;listening=false;Captions::clear();halt();event("stop");}return 0;}
  if(msg==WM_TIMER&&w==12){Captions::clear();return 0;}
  if(msg==WM_TIMER&&w==11){
   if(GetAsyncKeyState(VK_LBUTTON)>=0){KillTimer(bar,11);return 0;}

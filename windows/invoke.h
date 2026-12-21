@@ -1,12 +1,13 @@
 // Use the named accessible control at the reviewed point. Labels inside a
 // button often hit its Text child. Never guess coordinates or retry an input.
 IUIAutomationElement* invokeTarget=nullptr;
-bool invokeSelection=false;
+bool invokeSelection=false,invokePointer=false;
 void forgetInvoke(){
  if(invokeTarget)invokeTarget->Release();
  invokeTarget=nullptr;invokeSelection=false;
 }
 struct AccessibleAction {
+ bool pointer=false;
  Com<IUIAutomationInvokePattern> invoke;
  Com<IUIAutomationSelectionItemPattern> select;
  HRESULT run(){return invoke.p?invoke->Invoke():select.p?select->Select():E_FAIL;}
@@ -35,11 +36,18 @@ bool buttonPattern(POINT p,const string& label,bool review,AccessibleAction& pat
    }else{
     if(type!=UIA_ButtonControlTypeId&&type!=UIA_HyperlinkControlTypeId&&type!=UIA_MenuItemControlTypeId)return false;
     if(FAILED(el->GetCurrentPatternAs(UIA_InvokePatternId,IID_IUIAutomationInvokePattern,
-       (void**)&pattern.invoke.p))||!pattern.invoke.p)return false;
+       (void**)&pattern.invoke.p))||!pattern.invoke.p){
+     // Never retry an Invoke failure by clicking. Only use a verified,
+     // named navigation button that exposes no automation pattern.
+     if(type!=UIA_ButtonControlTypeId||pattern.invoke.p||
+        (label!="Back"&&label!="Forward"&&label!="Search"&&label!="Home"&&
+         label!="Next page"&&label!="Previous page"&&label!="Refresh"))return false;
+     pattern.pointer=true;
+    }
    }
-   if(review){invokeTarget=el.p;el.p=nullptr;invokeSelection=selection;return true;}
+   if(review){invokePointer=pattern.pointer;invokeTarget=el.p;el.p=nullptr;invokeSelection=selection;return true;}
    BOOL equal=FALSE;
-   return invokeTarget&&selection==invokeSelection&&SUCCEEDED(ua->CompareElements(el.p,invokeTarget,&equal))&&equal;
+   return invokeTarget&&invokePointer==pattern.pointer&&selection==invokeSelection&&SUCCEEDED(ua->CompareElements(el.p,invokeTarget,&equal))&&equal;
   }
   if(!parents.p&&(FAILED(ua->get_ControlViewWalker(&parents.p))||!parents.p))return false;
   IUIAutomationElement* parent=nullptr;

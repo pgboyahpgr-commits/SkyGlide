@@ -1,0 +1,69 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const openVoice=require('../ui/realtime')
+function setup(){
+ let socket
+ const sent=[],heard=[],errors=[]
+ let starts=0,interrupts=0
+ class Mock{
+  constructor(url,protocols){
+   assert.equal(new URL(url).hostname,'api.openai.com')
+   assert.ok(protocols[1].endsWith('ek_dummy_session'))
+   socket=this;this.readyState=1;this.bufferedAmount=0
+  }
+  send(data){sent.push(JSON.parse(data))}
+  close(){this.readyState=3}
+ }
+ const live=openVoice('ek_dummy_session',{ready(){starts++},interrupt(){interrupts++},heard:v=>heard.push(v),error:v=>errors.push(v)},Mock)
+ const emit=(type,fields)=>socket.onmessage?.({data:JSON.stringify({type,...fields})})
+ const frame='A'.repeat(2560)
+ live.append(frame)
+ assert.equal(sent.length,0)
+ emit('session.created')
+ assert.equal(sent[0].session.audio.input.format.rate,24000)
+ assert.equal(starts,0)
+ emit('session.updated')
+ assert.equal(starts,1)
+ const begin=item_id=>{
+  emit('input_audio_buffer.speech_started',{item_id})
+  emit('input_audio_buffer.committed',{item_id})
+  assert.equal(sent.at(-1).response.metadata.utterance,item_id)
+ }
+ const words=(item_id,transcript)=>emit('conversation.item.input_audio_transcription.completed',{item_id,transcript})
+ const done=(utterance,command,status='completed')=>emit('response.done',{response:{metadata:{utterance},status,output:[{type:'function_call',name:'control',call_id:'one',arguments:JSON.stringify({command})}]}})
+ return {live,frame,socket,sent,heard,errors,begin,done,words,emit,interrupts:()=>interrupts}
+}
+test('live audio starts after negotiation, stops on overload and never retries',()=>{
+ const {live,frame,socket,sent,errors}=setup()
+ live.append(frame)
+ assert.equal(sent.at(-1).audio,frame)
+ socket.bufferedAmount=40000;live.append(frame);live.append(frame)
+ assert.equal(errors.length,1)
+ assert.equal(socket.readyState,3)
+ assert.equal(sent.length,2)
+})
+test('require a matching transcript and completed command in either event order',()=>{
+ const {live,begin,done,words,heard}=setup()
+ begin('a');words('a','Open Calculator.');done('a','Open calculator');done('a','Open calculator')
+ begin('b');done('b','Click Pay');words('b','Click Search')
+ begin('c');done('c','Open Paint');words('c','open paint')
+ begin('d');words('d','Click Search');done('d','Click Search','cancelled')
+ assert.deepEqual(heard,['Open Calculator.','','open paint',''])
+ live.close()
+})
+test('new speech, foreground change, and stop invalidate older results',()=>{
+ const {live,begin,done,words,heard,interrupts}=setup()
+ begin('a');words('a','Click Search');begin('b');done('a','Click Search')
+ words('b','Stop!');done('b','Click Search')
+ begin('c');live.discard();words('c','Open Paint');done('c','Open Paint')
+ begin('d');live.close();words('d','Open Paint');done('d','Open Paint')
+ assert.deepEqual(heard,['stop'])
+ assert.equal(interrupts(),4)
+})
+test('reject permanent keys and keep server error data private',()=>{
+ assert.throws(()=>openVoice('sk_example',{},class {}),/temporary/)
+ const {emit,errors}=setup()
+ emit('error',{error:{code:'insufficient_quota',message:'private data'}})
+ assert.match(errors[0],/limit reached/)
+ assert.ok(!errors[0].includes('private'))
+})

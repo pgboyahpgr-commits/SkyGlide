@@ -33,6 +33,7 @@ with sync_playwright() as pw:
         if(op==='speechProfiles')return [['en-IN','English (India)'],['en-US','English (United States)']]
         if(op==='launched')return window.waitLaunch?false:'9:42'
         if(op==='placed')return true
+        if(op==='mark'&&window.form&&rest.at(-1)==='form')return 'draft'
         if(op==='emptyNote')return window.blank?81:0
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
         if(op==='savePersonal')prefs=arg
@@ -360,6 +361,29 @@ with sync_playwright() as pw:
     assert act_count()==before
     submit("Share window")
     expect(el("message")).to_contain_text("Enable Window previews")
+    page.evaluate("window.noFocus=false;window.form=true")
+    submit("Type London")
+    expect(el("message")).to_have_text("Input sent.")
+    assert act_count()==before+1
+    submit("Change the background color to blue")
+    assert page.evaluate("calls.some(c=>c.join('|')==='caption|background|blue')")
+    submit("Create a folder called Sketches in Documents")
+    assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1).slice(2,5)") == ["folder","Sketches","documents"]
+    before=act_count()
+    page.evaluate("window.finish=null;window.hold=true;window.answer={command:'open calculator'}")
+    submit("Help me calculate")
+    page.wait_for_function("()=>!!window.finish")
+    page.evaluate("signal('takeover','');window.hold=false;finish()")
+    expect(el("message")).to_contain_text("took over")
+    assert act_count()==before
+    el("gear").click()
+    page.evaluate("document.querySelector('#pace').value='Deliberate'")
+    el("done").click()
+    submit("Open Calculator then maximize")
+    expect(el("label")).to_have_text("Working")
+    page.evaluate("signal('focus','')")
+    page.wait_for_timeout(520)
+    assert act_count()==before
     assert not errors, errors
     browser.close()
     print("PASS onboarding, speech profiles, multi-step plans, target checks, approval, cancellation, stale replies, labels, logout")

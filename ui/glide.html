@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src wss://api.openai.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>SkyGlide</title>
 <style>
 :root{font:15px/1.48 "Segoe UI Variable","Segoe UI",sans-serif;color:#142b43;background:#f9fcff;--blue:#085f85;--stroke:#dce6ed}
@@ -132,6 +132,9 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 #preview:not([hidden])~.row{flex-wrap:wrap}
 #details #approve{padding:8px 12px}
 @media(prefers-reduced-motion:reduce){#sharing{animation:none}}
+#settings .advanced{display:block}#settings summary{cursor:pointer;font-weight:600}
+.advanced textarea,.advanced input,.advanced select{display:block;margin:8px 0;width:100%;font:inherit;border-radius:10px;background:#f4f9fc;color:#142942;border:1px solid #bbd5e2;padding:9px}
+.advanced textarea{resize:vertical}.advanced small{margin-top:6px}
 </style>
 <section id="setup" class="sheet">
 <header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
@@ -166,13 +169,20 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <div class="row"><button id="meterOnly">Test input level</button><button id="playback">Test system audio</button></div>
 <small>Level tests last six seconds. System audio only measures playback and never sends commands.</small></div>
 <small>For longer requests you can also turn the mic off, focus the command field and press Win + H. Windows voice typing may use online speech. Check the text and press Enter.</small>
+<details class="tile advanced"><summary>Action speed &amp; instructions</summary>
+<label>Action speed<select id="pace"><option>Deliberate</option><option selected>Balanced</option><option>Fast</option></select></label>
+<label>Custom instructions<textarea rows="3" id="guidance" maxlength="420" placeholder="For example, keep answers short."></textarea></label>
+<small>Saved on this PC and shared with ChatGPT for planning. Leave out personal information and secrets.</small></details>
+<details class="tile advanced"><summary>Realtime voice · optional API preview</summary>
+<small>Separate API charges apply. Enter a temporary OpenAI client secret to send live microphone audio to OpenAI for the next session. Tap the mic to start. Stop ends the connection. Never enter an API key.</small>
+<label>One-session client secret<input id="temporary" type="password" maxlength="2048" autocomplete="off" placeholder="ek_…"></label></details>
 <label class="tile"><div><strong>Commands only</strong><small>Limit recognition to familiar shortcuts like “Open Calculator” and “Snap left”. Turn this off to dictate questions.</small></div><input type="checkbox" id="commandsOnly"></label>
 <div class="tile"><div><strong>Automatic navigation</strong><small>Chain up to eight steps with “then”. Sensitive actions pause for review. Press Esc twice to stop.</small></div></div>
 <label class="tile"><div><strong>Continuous listening</strong><small>Say a command or question. Start other requests with “Hey SkyGlide”. Say “Stop” to finish.</small></div><input type="checkbox" id="continuous"></label>
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Window previews</strong><small>Say “Share window” followed by a question. Check the image before you send it.</small></div><input type="checkbox" id="images"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
-<div class="tile inputCard"><strong>Updates · RC21</strong>
+<div class="tile inputCard"><strong>Updates · RC22</strong>
 <div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
 <div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
 <small id="updateState" role="status">Installation requires your confirmation.</small>

@@ -323,6 +323,8 @@ function voiceRequest(raw){
  if(!body||body.length>4096||/[\x00-\x1f]/.test(body))return ''
  if(address.test(words))return body
  const q=body.replace(/^(?:(?:could|would|can) you )?(?:please )?/i,'')
+ if(/^(?:create|make) (?:a )?(?:new )?folder /i.test(q))return body
+ if(/^(?:(?:set|change) (?:the )?)?(?:cursor speed|(?:background|label|text) colou?r) /i.test(q))return body
  if(/^watch (?:this |the )?window$/i.test(q))return body
  if(/^close (?:the )?(?:calculator|calc|notepad|paint|settings|spotify)(?: app| window)?$/i.test(q))return body
  if(/^(?:send (?:this |the )?(?:email|mail|message)|close (?:this |the )?(?:window|app)|(?:set |start )?(?:a |an )?timer\b)/i.test(q))return body

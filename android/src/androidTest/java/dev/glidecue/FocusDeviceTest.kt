@@ -20,7 +20,7 @@ class FocusDeviceTest {
         val before = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         val scenario: ActivityScenario<Main> = ActivityScenario.launch(Main::class.java)
         try {
-            ui.onNodeWithContentDescription("Settings").performClick()
+            ui.onNodeWithContentDescription("Settings").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.onNodeWithText("Phone tools", substring = true).performScrollTo().performClick()
             ui.onNodeWithText("Plan a focus session").performScrollTo().performClick()
             ui.onNodeWithText("Try a 25-minute session").performScrollTo().performClick()

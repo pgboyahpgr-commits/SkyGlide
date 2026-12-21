@@ -2,7 +2,7 @@
 namespace Captions {
 using namespace Gdiplus;
 Ink::Layer surface;
-ARGB inkColor=0xffffffffu;
+ARGB inkColor=0xffffffffu,background=0xf8070d16u;
 wstring leftLabel,rightLabel,note;
 ULONGLONG started=0;
 POINT origin{};
@@ -22,7 +22,7 @@ bool render(float progress){
  Graphics g(&bmp);
  g.Clear(Color(0,0,0,0));g.SetSmoothingMode(SmoothingModeAntiAlias);
  g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
- SolidBrush black(Color(248,7,13,22)),white{Color(inkColor)};
+ SolidBrush black{Color(background)},white{Color(inkColor)};
  Pen line(Color(245,7,13,22),2.f);
  StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
  fmt.SetFormatFlags(StringFormatFlagsNoWrap);fmt.SetTrimming(StringTrimmingEllipsisCharacter);
