@@ -1,8 +1,34 @@
 #include "../windows/voice/audio_frames.h"
+#include "../windows/voice/native_pcm.h"
 #include <cassert>
+#include <vector>
 #include <iostream>
 using D=VoiceCapture::Detector;
 int main(){
+ for(unsigned rate:{8000u,16000u,44100u,48000u,96000u}){
+  for(unsigned target:{16000u,24000u}){
+   VoiceCapture::NativePcm pcm;
+   assert(pcm.configure(rate,target,2,4,true));
+   float channel[]={0.f,.25f};
+   int n=0;
+   for(unsigned i=0;i<3*rate;i++)pcm.packet((unsigned char*)channel,1,[&](short v){assert(v==8192);++n;});
+   assert(n==int(3*target));
+   pcm.packet(nullptr,rate,[&](short v){assert(!v);++n;});
+   assert(n==int(4*target));
+  }
+ }
+ VoiceCapture::NativePcm mix;
+ assert(!mix.configure(0,16000,1,4,true));
+ assert(mix.configure(48000,16000,1,3,false));
+ unsigned char packed[]={0,0,192,0,0,192,0,0,192};
+ int measured=0;mix.packet(packed,3,[&](short v){measured=v;});assert(measured==-16384);
+ using Signal=VoiceCapture::StartupSignal;
+ Signal live;
+ for(int i=0;i<799;i++)assert(live.frame(0)==Signal::none);
+ assert(live.frame(0)==Signal::missing);
+ assert(live.frame(60)==Signal::restored);
+ for(int i=0;i<180000;i++)assert(live.frame(0)==Signal::none);
+ std::cout<<"PASS native PCM, three-second samples, dead stereo channel and 30 minutes of silence after speech\n";
  short softPCM[160*100]{};
  assert(VoiceCapture::inputScale(softPCM,16000)==0);
  std::fill_n(softPCM,16000,short(240));

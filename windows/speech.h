@@ -1,5 +1,6 @@
 // Optional local servers. Audio never touches disk and redirects are forbidden.
 #include "voice/capture_watch.h"
+#include "voice/native_pcm.h"
 #include "voice/audio_frames.h"
 namespace Speech {
 string request(bool decode,string body,int generation){
@@ -37,11 +38,15 @@ bool play(const string& wave,int gen){
  }
  return fmt&&data&&gen==epoch&&PlaySoundA(wave.data(),nullptr,SND_MEMORY|SND_SYNC|SND_NODEFAULT);
 }
-string multipart(const string& pcm,const string& language){
+string makeWave(const string& pcm){
  string wav="RIFF";
  auto word=[&](DWORD value,int count=4){wav.append((const char*)&value,count);};
  word(36+pcm.size());wav+="WAVEfmt ";word(16);word(1,2);word(1,2);
  word(16000);word(32000);word(2,2);word(16,2);wav+="data";word(pcm.size());wav+=pcm;
+ return wav;
+}
+string multipart(const string& pcm,const string& language){
+ string wav=makeWave(pcm);
  string part="--SkyGlideAudioBoundary\r\nContent-Disposition: form-data; name=\"";
  return part+"language\"\r\n\r\n"+language+"\r\n"+part+"response_format\"\r\n\r\njson\r\n"+
    part+"file\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n"+wav+"\r\n--SkyGlideAudioBoundary--\r\n";
@@ -109,14 +114,33 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  if(FAILED(hr=device->QueryInterface(IID_IMMEndpoint,(void**)&endpoint.p))||
     FAILED(hr=endpoint->GetDataFlow(&flow))||flow!=(playback?eRender:eCapture))return failed();
  if(id!=micEpoch)return Start::handled;
+ VoiceCapture::NativePcm converter;
+ bool native=false;
  auto begin=[&](bool processing,const VoiceCapture::Watch* startup=nullptr)->HRESULT{
   auto active=[&](){return id==micEpoch&&(!startup||!startup->expired(GetTickCount64()));};
   if(!active())return HRESULT_FROM_WIN32(ERROR_CANCELLED);
   if(capture.p){capture->Release();capture.p=nullptr;}
   if(client.p){client->Release();client.p=nullptr;}
   if(FAILED(hr=device->Activate(IID_IAudioClient2,CLSCTX_INPROC_SERVER,nullptr,(void**)&client.p))||
-     (processing&&FAILED(hr=client->SetClientProperties(&props)))||
-     FAILED(hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,0,0,&fmt,nullptr))||
+     (processing&&FAILED(hr=client->SetClientProperties(&props))))return hr;
+  WAVEFORMATEX* mix=nullptr;
+  native=false;
+  // Prefer the endpoint's actual channels and sample rate. A Windows
+  // conversion path remains available for other formats and loopback.
+  if(!playback&&SUCCEEDED(client->GetMixFormat(&mix))&&mix){
+   unsigned tag=mix->wFormatTag;
+   if(tag==WAVE_FORMAT_EXTENSIBLE&&mix->cbSize>=22)
+    tag=reinterpret_cast<WAVEFORMATEXTENSIBLE*>(mix)->SubFormat.Data1;
+   unsigned width=mix->wBitsPerSample/8;
+   native=(tag==WAVE_FORMAT_PCM||tag==WAVE_FORMAT_IEEE_FLOAT)&&
+    mix->wBitsPerSample==width*8&&mix->nBlockAlign==width*mix->nChannels&&
+    converter.configure(mix->nSamplesPerSec,fmt.nSamplesPerSec,mix->nChannels,width,tag==WAVE_FORMAT_IEEE_FLOAT);
+  }
+  if(!native)converter.configure(fmt.nSamplesPerSec,fmt.nSamplesPerSec,1,2,false);
+  hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,native?DWORD(AUDCLNT_STREAMFLAGS_EVENTCALLBACK):flags,
+                        0,0,native?mix:&fmt,nullptr);
+  if(mix)CoTaskMemFree(mix);
+  if(FAILED(hr)||
      FAILED(hr=client->SetEventHandle(signal))||
      FAILED(hr=client->GetService(IID_IAudioCaptureClient,(void**)&capture.p)))return hr;
   // A slow driver activation must not start a replacement capture after
@@ -170,41 +194,38 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
     break;
    }
    if(status&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY){
-    used=0;invalidate();
+    used=0;converter.reset();invalidate();
    }
    const bool silent=status&AUDCLNT_BUFFERFLAGS_SILENT;
    if(!silent&&!bytes){
     capture->ReleaseBuffer(frames);ok=false;break;
    }
-   // Certain communications DSPs deliver endless zero-valued packets.
-   // After five seconds of digital zero at startup, reopen the SAME endpoint
-   // once without driver effects. Never switch a muted input to another mic.
-   if(processing&&!hadSignal&&!playback){
-    if(!silent)for(UINT32 j=0;j<frames;++j){
-     if(abs(int(reinterpret_cast<short*>(bytes)[j]))>8){hadSignal=true;break;}
-    }
-    silentFrames+=frames;
+   if(health.packet(now,frames)){
+    post("micReady",processing?"communications":"shared",id);
+    if(diagnostic&&native)post("inputFormat",to_string(converter.rate)+" Hz · "+to_string(converter.channels)+" ch",id);
    }
-   if(health.packet(now,frames))post("micReady",processing?"communications":"shared",id);
-   for(UINT32 i=0;i<frames&&id==micEpoch;i++){
-    frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
+   converter.packet(silent?nullptr:bytes,frames,[&](short sample){
+    if(id!=micEpoch)return;
+    if(abs(int(sample))>8)hadSignal=true;
+    if(!hadSignal)++silentFrames;
+    frame[used++]=sample;
     if(used==fmt.nSamplesPerSec/100){consume(frame,used*sizeof(short));used=0;}
-   }
+   });
    if(FAILED(hr=capture->ReleaseBuffer(frames))){ok=false;break;}
-   if(processing&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*5)break;
+   if(processing&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*2)break;
   }
   // Some drivers return success from Start() but never produce PCM with
   // communications effects. Wait for packets first, then retry once on the
   // same opened IMMDevice without renewing the original startup deadline.
-  const bool mutedGraph=processing&&!playback&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*5;
+  const bool mutedGraph=processing&&!playback&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*2;
   if(ok&&id==micEpoch&&(mutedGraph||health.retryPlain(GetTickCount64(),processing,true))){
-   if(mutedGraph){used=0;invalidate();}
+   if(mutedGraph){used=0;converter.reset();invalidate();}
    if(FAILED(hr=client->Stop())){ok=false;break;}
    running=false;
    processing=false;
    if(FAILED(hr=begin(processing,&health))){ok=false;break;}
    running=true;
-   if(mutedGraph)post("inputQuiet","Windows sent silence. Retrying this mic without audio effects.",id);
+   if(mutedGraph&&diagnostic)post("inputFormat","Retrying the same input without effects…",id);
   }
  }
  invalidate();
@@ -221,7 +242,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
 }
 // Thirty-two 10 ms buffers leave room for scheduling jitter. Allow one
 // transcription at a time. Drop overlapping audio instead of queuing commands.
-void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small,UINT pinned=WAVE_MAPPER,bool meterOnly=false,bool playback=false,bool streaming=false){
+void listen(int id,string language,bool embedded,bool diagnostic,string choice,bool small,UINT pinned=WAVE_MAPPER,bool meterOnly=false,bool playback=false,bool streaming=false,bool sampleTest=false){
  shared_ptr<LocalVoice::Decoder> engine;
  if(embedded){
   engine=make_shared<LocalVoice::Decoder>(id,small);
@@ -249,7 +270,11 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   pending->set_value(complete);
   pending.reset();
  };
- unsigned index=0,quiet=0,filled=0;
+ unsigned index=0,filled=0;
+ VoiceCapture::StartupSignal presence;
+ string sample;
+ if(sampleTest)sample.reserve(96000);
+ struct ClearSample {string& pcm;~ClearSample(){SecureZeroMemory(pcm.data(),pcm.size());}} erase{sample};
  BYTE packet[1920]{}; // four 10 ms frames of 24 kHz mono PCM16
 
  auto invalidate=[&](){
@@ -262,8 +287,19 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  auto consume=[&](const short* samples,DWORD length){
   int peak=0;
   for(unsigned i=0;i<length/sizeof(short);++i)peak=max(peak,abs(int(samples[i])));
-  if(peak>8)quiet=0;
-  else if(++quiet==500&&!playback)post("inputQuiet","No signal for 5 seconds. Check mute, input volume and the selected microphone.",id);
+  if(sampleTest){
+   if(sample.size()>=96000)return;
+   sample.append((const char*)samples,length);
+   if(sample.size()==96000){
+    auto wav=makeWave(sample);
+    post("sample",b64((BYTE*)wav.data(),DWORD(wav.size())),id);
+    SecureZeroMemory(wav.data(),wav.size());
+   }
+  }else if(!playback){
+   auto signalState=presence.frame(peak);
+   if(signalState==VoiceCapture::StartupSignal::missing)post("inputQuiet","Check mute or choose another input.",id);
+   if(signalState==VoiceCapture::StartupSignal::restored)post("inputRestored","",id);
+  }
   if(streaming){
    if(length!=480||id!=micEpoch)return;
    memcpy(packet+filled,samples,length);filled+=length;

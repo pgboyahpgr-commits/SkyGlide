@@ -239,6 +239,11 @@ with sync_playwright() as pw:
     expect(el("mic")).to_have_accessible_name("Microphone")
     assert act_count()==4
     el("gear").click()
+    el("sample").click()
+    assert page.evaluate("calls.at(-1)[2]==='sample'")
+    page.evaluate("signal('check:sample','')")
+    expect(el("meter")).to_contain_text("Silence recorded")
+    assert act_count()==4
     el("meterOnly").click()
     page.evaluate("signal('check:level','80')")
     assert el("level").evaluate("e=>e.value") == 80
@@ -387,9 +392,18 @@ with sync_playwright() as pw:
     el("gear").click()
     page.evaluate("document.querySelector('#pace').value='Deliberate'")
     el("done").click()
-    submit("Open Calculator then maximize")
-    expect(el("label")).to_have_text("Working")
-    page.evaluate("signal('focus','')")
+    # Simulate loss of focus during the delay in a single browser turn.
+    # A slow remote Playwright round trip may exceed the entire delay.
+    page.evaluate("""async () => {
+      for(let i=0;i<20;i++){
+        const field=document.getElementById('command')
+        field.value='Open Calculator then maximize'
+        document.getElementById('composer').requestSubmit()
+        await Promise.resolve()
+        if(document.getElementById('label').textContent!=='Working')throw Error('not working')
+        signal('focus','')
+      }
+    }""")
     page.wait_for_timeout(520)
     assert act_count()==before
     el("gear").click()

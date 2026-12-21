@@ -255,7 +255,7 @@ UINT defaultInput(){
  }
  return preferredInput();
 }
-void testLevel(int id,UINT device,bool playback);
+void testLevel(int id,UINT device,bool playback,bool sampleTest);
 // SAPI audio input tokens already bind a device. Setting their ID a second
 // time can return SPERR_ALREADY_INITIALIZED (0x80045002). Select by identity
 // before calling SetInput. A pinned device may never fall back to another mic.
@@ -302,10 +302,10 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
   post("micError","Could not initialize Windows speech. Restart SkyGlide.",id);return;
  }
  struct Apartment{~Apartment(){CoUninitialize();}} apartment;
- if(diagnostic&&engine=="playback"){testLevel(id,WAVE_MAPPER,true);return;}
+ if(diagnostic&&engine=="playback"){testLevel(id,WAVE_MAPPER,true,false);return;}
  UINT device=defaultInput();
  // A modern WASAPI endpoint can exist even when the legacy mapper is empty.
- if(!waveInGetNumDevs()&&(!selection.empty()||(engine!="realtime"&&engine!="meter"&&!useLocalCapture()))){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
+ if(!waveInGetNumDevs()&&(!selection.empty()||(engine!="realtime"&&engine!="meter"&&engine!="sample"&&!useLocalCapture()))){post("micRetry","No input. Connect a microphone or check Windows Sound.",id);return;}
  if(!selection.empty()){
   // Endpoint identity survives device renumbering and duplicate headset names.
   // A legacy index/name is accepted only if the name is unique.
@@ -323,7 +323,7 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
    post("micRetry","Selected microphone unavailable. Reconnect it or choose Automatic.",id);return;
   }
  }
- if(diagnostic&&engine=="meter"){testLevel(id,device,false);return;}
+ if(diagnostic&&(engine=="meter"||engine=="sample")){testLevel(id,selection.empty()?WAVE_MAPPER:device,false,engine=="sample");return;}
  const auto endpoint=endpointID(device);
  if(engine=="realtime"&&!diagnostic){
   if(!selection.empty()&&endpoint.empty()){post("micError","Select an available microphone.",id);return;}
@@ -745,9 +745,9 @@ void localCapture(int id,bool diagnostic,const string& endpoint,const string& pr
  if(!profile.empty())language=profile.substr(6);
  Speech::listen(id,language,true,diagnostic,endpoint,false);
 }
-void testLevel(int id,UINT device,bool playback){
- auto source=playback?wstring{}:endpointID(device);
- Speech::listen(id,"",false,true,utf(source),false,source.empty()?device:WAVE_MAPPER,true,playback);
+void testLevel(int id,UINT device,bool playback,bool sampleTest){
+ auto source=(playback||device==WAVE_MAPPER)?wstring{}:endpointID(device);
+ Speech::listen(id,"",false,true,utf(source),false,source.empty()?device:WAVE_MAPPER,true,playback,false,sampleTest);
 }
 #include "dock.h"
 #include "settings.h"

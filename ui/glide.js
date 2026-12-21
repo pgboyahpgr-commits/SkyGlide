@@ -177,7 +177,51 @@ $('autoUpdate').onchange=()=>{
 
 $('meterOnly').onclick=()=>listen(true,false,'meter')
 $('playback').onclick=()=>listen(true,false,'playback')
+// No files, recognizer or network. Discard playback on Stop, input change
+// or navigation, including while the WebView is still decoding the WAV.
+let replay=null,inputFormat=''
+function endReplay(){
+ const context=replay;replay=null
+ if(context)context.close().catch(()=>{})
+ $('sample').textContent=$('setupSample').textContent='Record & replay 3s'
+}
+$('sample').onclick=$('setupSample').onclick=async()=>{
+ if(replay||mic){await stopMic();feedback('Test stopped');return}
+ try{
+  replay=new AudioContext()
+  replay.resume().catch(()=>{})
+  $('sample').textContent=$('setupSample').textContent='Stop replay test'
+  await listen(true,false,'sample')
+ }catch{endReplay();feedback('Playback unavailable. Try Test input level.')}
+}
+async function replaySample(encoded){
+ if(levelTest!=='sample'||!replay||mic!=='test')return
+ const context=replay,format=inputFormat,highest=peak
+ replay=null
+ const stopped=stopMic()
+ replay=context
+ $('sample').textContent=$('setupSample').textContent='Stop playback'
+ try{
+  await stopped
+  if(context!==replay)return
+  if(!highest){endReplay();feedback('Silence recorded. Check mute and choose an input above.');return}
+  const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
+  const buffer=await context.decodeAudioData(data.buffer)
+  if(replay!==context)return
+  const source=context.createBufferSource()
+  source.buffer=buffer;source.connect(context.destination)
+  source.onended=()=>{
+   if(replay!==context)return
+   endReplay();feedback('Replay finished · peak '+highest+'%'+(format?' · '+format:'')+'. Use Test for speech.')
+  }
+  feedback('Playing back 3 seconds · microphone off')
+  source.start()
+ }catch{if(context===replay){endReplay();feedback('Could not play the sample. Check Windows output.')}}
+}
 function stopMic(){
+ endReplay()
+ inputFormat=''
+
  partialDraft=null
  clearTimeout(clearHint);lastDraft=null
  if(stream){stream.close();stream=null}
@@ -206,6 +250,7 @@ function resume(delay=200){
  resumeTimer=setTimeout(()=>{if(handsFree&&!mic&&!waitingVoice&&page==='bar')listen(false,true)},delay)
 }
 async function listen(test=false,again=false,probe=''){
+ if(probe!=='sample')endReplay()
  if(mic){if(!test)return cancel();await stopMic();feedback(page==='bar'?'Control computer':'Microphone stopped');return}
  if(!again&&(running||review||authBusy))return
  attempts=0
@@ -215,7 +260,9 @@ async function listen(test=false,again=false,probe=''){
  $('mic').innerHTML=stopIcon;$('bar').classList.add('listening')
  $('test').textContent=$('check').textContent='Stop'
  feedback('Starting microphone…')
- if(probe){
+ if(probe==='sample'){
+  timeout=setTimeout(()=>{stopMic();feedback('Sample timed out. Choose another microphone.')},11000)
+ }else if(probe){
   $(probe==='meter'?'meterOnly':'playback').textContent='Stop test'
   timeout=setTimeout(()=>{stopMic();feedback(peak?'Audio detected · peak '+peak+'%':'No signal. Check the selected device and volume.')},6000)
  }else if(test||!handsFree)timeout=setTimeout(()=>{if(mic)window.signal(test?'check:timeout':'timeout','')},30000)
@@ -861,7 +908,7 @@ window.signal=(name,data)=>{
   if(stream){cancel();report(data||'Input changed. Reconnect Realtime voice.','Microphone');return}
   const test=mic==='test',probe=levelTest
   stopMic()
-  if(name==='routeChanged'&&!device){inputs();return listen(test,true,probe)}
+  if(name==='routeChanged'&&!device){inputs();if(probe==='sample')return feedback('Input changed. Start a new sample.');return listen(test,true,probe)}
   const message=data||'Your input changed. Check Settings.'
   if(test)return feedback(message)
   if(device&&/unavailable|disconnected/i.test(message)&&!handsFree)return report(message+' Pick Automatic in Settings.','Microphone')
@@ -871,7 +918,17 @@ window.signal=(name,data)=>{
   resume(Math.min(8000,500*2**Math.min(4,retries++)))
   return
  }
- if(name==='inputQuiet')return feedback(data)
+ if(name==='sample')return replaySample(data)
+ if(name==='inputFormat'&&mic==='test'){
+  inputFormat=data
+  return feedback((levelTest==='sample'?'Speak now · 3 seconds · ':'Listening · ')+data)
+ }
+ if(name==='inputRestored')return feedback(mic==='test'?'Signal restored · speak now':'Listening…')
+ if(name==='inputQuiet'){
+  if(mic==='test')return feedback(data)
+  if(!review&&!running&&!heardSound)listeningHint('Check mute or input')
+  return
+ }
  if(name==='speechUnavailable')name='micError'
  if(name==='micReady'){
   retries=0
