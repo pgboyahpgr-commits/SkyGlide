@@ -25,8 +25,8 @@ class GuideDeviceTest {
             field.assertTextContains("18 times 4")
             field.performImeAction()
             ui.onNodeWithText("18 times 4 = 72").performScrollTo().assertIsDisplayed()
-            field.performScrollTo().performTextReplacement("Open Camera")
-            field.assertTextContains("Open Camera")
+            field.performScrollTo().performTextReplacement("Search for me@example.com")
+            field.assertTextContains("Search for me@example.com")
             // Invoke the button independently of keyboard inset transitions.
             ui.onNodeWithContentDescription("Run").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Confirm").assertExists()

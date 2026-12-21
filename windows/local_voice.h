@@ -2,6 +2,7 @@
 // current directory for the decoder. Portable builds can use Windows speech.
 #include "voice/small_model.h"
 #include <future>
+#include "voice/audio_frames.h"
 namespace LocalVoice {
 wstring path(const wchar_t* name){
  wchar_t exe[32768]{};
@@ -57,6 +58,13 @@ struct Decoder {
  Close close=nullptr;
  mutex exclusive;
  atomic<int> revision{0};
+ // Pack the revision with the pause so a stale worker cannot extend
+ // or shorten the next utterance even if it finishes after cancellation.
+ atomic<unsigned long long> suggestion{0};
+ int pauseHint(){
+  auto value=suggestion.load();
+  return (value>>8)==unsigned(revision.load())?int(value&255):0;
+ }
  int generation;
  explicit Decoder(int id,bool small):generation(id){
   if(!installed()||(small&&!smallAvailable()))return;
@@ -84,6 +92,8 @@ struct Decoder {
   // Decoding may overlap the last part of a pause. Only the capture
   // thread can commit a final transcript, after checking the entire clip.
   if(verdict.valid()&&!stale(&turn)){
+   if(state>0&&language=="en")
+    suggestion=(static_cast<unsigned long long>(version)<<8)|VoiceCapture::pauseFrames(text,state==2);
    try {
     if(verdict.wait_for(chrono::seconds(4))!=future_status::ready||!verdict.get()){
      SecureZeroMemory(text,sizeof text);return;

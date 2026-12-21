@@ -17,7 +17,7 @@ int main(){
    assert(feed(900)==D::idle);
    assert(feed(900)==D::start);
    for(int j=0;j<40;j++)assert(feed(800)==D::more);
-   for(int j=0;j<44;j++){assert(feed(20)==D::more);assert(vad.candidate()==(j==21));}
+   for(int j=0;j<44;j++){assert(feed(20)==D::more);assert(vad.candidate()==(j==17));}
    assert(feed(800)==D::more);assert(!vad.candidate());
    for(int j=1;j<ms/10;j++)assert(feed(0)==D::more);
    assert(feed(0)==D::complete);
@@ -40,6 +40,26 @@ int main(){
  vad=D();
  assert(feed(250)==D::idle);assert(feed(1200)==D::idle);
  assert(feed(1700)==D::start);
+ // Stop can finish early, but a connecting word holds the utterance open.
+ using VoiceCapture::pauseFrames;
+ assert(pauseFrames(" Stop.",true)==36&&pauseFrames("stop",false)==0);
+ assert(pauseFrames("Open Calculator, then...",false)==95);
+ assert(pauseFrames("type stop",true)==0&&pauseFrames("click Send",true)==0);
+ vad=D();
+ for(int i=0;i<40;i++)feed(60);
+ for(int i=0;i<32;i++)feed(550);
+ for(int i=0;i<84;i++){
+  std::fill_n(frame,160,short(60));
+  assert(vad.feed(frame,95)==D::more);
+ }
+ assert(feed(380)==D::more&&vad.quiet==0);
+ for(int i=0;i<64;i++)assert(feed(60)==D::more);
+ assert(feed(60)==D::complete);
+ vad=D();
+ for(int i=0;i<40;i++)feed(60);
+ for(int i=0;i<6;i++)feed(3000);
+ for(int i=0;i<64;i++)feed(60);
+ assert(feed(60)==D::reject);
  // Accelerated frame count equivalent to two hours. This checks detector
  // state only. It cannot test the Windows audio driver or wall-clock uptime.
  vad=D();

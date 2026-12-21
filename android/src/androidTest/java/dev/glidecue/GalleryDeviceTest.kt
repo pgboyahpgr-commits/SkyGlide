@@ -38,7 +38,7 @@ class GalleryDeviceTest {
             ui.onNodeWithText("Set up Glide").assertIsDisplayed()
             ui.onNodeWithText("Choose a model").assertIsDisplayed()
             picture("home")
-            ui.onNode(hasSetTextAction()).performTextReplacement("Open camera")
+            ui.onNode(hasSetTextAction()).performTextReplacement("Search for me@example.com")
             ui.onNodeWithContentDescription("Run").performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText("Confirm").performScrollTo().assertIsDisplayed()
             picture("review")

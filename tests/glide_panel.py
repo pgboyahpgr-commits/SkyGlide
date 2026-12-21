@@ -128,6 +128,13 @@ with sync_playwright() as pw:
     assert act_count() == 1 and page.evaluate("calls.some(c=>c[0]==='act' && c[2]==='open' && c[3]==='calculator')")
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
     page.evaluate("signal('heard','Stop')")
+    submit("Watch this window")
+    expect(el("label")).to_have_text("Live")
+    page.wait_for_function("()=>calls.filter(c=>c[0]==='look'&&c[2]==='local').length>=2")
+    expect(el("approve")).to_be_hidden()
+    el("cancel").click()
+    expect(el("preview")).to_be_hidden()
+    assert not page.evaluate("window.last || document.querySelector('#preview').hasAttribute('src')")
     submit("Share window explain this chart")
     expect(el("approve")).to_have_text("Share once")
     assert not page.evaluate("window.last")
@@ -140,12 +147,12 @@ with sync_playwright() as pw:
     assert page.evaluate("last.Image==='/9j/2Q==' && last.Text==='explain this chart'")
     assert act_count()==1
     submit("Start My Editor")
-    expect(el("approve")).to_be_visible()
-    el("cancel").click()
+    expect(el("approve")).to_be_hidden()
+    assert act_count()==2
     submit("Help me calculate")
     expect(el("approve")).to_be_hidden()
     assert page.evaluate("last.Model==='second' && !JSON.parse(last.Text).labels.length")
-    assert act_count() == 2
+    assert act_count() == 3
     submit("Type my message")
     expect(el("approve")).to_be_visible()
     page.evaluate("signal('target','Other window')")
@@ -159,7 +166,7 @@ with sync_playwright() as pw:
     page.evaluate("window.answer={command:'type secret'}")
     submit("Explain something")
     expect(el("message")).to_contain_text("Unsupported")
-    assert act_count() == 2
+    assert act_count() == 3
     page.set_viewport_size(dict(width=552,height=695))
     el("gear").click()
     expect(el("notice")).to_have_text("Connected to ChatGPT")
@@ -185,11 +192,11 @@ with sync_playwright() as pw:
     assert page.evaluate("JSON.parse(last.Text).labels[0]==='Edit'")
     page.evaluate("window.answer={kind:'click',label:'Edit'}")
     submit("Click Edit")
-    expect(el("approve")).to_be_visible()
+    expect(el("approve")).to_be_hidden()
     assert page.evaluate("calls.some(c=>c[0]==='mark' && c[2]==='click' && c[6]==='invoke')")
     el("command").fill("New request")
     expect(el("approve")).to_be_hidden()
-    assert act_count() == 2
+    assert act_count() == 4
     page.evaluate("window.answer={command:'open calculator',extra:'open camera'}")
     submit("Help me with a calculation")
     expect(el("message")).to_contain_text("No supported step")
@@ -199,13 +206,14 @@ with sync_playwright() as pw:
     expect(el("message")).to_have_text("No recording device")
     el("mic").click()
     page.evaluate("signal('uncertain','Open Calculator')")
-    expect(el("heard")).to_have_text("Please repeat that…")
+    expect(el("command")).to_have_value("Open Calculator")
+    expect(el("heard")).to_contain_text("press Enter")
     page.evaluate("signal('micRetry','Reconnecting')")
     expect(el("mic")).to_have_accessible_name("Stop listening")
     page.wait_for_timeout(800)
     assert page.evaluate("calls.filter(c=>c[0]==='mic').at(-1)[1]==='on'")
     expect(el("approve")).to_be_hidden()
-    assert act_count() == 2
+    assert act_count() == 4
     el("gear").click()
     el("devices").select_option("")
     el("done").click()
@@ -223,7 +231,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('heard','Stop');window.hold=false;finish()")
     page.wait_for_timeout(400)
     expect(el("mic")).to_have_accessible_name("Microphone")
-    assert act_count()==2
+    assert act_count()==4
     el("gear").click()
     el("meterOnly").click()
     page.evaluate("signal('check:level','80')")
@@ -239,8 +247,8 @@ with sync_playwright() as pw:
     el("test").click()
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
-    assert act_count()==2
-    page.evaluate("window.updateTag='v0.12.0-rc.20'")
+    assert act_count()==4
+    page.evaluate("window.updateTag='v0.12.0-rc.22'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()
@@ -257,11 +265,10 @@ with sync_playwright() as pw:
     page.wait_for_function("n=>calls.filter(c=>c[0]==='act').length===n",arg=before+2)
     assert page.evaluate("calls.filter(c=>c[0]==='act').slice(-2).map(c=>c[3])")==["calculator","notepad"]
     submit("Open Calculator and then open WhatsApp")
-    expect(el("message")).to_contain_text("one at a time")
-    assert act_count()==before+2
+    page.wait_for_function("n=>calls.filter(c=>c[0]==='act').length===n",arg=before+4)
     submit("Open WhatsApp")
-    expect(el("approve")).to_be_visible()
-    el("cancel").click()
+    expect(el("approve")).to_be_hidden()
+    assert act_count()==before+5
     el("mic").click()
     page.evaluate("signal('micRetry','Lost input')")
     el("mic").click()

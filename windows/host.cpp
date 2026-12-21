@@ -62,7 +62,8 @@ bool armed=false;
 POINT lastPoint;
 RECT area;
 HWND bound;
-int ticket=0,visionTicket=-1;
+int ticket=0,visionTicket=-1,completedTicket=-1;
+int cursorDuration=0;
 ULONGLONG visionExpiry=0;
 template<class T> struct Com{
  T* p=nullptr;
@@ -286,7 +287,7 @@ HRESULT bindRecordingInput(ISpRecognizer* rec, UINT device){
  }
  return rec->SetInput(audio.p,TRUE);
 }
-void localCapture(int id,bool diagnostic,const string& endpoint);
+void localCapture(int id,bool diagnostic,const string& endpoint,const string& profile);
 bool useLocalCapture();
 void mic(int id,bool diagnostic,string selection,bool continuous,string engine,string profile,bool shortcutsOnly){
  // A rapid stop/start must not compete with the previous recognizer for the input.
@@ -319,8 +320,15 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  }
  if(diagnostic&&engine=="meter"){testLevel(id,device,false);return;}
  const auto endpoint=endpointID(device);
- if(profile.empty()&&!shortcutsOnly&&useLocalCapture()&&(selection.empty()||!endpoint.empty())){
-  localCapture(id,diagnostic,selection.empty()?"":utf(endpoint));return;
+ const bool localProfile=profile=="local:en"||profile=="local:te"||profile=="local:hi";
+ if(localProfile&&(!useLocalCapture()||(!selection.empty()&&endpoint.empty()))){
+  post("micError","Local speech unavailable. Check the speech pack and selected input or choose a Windows speech profile.",id);return;
+ }
+ if(localProfile&&shortcutsOnly){
+  post("micError","Turn off Commands only for local speech or select a Windows speech profile.",id);return;
+ }
+ if((localProfile||profile.empty())&&!shortcutsOnly&&useLocalCapture()&&(selection.empty()||!endpoint.empty())){
+  localCapture(id,diagnostic,selection.empty()?"":utf(endpoint),profile);return;
  }
  string failure;
  {
@@ -542,7 +550,7 @@ namespace Ink {void clear();bool active();}
 #include "observation.h"
 void mark(POINT p,string style,string label,int duration,bool click=false){
  ping=GetTickCount();markPoint=p;ripple=click;
- flightMs=reduced||click?0:clamp(duration,100,400);
+ flightMs=reduced||click?0:clamp(cursorDuration?cursorDuration:duration,100,400);
  shape=style;caption=wide(label).substr(0,60);
  departure=p;
  if(flightMs)GetCursorPos(&departure);
@@ -698,10 +706,11 @@ void halt();
 bool useLocalCapture(){
  return LocalVoice::installed();
 }
-void localCapture(int id,bool diagnostic,const string& endpoint){
+void localCapture(int id,bool diagnostic,const string& endpoint,const string& profile){
  wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
  GetUserDefaultLocaleName(locale,LOCALE_NAME_MAX_LENGTH);
  string language=!_wcsnicmp(locale,L"te",2)?"te":!_wcsnicmp(locale,L"hi",2)?"hi":"en";
+ if(!profile.empty())language=profile.substr(6);
  Speech::listen(id,language,true,diagnostic,endpoint,false);
 }
 void testLevel(int id,UINT device,bool playback){
@@ -775,7 +784,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -991,7 +1000,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="ready"){
   if(!bound||!valid(bound)||bound!=GetForegroundWindow()||boundPid!=processId(bound)||
-     arg!=to_string(ticket)||sensitiveApp(bound)){bad("Focus changed. I stopped the sequence.");return;}
+     (arg!=to_string(ticket)&&!(completedTicket>=0&&ticket==completedTicket+1&&arg==to_string(completedTicket)))||sensitiveApp(bound)){bad("Focus changed. I stopped the sequence.");return;}
   done(IsWindowEnabled(bound)&&!IsHungAppWindow(bound)?"true":"false");return;
  }
  if(op=="placed"){
@@ -1040,6 +1049,14 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="init"){done(quote(sensitiveApp(target)?"Protected window":title(target)));return;}
  if(op=="caption"){
+  if(arg=="speed"){
+   cursorDuration=a[3]=="slow"?400:a[3]=="fast"?100:0;
+   done("true");return;
+  }
+  if(arg=="color"){
+   Captions::inkColor=a[3]=="blue"?0xff8edaffu:a[3]=="yellow"?0xffffe277u:a[3]=="green"?0xff97ffbbu:0xffffffffu;
+   done("true");return;
+  }
   if(arg=="clear"){Captions::clear();done("true");return;}
   if(arg!="write"||!Captions::show(a[3],a[4])){bad("Could not show text on this display.");return;}
   done("true");return;
@@ -1157,7 +1174,34 @@ void bridge(const char* id,const char* raw,void*){
  }
  // Resolve the actual foreground app even if a request beats the polling timer.
  HWND foreground=GetForegroundWindow();
- if(foreground!=bar&&valid(foreground))target=foreground;
+ const bool watching=arg=="image"&&a[3]=="local";
+ if(watching&&!a[4].empty()&&(!bound||bound!=foreground||boundPid!=processId(bound)||
+    a[4]!=to_string((uintptr_t)bound)+":"+to_string(boundPid))){
+  bad("Window changed. Live preview ended.");return;
+ }
+ if(arg=="named"){
+  const string name=a[3];
+  if(name!="calculator"&&name!="paint"&&name!="notepad"&&name!="settings"&&name!="spotify"){
+   bad("Choose the window first.");return;
+  }
+  LASTINPUTINFO before{sizeof before},after{sizeof after};
+  HWND match=nullptr;
+  if(!GetLastInputInfo(&before)){bad("Could not verify input.");return;}
+  for(HWND w:windows())if(appMatches(w,name)&&!GetWindow(w,GW_OWNER)){
+   if(match){bad("Several windows match. Select one and say Close this window.");return;}
+   match=w;
+  }
+  if(!match||!IsWindowEnabled(match)||!appMatches(match,name)){
+   bad("Could not find one open window for this app.");return;
+  }
+  if(!GetLastInputInfo(&after)||before.dwTime!=after.dwTime||foreground!=GetForegroundWindow()){
+   bad("User input detected. Close cancelled.");return;
+  }
+  if(IsIconic(match))ShowWindowAsync(match,SW_RESTORE);
+  if(GetForegroundWindow()!=match)SetForegroundWindow(match);
+  if(GetForegroundWindow()!=match||!appMatches(match,name)){bad("Could not activate that app. Nothing closed.");return;}
+  target=match;arg="basic";
+ }else if(foreground!=bar&&valid(foreground))target=foreground;
  if(!focus()||!region(target,area)){bad("Focus the app you want to work in, then try again.");return;}
  if(sensitiveApp(target)){bad("This app is protected or could not be identified.");return;}
  bound=target;boundPid=processId(bound);boundTitle=title(bound);
@@ -1168,11 +1212,20 @@ void bridge(const char* id,const char* raw,void*){
  if(arg=="image"){
  // Hide both the owned Win32 pill and the composer for our own snapshots.
  bool visible=IsWindowVisible(dock);
- if(visible)ShowWindow(dock,SW_HIDE);
- ShowWindow(bar,SW_HIDE);DwmFlush();
+ if(!watching){
+  if(visible)ShowWindow(dock,SW_HIDE);
+  ShowWindow(bar,SW_HIDE);DwmFlush();
+ }
  vector<RECT> masks;
  if(masksFor(bound,area,masks)&&same()&&GetForegroundWindow()==bound&&!protectedFocus()){
   auto before=masks;
+  if(watching){
+   // Keep Stop usable. Mask our own windows to prevent recursive previews.
+   for(HWND panel:{bar,dock}){
+    RECT box{};
+    if(panel&&IsWindowVisible(panel)&&GetWindowRect(panel,&box))masks.push_back(box);
+   }
+  }
   if(a[3]=="top")masks.push_back({area.left,area.top,area.right,area.top+(area.bottom-area.top)/4});
   if(a[3]=="left")masks.push_back({area.left,area.top,area.left+(area.right-area.left)/3,area.bottom});
   if(a[3]=="right")masks.push_back({area.right-(area.right-area.left)/3,area.top,area.right,area.bottom});
@@ -1183,12 +1236,15 @@ void bridge(const char* id,const char* raw,void*){
      !equal(before.begin(),before.end(),after.begin(),[](const RECT& x,const RECT& y){return EqualRect(&x,&y);})||
      (liveTicket&&!approved(watch)))image.clear();
  }
- ShowWindow(bar,SW_SHOWNOACTIVATE);
- if(visible)placeDock();
+ if(!watching){
+  ShowWindow(bar,SW_SHOWNOACTIVATE);
+  if(visible)placeDock();
+ }
  if(image.empty()){bad("Could not capture this window.");return;}
  }
  if(!same()||GetForegroundWindow()!=bound||locked){bad("Window changed. Try again.");return;}
- if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
+ if(watching)visionTicket=-1;
+ else if(arg=="image"){visionTicket=ticket;visionExpiry=GetTickCount64()+30000;}
  POINT cursor{};
  string pointer="null";
  if((arg=="basic"||arg=="labels")&&GetCursorPos(&cursor)&&PtInRect(&area,cursor)&&hit(cursor))
@@ -1339,6 +1395,7 @@ void bridge(const char* id,const char* raw,void*){
  if(invoke){
   forgetInvoke();ticket++;
   if(FAILED(pattern.run())){bad("Windows could not confirm activation. Check the app before trying again.");return;}
+  completedTicket=ticket-1; // Observation only. Never re-arm a consumed action.
   if(!reduced&&bound==GetForegroundWindow()&&same())mark(p,"","",0,true);
   done("true");return;
  }
@@ -1358,6 +1415,7 @@ void bridge(const char* id,const char* raw,void*){
   mark(cue,"","",0,true);
  }
  ticket++;if(!ok){bad("Windows could not deliver that input.");return;}
+ completedTicket=ticket-1;
  }
  done("true");
 }

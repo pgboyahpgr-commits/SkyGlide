@@ -48,7 +48,7 @@ internal object PhoneCommands {
         val clean = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
         val launch = Regex("""(?:(?:hey )?skyglide,? )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch|bring up|pull up|start) (?:the )?(.+?)(?: for me| please)?""", RegexOption.IGNORE_CASE).matchEntire(clean)
         val input = if (launch != null && !clean.contains(Regex("""\b(?:timer|seconds?|minutes?|hours?)\b""", RegexOption.IGNORE_CASE)))
-            "Open " + launch.groupValues[1] else clean
+            "Open " + launch.groupValues[1].replace(Regex("(?i) app$"), "") else clean
         val q = input.lowercase().removePrefix("please ")
         val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))
         arithmetic.matchEntire(numeric)?.let {

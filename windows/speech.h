@@ -207,7 +207,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   if(!engine->ctx){
    post("micError",small?
     "Whisper Small could not be loaded. Check the model file, use the matching installer, or select Base. No microphone was opened.":
-    "Speech pack missing or damaged. Download it again in Settings.",id);
+    "Local speech pack missing or damaged. Reinstall SkyGlide or choose a Windows speech profile.",id);
    return;
   }
  }
@@ -234,7 +234,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  };
  auto consume=[&](const short* samples,DWORD length){
   if(length!=320)return;
-  auto event=gate.feed(samples);
+  auto event=gate.feed(samples,pending&&engine?engine->pauseHint():0);
   using D=VoiceCapture::Detector;
   if(++index%3==0||event==D::start)post("level",to_string(min(100,gate.level/15)),id);
   if(meterOnly||*decoding)return;
@@ -248,7 +248,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    clip.swap(pre);post("soundStart","",id);
   }
   clip.append((const char*)samples,length);
-  // Start an isolated decode after 220 ms. More speech revokes the
+  // Start an isolated decode after 180 ms. More speech revokes the
   // tentative result before it can reach either the planner or the desktop.
   if(pending&&event==D::more&&!gate.quiet)resolve(false);
   if(engine&&event==D::more&&gate.candidate()){
@@ -290,7 +290,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  // An explicitly chosen mic is a privacy boundary. Do not try another one.
  if(!choice.empty()){
   if(signal)CloseHandle(signal);
-  post("micError","Selected mic unavailable. Reconnect it or choose an input in Tools.",id);
+  post("micError","The chosen input could not start. Check Windows Sound and microphone access for desktop apps.",id);
   return;
  }
  MMRESULT open=signal?waveInOpen(&input,pinned,&fmt,(DWORD_PTR)signal,0,CALLBACK_EVENT):MMSYSERR_ERROR;

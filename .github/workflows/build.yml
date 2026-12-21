@@ -190,6 +190,15 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne $expected) { throw 'Package digest mismatch' }
           Expand-Archive $zip dist
           ./windows/voice/build.ps1 -WhisperSource upstream-whisper
+          if (Test-Path dist/voice-build/speech-fixtures.json) {
+            python -m pip install playwright
+            if ($LASTEXITCODE) { throw 'Could not install controller test dependencies' }
+            python -m playwright install chromium --only-shell
+            if ($LASTEXITCODE) { throw 'Could not install test browser' }
+            python tests/voice_dispatch.py dist/voice-build/speech-fixtures.json
+            if ($LASTEXITCODE) { throw 'Synthetic transcript dispatch failed' }
+            Remove-Item dist/Windows/panel.html
+          }
           if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and !(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
@@ -248,7 +257,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == 'f1223b63ad20932b5b52bc87a99ba417815734ef' && github.event.head_commit.message == 'Calibrate the microphone inside the pre-roll before treating fan noise as speech'))
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == '3f3a00f26327efdadfec4b4df470db7343e10ed3' && github.event.head_commit.message == 'Publish the RC21 preview after Windows and Android checks'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -259,7 +268,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.20
+      TAG: v0.12.0-rc.21
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -314,6 +323,6 @@ jobs:
           done
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 20" \
-            --notes "Windows now bundles local Whisper Base on compatible x64 processors. Pick Automatic for local speech or select a Windows speech profile. Try a multi-app layout, correct a pending snap by voice or stop a sequence. Microphone starts off. Test on a spare device. Physical microphone reliability and end-to-end latency remain unverified. Windows preview is unsigned. Android uses a temporary key." \
+            --title "SkyGlide 0.12.0 release candidate 21" \
+            --notes "On compatible x64 PCs, choose On device · English for local Whisper. Try Close Calculator or Open Settings then scroll down on Android with Accessibility enabled. Try a multi-app layout, correct a pending snap by voice or stop a sequence. Microphone starts off. Test on a spare device. Physical microphone reliability and end-to-end latency remain unverified. Windows preview is unsigned. Android uses a temporary key." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png

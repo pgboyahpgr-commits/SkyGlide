@@ -51,6 +51,7 @@ def main():
     from collections import Counter
     rng = np.random.default_rng(87)
     totals = {sigma: Counter() for sigma in (0, 52, 120, 200, 300)}
+    quiet = Counter()
     immediate = Counter()
     with TemporaryDirectory() as temp:
         binary = Path(temp)/"detector"
@@ -60,11 +61,15 @@ def main():
             for words in commands:
                 data = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"flite=text='{words}':voice={voice}", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+                if words in ("Scroll down", "Open Outlook", "New tab"):
+                    quiet[check(binary, np.frombuffer(data, dtype='<i2')*.04, 0, rng)] += 1
                 immediate[check(binary, np.frombuffer(data, dtype='<i2'), 0, rng, lead=0)] += 1
                 for sigma, summary in totals.items():
                     summary[check(binary, np.frombuffer(data, dtype='<i2'), sigma, rng)] += 1
         for sigma, summary in totals.items():
             print("Noise standard deviation in PCM units", sigma, dict(summary))
+        print('Low gain', dict(quiet))
+        assert quiet['bounded']==9
         print('Speech at the first sample', dict(immediate))
         for counter in [immediate, *totals.values()]:
             assert counter['bounded'] == len(voices) * len(commands)

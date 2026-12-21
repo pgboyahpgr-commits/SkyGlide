@@ -172,7 +172,7 @@ internal fun Home(host: Main) {
         } else clear()
         feedback = host.executePhoneAction(one, app)
     }
-    fun present(result: PhoneResult) {
+    fun present(result: PhoneResult, explicit: Boolean = false) {
         when (result) {
             is PhoneResult.Answer -> feedback = result.text
             is PhoneResult.Practice -> {
@@ -183,18 +183,18 @@ internal fun Home(host: Main) {
             }
             is PhoneResult.Preview -> {
                 if (result.target == Destination.APP) {
-                    val match = host.launchers().singleOrNull { it.title.equals(result.value, ignoreCase = true) }
+                    val match = host.resolveLauncher(result.value)
                     if (match != null) {
                         selected = match
                         review(result.copy(description = "Open " + match.title))
-                        if (quick && quickDestination(result.target, match.component.packageName)) confirm()
+                        if (quick && result.immediate(match.component.packageName, explicit)) confirm()
                         return
                     }
                     command = "Open ${result.value}"
                     show(Sheet.APPS)
                 } else {
                     review(result)
-                    if (quick && quickDestination(result.target))
+                    if (quick && result.immediate(explicit = explicit))
                         confirm()
                 }
             }
@@ -212,12 +212,25 @@ internal fun Home(host: Main) {
         pending = null
         selected = null
         feedback = ""
-        command = text.take(200)
+        if (text.length > 200) { feedback = "Try a shorter request."; return }
+        command = text.trim()
+        if (isSequence(command)) {
+            voice.stop()
+            feedback = host.runPhonePlan(command, quick)
+            if (feedback.isEmpty()) command = ""
+            return
+        }
+        if (page != Page.TOOLS && panelCommand(command, 0) != null &&
+            !command.startsWith("open ", true) && !command.startsWith("where is ", true)) {
+            feedback = if (Cue.active == null) "Set up Glide and enable Accessibility to control another app."
+                else "Tap Glide over the app you want to control, or say “Open Settings then scroll down”."
+            return
+        }
         val chosen = host.planModel()
         // Apply the same local destination checks to both routes.
         val local = PhoneCommands.parse(command, choices, last)
         if (page == Page.TOOLS || chosen.isBlank() || local != PhoneResult.Unknown) {
-            present(local)
+            present(local, explicit = true)
             return
         }
         val ticket = generation

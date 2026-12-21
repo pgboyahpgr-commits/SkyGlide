@@ -225,12 +225,122 @@ class Cue : AccessibilityService() {
         })
     }
 
-    fun allow(id: Long, command: Command) {
+    private var stepPanel: View? = null
+    private var lastScroll = 0L
+    private var cursor: View? = null
+
+    private fun removeCursor() {
+        cursor?.let {
+            it.animate().cancel()
+            if (it.isAttachedToWindow) manager.removeView(it)
+        }
+        cursor = null
+    }
+
+    private fun indicate(target: Node) {
+        val bounds = Rect().also(target::getBoundsInScreen)
+        if (bounds.isEmpty || locked()) return
+        removeCursor()
+        val size = (34 * resources.displayMetrics.density).toInt()
+        val icon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.icon)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val params = layout(size, size).apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_SECURE
+            gravity = Gravity.TOP or Gravity.getAbsoluteGravity(Gravity.START, View.LAYOUT_DIRECTION_LTR)
+            x = bounds.centerX() - size / 2
+            y = bounds.centerY() - size / 2
+        }
+        if (runCatching { manager.addView(icon, params) }.isFailure) return
+        cursor = icon
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            icon.scaleX = .5f
+            icon.scaleY = .5f
+            icon.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+        }
+        handler.postDelayed({ if (cursor === icon) removeCursor() }, 450)
+    }
+
+    private fun clearSteps() {
+        stepPanel?.let { if (it.isAttachedToWindow) manager.removeView(it) }
+        stepPanel = null
+    }
+
+    internal fun runSteps(destination: String?, commands: List<Command>) {
+        if (locked() || commands.isEmpty() || commands.size > 8 || commands.any { !it.windowRoutine() }) return
+        cancel()
+        val token = session
+        val expected = destination ?: app
+        val panel = TextView(this).apply {
+            setTextColor(0xfffff1e4.toInt())
+            textSize = 16f
+            setPadding(36, 24, 36, 24)
+            background = GradientDrawable().apply { cornerRadius = 64f; setColor(0xf5292539.toInt()) }
+            text = "SkyGlide  ·  Stop"
+            filterTouchesWhenObscured = true
+            setOnClickListener { cancel() }
+        }
+        try {
+            manager.addView(panel, layout(-2, -2).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                flags = flags or WindowManager.LayoutParams.FLAG_SECURE
+            })
+        } catch (_: RuntimeException) { message("Could not show Stop. Task cancelled."); return }
+        stepPanel = panel
+        var bound = destination == null
+        var index = 0
+        var deadline = SystemClock.elapsedRealtime() + 5000
+        var sentAt = -1L
+        fun stop(reason: String) { cancel(); message(reason) }
+        fun advance() {
+            if (token != session || active !== this) return
+            if (locked()) return cancel()
+            val now = SystemClock.elapsedRealtime()
+            val root = rootInActiveWindow
+            val pkg = root?.packageName?.toString()
+            if (now >= deadline) return stop(if (sentAt >= 0) "No scroll change detected. Stopped." else "App did not become ready.")
+            if (root == null || pkg != expected) {
+                if (bound && (index > 0 || (pkg != null && pkg != packageName))) return stop("Window changed. Stopped.")
+                handler.postDelayed({ advance() }, 90)
+                return
+            }
+            if (!bound) { app = expected; windowId = root.windowId; bound = true }
+            if (root.windowId != windowId || root.findFocus(Node.FOCUS_INPUT)?.isPassword == true)
+                return stop("Window or field changed. Stopped.")
+            if (sentAt >= 0) {
+                if (lastScroll < sentAt) { handler.postDelayed({ advance() }, 80); return }
+                sentAt = -1
+            }
+            val action = commands[index]
+            panel.text = "SkyGlide  ·  ${index + 1}/${commands.size}   ■ Stop"
+            val dispatched = SystemClock.uptimeMillis()
+            if (action.verb in setOf("down", "up")) lastScroll = 0L
+            if (!perform(action, root)) {
+                // No repeated tap or scroll. Only retry a read-only lookup.
+                if (action.verb !in setOf("find", "circle", "underline")) return stop("No unique target. Stopped.")
+                handler.postDelayed({ advance() }, 180)
+                return
+            }
+            if (++index == commands.size) {
+                clearSteps()
+                reviewedActionFeedback(action.verb, true)?.let(::message)
+                return
+            }
+            deadline = now + 2200
+            if (action.verb in setOf("down", "up")) sentAt = dispatched
+            handler.postDelayed({ advance() }, 350)
+        }
+        handler.postDelayed({ advance() }, 320)
+    }
+
+    fun allow(id: Long, command: Command, keepSession: Boolean = false) {
         if (stopVoice != null || id != session || locked() || SystemClock.elapsedRealtime() - started > 60_000) {
             message("Review expired. Tap your companion again.")
             return
         }
-        val token = ++session
+        val token = if (keepSession && command.windowRoutine()) session else ++session
         val deadline = SystemClock.elapsedRealtime() + 1500
         fun resume() {
             if (token != session || active !== this || locked()) return
@@ -285,13 +395,15 @@ class Cue : AccessibilityService() {
                         val text = node.text?.toString()?.trim().orEmpty()
                         if (text.isNotEmpty() && text.length <= 120 && draftFrame(text) != null) headings.add(text)
                     }
-                } else if (if (scrolling) node.isScrollable else
+                } else if (if (scrolling) node.isScrollable && node.actionList.any {
+                    it.id == (if (command.verb == "down") Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD)
+                } else
                     listOf(node.text, node.contentDescription).any { it?.toString()?.equals(command.label, true) == true }
                 ) matches.add(node)
             }
             for (i in 0 until node.childCount) {
                 if (headings.size == 3) return
-                if (budget <= 0 || matches.size > 1 || i > 450) { budget = -1; return }
+                if (budget <= 0 || (!scrolling && matches.size > 1) || i > 450) { budget = -1; return }
                 val child = node.getChild(i) ?: continue
                 visit(child, depth + 1)
             }
@@ -300,7 +412,15 @@ class Cue : AccessibilityService() {
         if (command.verb == "headings") {
             return budget > 0 && showNotes(headings.toList(), true)
         }
-        var target = matches.singleOrNull() ?: return false
+        // Ignore small horizontal carousels when the main page can scroll.
+        val chosen = if (scrolling && matches.size > 1) {
+            val ranked = matches.map {
+                val r = Rect().also(it::getBoundsInScreen)
+                it to (r.width().toLong() * r.height())
+            }.sortedByDescending { it.second }
+            ranked.first().takeIf { it.second > 2L * ranked[1].second }?.first
+        } else matches.singleOrNull()
+        var target = chosen ?: return false
         if (budget <= 0 || locked() || !target.refresh() || target.isPassword) return false
         if (target.packageName?.toString() != app || target.windowId != windowId ||
             !target.isVisibleToUser || !target.isEnabled) return false
@@ -316,6 +436,9 @@ class Cue : AccessibilityService() {
             var parents = 3
             while (!target.isClickable && parents-- > 0) {
                 target = target.parent ?: return false
+                if (listOf(target.text, target.contentDescription).any {
+                        !safeToInvoke(it?.toString().orEmpty()) || it?.toString()?.matches(Regex("(?i).*(send|post|submit|share|publish|discard|overwrite).*")) == true
+                    }) return false
                 if (target.isPassword || target.windowId != windowId || target.packageName?.toString() != app) return false
             }
             if (!target.isClickable) return false
@@ -323,6 +446,7 @@ class Cue : AccessibilityService() {
         if (!target.isEnabled || target.isPassword || !target.isVisibleToUser ||
             target.windowId != windowId || target.packageName?.toString() != app ||
             rootInActiveWindow?.windowId != windowId || locked()) return false
+        indicate(target)
         return target.performAction(when (command.verb) {
             "down" -> Node.ACTION_SCROLL_FORWARD
             "up" -> Node.ACTION_SCROLL_BACKWARD
@@ -421,6 +545,8 @@ class Cue : AccessibilityService() {
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         refreshVisibility()
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && event.windowId == windowId &&
+            event.packageName?.toString() == app) lastScroll = event.eventTime
         if (stopVoice != null && voiceWindow(session) != true) { cancel(); return }
         if (followingUntil != 0L) {
             if (!canFollow(rootInActiveWindow)) {
@@ -442,6 +568,8 @@ class Cue : AccessibilityService() {
         if (locked()) cancel()
     }
     private fun cancel() {
+        clearSteps()
+        removeCursor()
         editor = null
         stopVoice?.invoke()
         if (followingUntil != 0L) {

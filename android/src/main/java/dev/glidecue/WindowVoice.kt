@@ -26,7 +26,6 @@ class WindowVoice : Service() {
     private var deadline = 0L
     private var stopped = false
     private var misses = 0
-    private var first: Command? = null
     private var continuous = false
     private val watchdog = Runnable {
         if (!valid() || !continuous) end() else reconnect()
@@ -65,9 +64,7 @@ class WindowVoice : Service() {
                 .setContentText("${route.description} · tap to stop").setContentIntent(stop)
                 .setOngoing(true).build())
             ticket = intent.getLongExtra("session", -1)
-            first = intent.getStringExtra("first")?.let { panelCommand(it, now()) }
-                ?.takeIf { it.windowRoutine() && getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("direct", true) }
-            continuous = route == GuideSpeech.CONTINUOUS || first != null
+            continuous = route == GuideSpeech.CONTINUOUS || intent.getBooleanExtra("continue", false)
             deadline = if (continuous) Long.MAX_VALUE else now() + route.duration
             if (!continuous) handler.postDelayed({ end() }, route.duration)
             cue = Cue.active
@@ -121,13 +118,6 @@ class WindowVoice : Service() {
             false -> end()
             true -> {
                 if (!owner.attachVoice(ticket, panel, ::end)) return end()
-                val initial = first
-                first = null
-                if (initial != null) {
-                    val applied = owner.applyVoice(ticket, initial)
-                    context.remember(if (applied) initial else null, now())
-                    if (!applied) caption.text = "No unique match · try the exact label"
-                }
                 watch()
                 listen()
             }

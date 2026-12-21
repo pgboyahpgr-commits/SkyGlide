@@ -178,19 +178,19 @@ class Request : ComponentActivity() {
         }
     }
 
-    private fun phone(result: PhoneResult) {
+    private fun phone(result: PhoneResult, explicit: Boolean = false) {
         when (result) {
             is PhoneResult.Answer -> hint = result.text
             is PhoneResult.Preview -> {
                 val app = if (result.target == Destination.APP)
-                    launchers().singleOrNull { it.title.equals(result.value, true) } else null
+                    resolveLauncher(result.value) else null
                 if (result.target == Destination.APP && app == null) {
                     hint = "No unique app with that name. Try the exact name in Phone tools."
                     return
                 }
                 val pkg = app?.component?.packageName.orEmpty()
                 propose(result.description + if (pkg.isEmpty()) "" else " · $pkg",
-                    quickDestination(result.target, pkg)) {
+                    result.immediate(pkg, explicit)) {
                     val message = executePhoneAction(result, app)
                     Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                     finish()
@@ -210,6 +210,12 @@ class Request : ComponentActivity() {
         if (words.isEmpty() || words.length > 200) { hint = "Try a shorter request."; return }
         if (endConversation(words)) return finish()
         if (words.equals("draw", true) || words.equals("draw on screen", true)) { voice.stop(); drawing = true; return }
+        if (isSequence(words)) {
+            voice.stop()
+            hint = runPhonePlan(words, quick, ticket)
+            if (hint.isEmpty()) finish()
+            return
+        }
         val screen = panelCommand(words, SystemClock.elapsedRealtime())
         if (screen != null) {
             if (screen.verb == "tap" && !safeToInvoke(screen.label)) {
@@ -221,13 +227,14 @@ class Request : ComponentActivity() {
                 if (service?.currentPanel(ticket) == true) {
                     if (source != null && quick && voice.running && screen.windowRoutine()) {
                         voice.stop()
+                        // Dispatch the committed command independently of service startup.
+                        service.allow(ticket, screen, keepSession = true)
                         try {
                             startForegroundService(Intent(this, WindowVoice::class.java).setAction("listen")
                                 .putExtra("session", ticket).putExtra("route", source.name)
-                                .putExtra("first", words))
+                                .putExtra("continue", true))
                         } catch (_: RuntimeException) {
-                            // The original request is still valid even if Android declines the handoff.
-                            service.allow(ticket, screen)
+                            Toast.makeText(this, "Continuous listening unavailable. Tap Glide to speak again.", Toast.LENGTH_SHORT).show()
                         }
                     } else service.allow(ticket, screen)
                     finish()
@@ -240,7 +247,7 @@ class Request : ComponentActivity() {
             return
         }
         val local = PhoneCommands.parse(words, emptyList(), null)
-        if (local != PhoneResult.Unknown || !useModel || model.isBlank()) return phone(local)
+        if (local != PhoneResult.Unknown || !useModel || model.isBlank()) return phone(local, explicit = true)
         val chosen = model
         val id = generation
         waiting = true

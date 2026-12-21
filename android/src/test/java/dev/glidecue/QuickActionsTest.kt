@@ -5,9 +5,9 @@ import org.junit.Test
 
 class QuickActionsTest {
     @Test fun onlyRoutineNavigationSkipsReview() {
-        for (s in listOf("Go home","Scroll down","Find Search","Tap Search","Circle Help","Write on screen Buy milk"))
+        for (s in listOf("Type hello","Go home","Scroll down","Find Search","Tap Search","Circle Help","Write on screen Buy milk"))
             assertTrue(s, panelCommand(s, 0)!!.canNavigate())
-        for (s in listOf("Tap Send","Tap Delete","Tap Pay","Tap Allow","Type hello","Show notifications"))
+        for (s in listOf("Tap Send","Tap Delete","Tap Pay","Tap Allow","Show notifications"))
             assertFalse(s, panelCommand(s, 0)!!.canNavigate())
         assertTrue(quickDestination(Destination.TIMER))
         assertFalse(quickDestination(Destination.CALENDAR))

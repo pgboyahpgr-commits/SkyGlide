@@ -2,8 +2,24 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cctype>
+#include <string>
 
 namespace VoiceCapture {
+// A tentative local transcript can change the length of a pause, never
+// authorize input. Keep ordinary endings conservative, especially for drafts.
+inline int pauseFrames(std::string text,bool confident){
+ auto first=text.find_first_not_of(" ");
+ if(first==std::string::npos)return 0;
+ text.erase(0,first);
+ for(char& c:text)c=char(std::tolower((unsigned char)c));
+ while(!text.empty()&&std::string(" .!?,").find(text.back())!=std::string::npos)text.pop_back();
+ auto word=text.substr(text.find_last_of(' ')+1);
+ for(auto tail:{"then","and","next","open","click","type","search","for","to","the","with","on","into","press","please"})
+  if(word==tail)return 95;
+ if(confident&&(text=="stop"||text=="cancel"||text=="stop listening"))return 36;
+ return 0;
+}
 // One 10 ms signed PCM frame at 16 kHz. Keep the original quiet consonants
 // in the prefix even while adapting to steady background noise.
 struct Detector {
@@ -14,15 +30,17 @@ struct Detector {
  int starting=0,low=32768,high=0;
  explicit Detector(int ms=650):endpoint(std::clamp(ms,600,800)/10){}
  enum Event { idle,start,more,complete,reject };
- bool candidate()const{return active&&quiet==22&&voiced>=12&&clipped*5<=voiced;}
- Event feed(const short *samples){
+ bool candidate()const{return active&&quiet==18&&voiced>=12&&clipped*5<=voiced;}
+ Event feed(const short *samples,int suggestedPause=0){
   int sum=0,rails=0;
   for(int i=0;i<160;i++){
    int a=std::abs(int(samples[i]));
    sum+=a;rails+=a>=32760;
   }
   level=sum/160;
-  int onset=std::clamp(int(floor*2.35f),105,2400);
+  // Low-gain headsets in a quiet room can peak below the usual gate.
+  // Only lower the minimum after observing a quiet noise floor.
+  int onset=std::clamp(int(floor*2.35f),floor<18.f?52:105,2400);
   // Starting the microphone in a noisy room can otherwise trip the gate
   // on frame two and prevent the floor from ever adapting. Keep this
   // short probe inside the pre-roll. Speech with a changing envelope
@@ -46,8 +64,8 @@ struct Detector {
   ++frames;
   if(rails>=8)++clipped;
   // The release threshold must exceed quiet-room ripple even at the minimum floor.
-  if(level>=std::max(80,onset*3/4)){++voiced;quiet=0;}else ++quiet;
-  if(frames>=1450||quiet>=endpoint){
+  if(level>=std::max(onset==52?42:80,onset*3/4)){++voiced;quiet=0;}else ++quiet;
+  if(frames>=1450||quiet>=(suggestedPause?suggestedPause:endpoint)){
    bool bad=frames>=1450||voiced<12||clipped*5>voiced;
    active=false;quiet=voiced=frames=clipped=hot=0;
    return bad?reject:complete;

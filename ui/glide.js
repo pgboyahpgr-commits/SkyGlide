@@ -30,6 +30,7 @@ function report(text='',label=''){
  clearTimeout(collapseTimer)
  const sharing=!!review?.picture
  $('preview').hidden=!sharing
+ if(sharing)$('preview').alt='Window image to send to ChatGPT'
  if(sharing)$('preview').src='data:image/jpeg;base64,'+review.picture
  else $('preview').removeAttribute('src')
  $('approve').textContent=sharing?'Share once':'Approve'
@@ -226,10 +227,11 @@ $('cancel').onclick=()=>{
 }
 async function inputs(){
  try{
-  const [list,profiles]=await Promise.all([call('recordingInputs'),call('speechProfiles')])
+  const [list,profiles,local]=await Promise.all([call('recordingInputs'),call('speechProfiles'),call('embeddedSpeech').catch(()=>false)])
   const choices=Array.isArray(profiles)?profiles:[]
+  if(local===true)choices.unshift(['local:en','On device · English'],['local:hi','On device · Hindi'],['local:te','On device · Telugu'])
   for(const select of [$('setupRecognizer'),$('recognizer')]){
-   select.replaceChildren(new Option('Speech · Windows default',''),...choices.map(([id,name])=>new Option(name,id)))
+   select.replaceChildren(new Option(local===true?'Automatic · device language':'Speech · Windows default',''),...choices.map(([id,name])=>new Option(name,id)))
    if(profile&&!choices.some(([id])=>id===profile))select.add(new Option('Unavailable · choose a language',profile))
    select.value=profile
   }
@@ -270,19 +272,42 @@ function caption(text){
 function routine(action,text){
  if(!action||Engine.teaching(text)||action.project)return false
  if(action.kind==='open')return quickLaunch(action)
- if(action.kind==='switch'&&Routing.privateView.test(action.value))return false
+ if(action.kind==='switch')return true
  if(action.kind==='click')return Routing.neutral.test(action.value)&&!Routing.sensitive.test(action.value)
  if(action.kind==='search')return text.toLowerCase().includes(action.value.toLowerCase())&&!/password|secret|account|token|payment|bank|otp|@|\d{5,}/i.test(text)
  return Engine.quick(action)||(action.kind==='key'&&[...Tasks.navigation,...Tasks.tabs].includes(action.value))
 }
 function quickLaunch(action){
  return action?.kind==='open'&&!action.project&&
-  !Routing.privateView.test(action.value)&&!['terminal','snipping tool','settings','display settings','sound settings'].includes(action.value)
+  action.value!=='terminal'
 }
 function commandText(text){
  const plain=text.replace(/^(?:(?:hey )?sky *glide[, ]+)?(?:(?:could|would|can) you )?(?:please )?/i,'')
  if(/^type /i.test(plain))return plain
  return Routing.normal(plain.replace(/^(?:start|bring up|pull up) (?!a timer|timer)/i,'open ').replace(/ (?:for me|please)[.!?]*$/i,''))
+}
+// A read-only, local watch. Never put these frames in review or a model request.
+async function watchWindow(id){
+ if(!$('images').checked)throw Error('Enable Window previews in Settings to watch this window locally.')
+ let expected=''
+ const until=performance.now()+60000
+ while(id===epoch&&running&&performance.now()<until){
+  const frame=await call('look','image','local',expected)
+  if(id!==epoch)return
+  const key=frame.windowId+':'+frame.pid
+  if(!frame.image||frame.image.length>1900000||!frame.pid||!frame.windowId||(expected&&key!==expected))
+   throw Error('Window unavailable. Live preview ended.')
+  if(!expected){
+   expected=key
+   report('Local preview · 1 minute. Select Stop to clear.','Live')
+   $('preview').alt='Local live window preview'
+   $('preview').hidden=false
+   layout()
+  }
+  $('preview').src='data:image/jpeg;base64,'+frame.image
+  await new Promise(resolve=>setTimeout(resolve,550))
+ }
+ if(id===epoch)cancel()
 }
 async function shareOnce(question,id){
  if(!$('images').checked)throw Error('Enable Window previews in Settings before sharing.')
@@ -418,9 +443,10 @@ async function run(text,spoken=false){
  if(flight&&running&&!review){
   if(/^(stop|cancel)$/i.test(text))return cancel()
   if(steerPlan(text)){$('command').value='';return}
-  if(!spoken&&text){cancel(false);report('Ask again.','Stopped')}
-  return
+  if(!spoken&&text)cancel(false)
+  else return
  }
+ if(!spoken&&text&&mic&&!running)cancel()
  if(page!=='bar'||!text||authBusy||(!spoken&&(running||mic)))return
  if(spoken&&(review||$('label').textContent==='Working'))return
  if(!spoken)handsFree=false
@@ -429,13 +455,24 @@ async function run(text,spoken=false){
  if(Routing.secrets.test(text)){running=false;report('Complete this sensitive step yourself in the app.','Stopped');return}
  report(text,'Thinking')
  try{
+  if(/^watch (?:this |the )?window[.!?]*$/i.test(text))return await watchWindow(id)
   const share=text.match(/^share (?:this |the )?window\b[ ,.:—-]*(.*)$/i)
   if(share)return await shareOnce(share[1],id)
   const normalized=commandText(text)
-  if(/^close (?:this |the |current )?(?:app|window)[.!?]*$/i.test(normalized)){
-   const frame=await call('look','basic')
+  const style=normalized.match(/^(?:set )?(cursor speed|label colou?r|text colou?r) (?:to )?(fast|normal|slow|blue|yellow|white|green)[.!?]*$/i)
+  if(style){
+   const speed=/cursor/i.test(style[1])
+   if(speed!==/^(fast|normal|slow)$/i.test(style[2]))throw Error('Choose a speed or label color.')
+   await call('caption',speed?'speed':'color',style[2].toLowerCase())
+   if(id===epoch){running=false;report(style[1]+' · '+style[2],'SkyGlide')}
+   return
+  }
+  const closing=normalized.match(/^close (?:the )?(calculator|calc|notepad|paint|settings|spotify)(?: app| window)?[.!?]*$/i)
+  if(closing||/^close (?:this |the |current )?(?:app|window)[.!?]*$/i.test(normalized)){
+   const name=closing?.[1].toLowerCase()
+   const frame=closing?await call('look','named',name==='calc'?'calculator':name):await call('look','basic')
    if(id!==epoch)return
-   return await propose({kind:'close',value:'Close window'},frame,id,!Routing.privateView.test(frame.title))
+   return await propose({kind:'close',value:'Close window'},frame,id,!/^\s*[*]/.test(frame.title))
   }
   const seconds=Routing.timer(normalized)
   if(seconds){
@@ -446,8 +483,6 @@ async function run(text,spoken=false){
   if(parts&&Tasks.blocked.test(normalized))throw Error('Complete sensitive steps directly in the app.')
   if(parts&&parts.every(p=>Engine.direct(p))){
    const actions=Tasks.compile(parts,normalized)
-   if(actions.every(a=>a.kind==='open')&&!actions.every(quickLaunch))
-    throw Error('Ask for private apps one at a time so you can review each destination.')
    return await sequence(actions,normalized,id)
   }
   const label=!parts&&caption(text)
@@ -461,14 +496,16 @@ async function run(text,spoken=false){
   if(direct?.kind==='answer'){running=false;report(direct.note,'SkyGlide');return}
   const app=!parts&&!direct&&normalized.match(/^(?:please )?(?:open|launch|start) (?:the )?([\p{L}\p{N}][\p{L}\p{N} .+&()-]{0,59}?)[.!?]*$/iu)
   if(app&&!/\b(?:and|then|with|using|run|execute)\b/i.test(app[1])){
-   return await propose({kind:'installed',value:app[1]}, {id:0}, id, /^(clock|weather|calendar|photos|maps|spotify|youtube|word|excel|powerpoint|microsoft word|microsoft excel|microsoft powerpoint|calculator|paint|snipping tool|media player|vlc media player)$/i.test(app[1]))
+   const name=app[1].replace(/ app$/i,'')
+   if(/\b(?:terminal|powershell|cmd|regedit|command prompt|wscript|administrator)\b/i.test(name))throw Error('Open administrative tools yourself.')
+   return await propose({kind:'installed',value:name}, {id:0}, id, !Routing.sensitive.test(name))
   }
   const named=!!direct?.label&&['click','point'].includes(direct.kind)
   const cell=direct?.kind==='point'&&Number.isInteger(direct.x)
   const quick=cell||direct&&!direct.project&&['scroll','window','open','media','grid','list','switch','key','type','search'].includes(direct.kind)
   if(direct?.project)throw Error('Open VS Code first, then choose your project folder.')
   if(!quick&&!named&&(!connected||!model))throw Error('Connect a ChatGPT plan in Settings for this request. You can still open apps and write labels.')
-  const global=['open','search','media','switch','list'].includes(direct?.kind)
+  const global=['open','search','media','switch','list'].includes(direct?.kind)||desktopAction(direct)
   let frame={id:0,labels:[]},focusError=''
   if(!global){
    try{frame=await call('look',direct?.kind==='window'?'layout':named?'labels':!quick&&$('share').checked?'labels':'basic')}
@@ -525,6 +562,7 @@ async function run(text,spoken=false){
   }else throw Error('No supported step returned. Rephrase the request.')
   let a=Engine.check(d)
   if(Engine.teaching(text))a=Engine.review(a,'guide')
+  if(a.kind==='click'&&!Engine.norm(normalized).includes(Engine.norm(a.value)))throw Error('Name the control you want to click.')
   if(a.kind==='search'&&!Engine.norm(normalized).includes(Engine.norm(a.value)))throw Error('Unsupported action. Try a single, specific request.')
   if(a.kind==='answer'){report(a.note,'ChatGPT');return}
   if(a.kind==='list'){const list=await call('windows');if(id===epoch)report(list.join('\n'),'Windows');return}
@@ -532,8 +570,11 @@ async function run(text,spoken=false){
   await propose(a,frame,id,routine(a,text))
  }catch(e){if(id===epoch){flight=null;running=false;waitingVoice=false;report(error(e),'Couldn’t continue')}}finally{if(id===epoch)resume()}
 }
+function desktopAction(a){
+ return a?.kind==='window'&&['show desktop','restore windows','task view'].includes(a.value)
+}
 async function propose(a,frame,id,safe,after=null,progress=''){
- const global=['open','installed','media','search','switch'].includes(a.kind)
+ const global=['open','installed','media','search','switch'].includes(a.kind)||desktopAction(a)
  if(!global&&!frame.id)throw Error('Select the app you want to control, then press Ctrl + Shift + Space and try again.')
  const args=[frame.id,a.kind,a.value,a.x,a.y,a.kind==='click'?'invoke':'',a.shape,240]
  if(a.kind==='switch'){
@@ -542,9 +583,9 @@ async function propose(a,frame,id,safe,after=null,progress=''){
   if(!actual?.id||!actual.title)throw Error('Use a unique open window title. Say list windows.')
   args[6]=actual.id;args[7]=actual.title
   frame={...frame,title:actual.title}
-  if(Routing.privateView.test(actual.title))safe=false
+
  }
- if(['click','type','key'].includes(a.kind)&&Routing.privateView.test(frame.title||''))safe=false
+
  if(a.kind==='click'&&Routing.secrets.test(a.value))throw Error('Complete this sensitive step yourself in the app.')
  if(a.kind==='click'&&(Tasks.blocked.test(a.value)||Routing.sensitive.test(a.value)))safe=false
  if(a.kind==='scroll'&&safe)args.push('','instant')
@@ -595,6 +636,7 @@ window.signal=(name,data)=>{
  VoiceMetrics.signal(name)
  if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume(350);return}
  if(name==='stop'||name==='locked'){if(name==='locked'){for(const timer of timers)clearTimeout(timer);timers.clear()}cancel();$('command').value='';return}
+ if(name==='move'&&flight&&running&&!review){cancel();report('Pointer moved. Remaining steps cancelled.','Stopped');return}
  if(name==='target'&&mic==='on'&&!handsFree){cancel();report('Active window changed. Tap the mic to try again.','Stopped');return}
  if(name==='target'&&(review||running)&&$('label').textContent!=='Working'){cancel(false);report('Active window changed. Ask again.','Stopped');resume();return}
  if(name==='preferences'&&page==='bar')return $('gear').click()
@@ -621,9 +663,17 @@ window.signal=(name,data)=>{
  if(name==='micReady'){
   retries=0
   if($('label').textContent==='Microphone'&&page==='bar'&&!review&&!running)report()
-  feedback(levelTest?'Measuring audio…':data||'Listening…')
+  if(!levelTest&&(mic==='test'||!handsFree)){
+   clearTimeout(timeout)
+   timeout=setTimeout(()=>{if(mic)window.signal(mic==='test'?'check:timeout':'timeout','')},30000)
+  }
+  feedback(levelTest?'Measuring audio…':['communications','shared','compatibility'].includes(data)?'Listening…':data||'Listening…')
  }
- if(name==='soundStart'){heardSound=true;feedback('Hearing you…')}
+ if(name==='soundStart'){
+  heardSound=true
+  if(handsFree&&running&&flight&&!review){pausePlan();feedback('Paused · say Continue, Stop or a correction')}
+  else feedback('Hearing you…')
+ }
  if(name==='level'){
   const n=Math.max(0,Math.min(100,Number(data)||0))
   peak=Math.max(n,peak);$('setupLevel').value=$('level').value=n
@@ -651,7 +701,18 @@ window.signal=(name,data)=>{
    if(name==='heard'&&/^(stop|cancel|stop listening|please stop|ఆపు|रुको)[.!]?$/i.test(data.trim()))return cancel()
    retries=0
    if(running&&flight&&name==='heard'&&steerPlan(data))return
+   if(running&&flight?.blocked&&!review){
+    if(name==='heard'&&Engine.voiceRequest(data)){
+     cancel(false)
+     return run(Engine.voiceRequest(data),true)
+    }
+    return feedback('Paused · say Continue or Stop')
+   }
    if(review||running)return feedback('Say Stop to cancel')
+   if(name==='uncertain'&&data.trim()&&!$('command').value){
+    $('command').value=data.trim()
+    return feedback('Check the transcript and press Enter, or repeat it.')
+   }
    if(name!=='heard'||!data.trim())return feedback('Please repeat that…')
    const request=Routing.timer(data)?data:Engine.voiceRequest(data)
    if(!request)return feedback('Try “Hey SkyGlide” and your request')

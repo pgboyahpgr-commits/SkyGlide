@@ -62,7 +62,7 @@ with sync_playwright() as pw:
     marker=p.evaluate("trace.some(x=>x[0]==='mark'&&x[1]==='point')") and not steps()
     reset()
     say('Open Outlook')
-    private=reviewing() and not steps()
+    private=not reviewing() and steps()==['outlook']
     reset()
     say('send this email')
     send=reviewing() and not steps()
@@ -72,6 +72,10 @@ with sync_playwright() as pw:
     reset()
     p.evaluate("hold=true;void signal('heard','Open Calculator then snap right then open Notepad then snap right')")
     wait_steps(1)
+    p.evaluate("signal('soundStart','')")
+    p.evaluate("hold=false")
+    p.wait_for_timeout(180)
+    assert steps()==['calculator']
     say('Wait, do it on the left')
     p.evaluate('hold=false')
     wait_steps(4)
@@ -97,9 +101,11 @@ with sync_playwright() as pw:
     reset()
     p.evaluate("window.privateWindow=true")
     say('switch to Atlas')
-    assert reviewing() and not steps()
+    assert not reviewing() and len(steps())==1
     reset()
     p.evaluate("window.privateWindow=false")
+    say("Close Calculator")
+    assert steps()==['Close window'] and not reviewing()
     for command in ('Open Calculator','Open Notepad','Open Paint','Open Chrome','Open Edge','Open Pictures',
                     'snap left','snap right','center','restore','maximize','minimize','scroll down','scroll up',
                     'next tab','previous tab','new tab','close tab','zoom in','zoom out','volume up','volume down',
@@ -132,7 +138,7 @@ with sync_playwright() as pw:
                 assert not steps(),expected
                 totals['other']+=1
                 continue
-            if expected in ('open outlook','send this email'):
+            if expected=='send this email':
                 assert reviewing() and not steps()
                 totals['review']+=1
             elif expected=='where is the search button':

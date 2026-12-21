@@ -7,6 +7,7 @@
 #include "small_model.h"
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -91,6 +92,7 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         p.greedy.best_of = 1;
         p.abort_callback = cancel;
         p.abort_callback_user_data = turn;
+        auto decode = [&]() -> int {
         if (whisper_full(ctx, p, pcm.data(), n)) return -1;
         if (whisper_full_n_segments(ctx) != 1) return 0;
         const float noise = whisper_full_get_segment_no_speech_prob(ctx, 0);
@@ -109,5 +111,23 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         if (!tokens) return 0;
         memcpy(result, output, strlen(output) + 1);
         return noise < .25f && total / tokens >= .70 ? 2 : 1;
+        };
+        int state = decode();
+        if (state != 1 || !p.initial_prompt || n > 96000 || (cancel && cancel(turn))) return state;
+        // Recheck only short uncertain English phrases without vocabulary bias.
+        // The second pass must independently clear the confidence threshold
+        // and agree with the first, ignoring case and sentence punctuation.
+        const std::string draft(result);
+        auto normalized = [](std::string s) {
+            while (!s.empty() && strchr(" .?!",s.back())) s.pop_back();
+            s.erase(0,s.find_first_not_of(' '));
+            for (auto &c : s) c = char(std::tolower((unsigned char)c));
+            return s;
+        };
+        p.initial_prompt = nullptr;
+        p.audio_ctx = 0;
+        if (decode() == 2 && normalized(result) == normalized(draft)) return 2;
+        memcpy(result, draft.c_str(), draft.size()+1);
+        return 1;
     } catch (...) { return -1; }
 }

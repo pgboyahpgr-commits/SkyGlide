@@ -52,3 +52,28 @@ internal fun Activity.executePhoneAction(task: PhoneResult.Preview, selected: La
         "No compatible app opened. Check your installed apps and try again."
     }
 }
+
+internal fun Activity.resolveLauncher(name: String): LauncherApp? {
+    val entries = launchers()
+    val exact = entries.filter { it.title.equals(name, true) }
+    if (exact.isNotEmpty()) return exact.singleOrNull()
+    return entries.singleOrNull { launcherKey(it.title) == launcherKey(name) }
+}
+
+// Run only an explicit local chain, never text supplied by another app.
+internal fun Activity.runPhonePlan(text: String, quick: Boolean, ticket: Long? = null): String {
+    val plan = phonePlan(text) ?: return "Try “Open Settings then scroll down”. Ask for sensitive steps separately."
+    if (!quick) return "Quick navigation is off. Run one step at a time or turn it on in Settings."
+    val service = Cue.active ?: return "Set up Glide and enable Accessibility to control another app."
+    if (ticket != null && !service.currentPanel(ticket)) return "Reopen Glide over the target app."
+    if (plan.app == null && ticket == null) return "Name the app first or use the floating bar over it."
+    val selected = plan.app?.let { resolveLauncher(it) ?: return "Use the exact name of one installed app." }
+    if (selected != null) {
+        val request = PhoneResult.Preview(Destination.APP, selected.title, "Open ${selected.title}")
+        if (!request.immediate(selected.component.packageName, true)) return "Open that app yourself."
+        val result = executePhoneAction(request, selected)
+        if (result != "Handed off to Android.") return result
+    }
+    service.runSteps(selected?.component?.packageName, plan.actions)
+    return ""
+}
