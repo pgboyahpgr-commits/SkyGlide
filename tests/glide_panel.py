@@ -33,6 +33,7 @@ with sync_playwright() as pw:
         if(op==='speechProfiles')return [['en-IN','English (India)'],['en-US','English (United States)']]
         if(op==='launched')return window.waitLaunch?false:'9:42'
         if(op==='placed')return true
+        if(op==='appNames')return ['My Editor','Telegram Desktop','WhatsApp Desktop','Zoom Workplace','Studio Lite','Studio Pro','Uninstall Studio']
         if(op==='mark'&&window.form&&rest.at(-1)==='form')return 'draft'
         if(op==='emptyNote')return window.blank?81:0
         if(op==='recordingInputs')return [[0,'Headset'],[1,'USB mic']]
@@ -208,7 +209,9 @@ with sync_playwright() as pw:
     el("mic").click()
     page.evaluate("signal('uncertain','Open Calculator')")
     expect(el("command")).to_have_value("Open Calculator")
-    expect(el("heard")).to_contain_text("press Enter")
+    expect(el("heard")).to_contain_text("Edit or use")
+    expect(el("message")).to_have_text("Open Calculator")
+    expect(el("choices").get_by_text("Use this")).to_be_visible()
     page.evaluate("signal('micRetry','Reconnecting')")
     expect(el("mic")).to_have_accessible_name("Stop listening")
     page.wait_for_timeout(800)
@@ -249,7 +252,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
     assert act_count()==4
-    page.evaluate("window.updateTag='v0.12.0-rc.22'")
+    page.evaluate("window.updateTag='v0.12.0-rc.24'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()
@@ -306,7 +309,7 @@ with sync_playwright() as pw:
     el("cancel").click()
     page.evaluate("window.targets.push(['Search',120,345])")
     submit("Click Search")
-    expect(el("message")).to_contain_text("exact name")
+    expect(el("message")).to_contain_text("Several controls match")
     assert act_count()==before+1
     page.evaluate("window.limited=false;window.last=null")
     submit("Could you please close this tab?")
@@ -384,6 +387,43 @@ with sync_playwright() as pw:
     page.evaluate("signal('focus','')")
     page.wait_for_timeout(520)
     assert act_count()==before
+    el("gear").click()
+    page.evaluate("document.querySelector('#pace').value='Fast'")
+    el("done").click()
+    el("mic").click()
+    page.evaluate("signal('micReady','shared')")
+    def heard(phrase):
+        page.evaluate("async s=>await signal('heard',s)",phrase)
+    def sent():
+        return page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]")
+    heard("Open, what's app please.")
+    assert sent()=="WhatsApp Desktop"
+    heard("Open Telegran")
+    assert sent()=="Telegram Desktop"
+    heard("Open Studio")
+    expect(el("choices").locator("button")).to_have_count(2)
+    heard("Second one")
+    assert sent()=="Studio Pro"
+    heard("Open You Tube.")
+    assert sent()=="youtube"
+    heard("Open Calculator")
+    assert sent()=="calculator"
+    before=act_count()
+    page.evaluate("signal('unclear','');signal('transient','');signal('uncertain','Open Calculator')")
+    assert act_count()==before
+    page.evaluate("signal('uncertain','Open Calculator')")
+    expect(el("message")).to_contain_text("Opening calculator")
+    assert act_count()==before+1
+    page.evaluate("signal('uncertain','Click Pay');signal('uncertain','Click Pay')")
+    assert act_count()==before+1
+    el("choices").get_by_text("Edit",exact=True).click()
+    expect(el("command")).to_be_visible()
+    expect(el("command")).to_have_value("Click Pay")
+    page.evaluate("window.targets=[['Search',240,270],['Pay',200,260]]")
+    submit("Click Serach")
+    expect(el("message")).to_have_text("Input sent.")
+    assert sent()=="Search"
+    before=act_count()
     # Run the packaged panel against an in-memory Realtime peer. No audio,
     # paid API access, user account or network is needed.
     page.evaluate("""() => {

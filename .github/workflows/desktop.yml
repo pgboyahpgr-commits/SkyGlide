@@ -20,6 +20,12 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install ziglang==0.13.0
       - run: python windows/build.py
+      - name: Verify Windows Start app enumeration
+        shell: pwsh
+        run: |
+          python -m ziglang c++ -std=c++17 -Os -target x86_64-windows-gnu tests/start_menu.cpp -lole32 -luuid -lshell32 -o dist/StartCheck.exe
+          if ($LASTEXITCODE) { throw 'Cannot compile Windows Start check' }
+          ./dist/StartCheck.exe
       - name: Launch the shipping desktop UI on Windows
         shell: pwsh
         run: |

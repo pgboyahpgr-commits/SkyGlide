@@ -128,7 +128,7 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
   // A local transcript that crossed a focus change or Stop cannot start
   // or use the short standby window. Preserve ordinary interruption handling.
   bool lost=false;
-  if(embeddedUncertain||(m->a=="heard"&&m->anchor.revocation>=0)){
+  if(embeddedUncertain||((m->a=="heard"||m->a=="uncertain")&&m->anchor.revocation>=0)){
    auto a=m->anchor;
    lost=!a.window||a.window!=GetForegroundWindow()||a.focus!=voiceFocusEpoch||a.revocation!=epoch;
    if(lost&&embeddedUncertain)m->a="uncertain";
@@ -149,7 +149,10 @@ void post(string name,string payload,int id,VoiceAnchor anchor={}){
    if(words.find(L"wait")==words.find_first_not_of(L" \t")&&words.find(L"wait")!=wstring::npos){event(lost?"uncertain":m->a,m->b);return;}
   }
   if((m->a=="partial"||m->a=="heard"||m->a=="uncertain"||embeddedUncertain)&&interruption(m->b))halt();
-  if(lost){event("voiceAnchorLost");if(m->a=="heard")m->a="uncertain";}
+  if(lost){
+   event("voiceAnchorLost");
+   if(m->a=="heard"||m->a=="uncertain"){event("draftChanged",m->b);return;}
+  }
   event(m->a,m->b);
  },new Msg{name,payload,id,anchor});
 }
@@ -637,7 +640,19 @@ bool sendText(wstring t){
  return SendInput(a.size(),a.data(),sizeof(INPUT))==a.size();
 }
 #include "installed_apps.h"
+// Web destinations are constant. Never interpolate a transcript into a URL.
+static const map<string,wstring> webApps={
+ {"youtube",L"https://www.youtube.com/"},{"gmail",L"https://mail.google.com/"},
+ {"google",L"https://www.google.com/"},{"github",L"https://github.com/"},
+ {"chatgpt",L"https://chatgpt.com/"},{"google maps",L"https://maps.google.com/"},
+ {"google drive",L"https://drive.google.com/"},{"linkedin",L"https://www.linkedin.com/"},
+ {"instagram",L"https://www.instagram.com/"},{"netflix",L"https://www.netflix.com/"},
+ {"google docs",L"https://docs.google.com/"},{"google meet",L"https://meet.google.com/"},
+ {"whatsapp web",L"https://web.whatsapp.com/"},{"reddit",L"https://www.reddit.com/"}
+};
 bool launch(string name){
+ auto site=webApps.find(name);
+ if(site!=webApps.end())return (INT_PTR)ShellExecuteW(bar,L"open",site->second.c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32;
  static const map<string,string> aliases={
   {"edge","Microsoft Edge"},{"word","Word"},{"excel","Excel"},{"powerpoint","PowerPoint"},
   {"firefox","Firefox"},{"brave","Brave"},{"spotify","Spotify"},{"whatsapp","WhatsApp"},
@@ -824,7 +839,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="taskGuard"&&op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="appNames"&&op!="taskGuard"&&op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -1054,7 +1069,7 @@ void bridge(const char* id,const char* raw,void*){
  HWND active=GetForegroundWindow();
  bool match=valid(active)&&!sensitiveApp(active)&&
     (a[3]=="switch"?windowForSwitch(arg)==active:
-     arg=="browser"?browserWindow(active):
+     (arg=="browser"||webApps.count(arg))?browserWindow(active):
      (arg=="downloads"||arg=="documents"||arg=="music"||arg=="videos"||arg=="pictures")?
       appMatches(active,"explorer"):appMatches(active,arg));
  if(match&&active==GetForegroundWindow()){
@@ -1134,6 +1149,7 @@ void bridge(const char* id,const char* raw,void*){
  }
  if(op=="say"&&arg.empty())PlaySoundW(nullptr,nullptr,0);
  if(op=="say"&&voice)voice->Speak(wide(arg).c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr);
+ if(op=="appNames"){done(appNames());return;}
  if(op=="taskGuard"){
   if(!guardTask(arg=="begin")){bad("Manual input monitoring unavailable.");return;}
   if(arg=="begin")takenOver=false;
@@ -1372,7 +1388,7 @@ void bridge(const char* id,const char* raw,void*){
   mark(POINT{panel.left+31,panel.bottom+30},"","",180);
  }
  if(kind=="installed"&&op=="act"){
-  if(!installedApp(value))bad("No unique app opened. Use the exact name shown in Windows Start.");
+  if(!installedApp(value))bad("Windows could not start that app. Check that it is installed and enabled.");
   else done("true");
   return;
  }
@@ -1386,7 +1402,7 @@ void bridge(const char* id,const char* raw,void*){
  bad("Check the project folder and VS Code installation.");return;}
  done("true");return;
  }
- if(!::launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("No unique app opened. Check the name in Windows Start.");return;}done("true");return;}
+ if(!::launch(value)&&!installedApp(value=="chrome"?"Google Chrome":value=="vs code"?"Visual Studio Code":value)){bad("Windows could not launch this shortcut. Check the installation or default browser.");return;}done("true");return;}
  if(atoi(arg.c_str())!=ticket||sensitiveApp(bound)||boundPid!=processId(bound)||!same()||!focus()||(kind!="window"&&protectedFocus())){
  bad("Focus changed or the field is protected. Ask again.");return;}
  if(kind=="key"&&(value=="new tab"||value=="close tab"||value=="reopen tab"||value=="address bar")&&!browserWindow(bound)){
@@ -1425,7 +1441,7 @@ void bridge(const char* id,const char* raw,void*){
  if(op=="mark"){
  releaseField();
  if(invoke&&!buttonPattern(p,value,true,pattern)){
-  bad("Choose an enabled button, link, menu item or tab by its exact name.");return;
+  bad("That control is not available for activation. Try another visible button or link.");return;
  }
  if(at){
   if(kind=="point")pixels.clear();

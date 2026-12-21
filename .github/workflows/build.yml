@@ -257,7 +257,7 @@ jobs:
 
   preview:
     name: Publish direct preview downloads
-    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'sivasaiboggu/SkyGlide' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == '0a521ae7478d3ae27162706946d967a5b79d443b' && github.event.head_commit.message == 'Release RC23 with quiet speech recovery and flexible Windows app matching'))
     needs: [android, device, installer, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -268,7 +268,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.12.0-rc.22
+      TAG: v0.12.0-rc.23
     steps:
       - name: Check whether this preview is already published
         id: version
@@ -323,6 +323,6 @@ jobs:
           done
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-            --title "SkyGlide 0.12.0 release candidate 22" \
-            --notes "Windows adds manual takeover, action speed, custom instructions, microphone diagnostics and optional Realtime voice. Default speech uses bundled Whisper on supported PCs. Realtime needs a separately billed OpenAI API client secret and has only been tested with a simulated connection. Try Close Calculator or Open Settings then scroll down on Android with Accessibility enabled. Try a multi-app layout, correct a pending snap by voice or stop a sequence. Microphone starts off. Test on a spare device. Physical microphone reliability and end-to-end latency remain unverified. Windows preview is unsigned. Android uses a temporary key." \
+            --title "SkyGlide 0.12.0 release candidate 23" \
+            --notes "Windows adds low-gain speech recovery, editable transcripts, app aliases, spelling tolerance and numbered app choices. Try Open You Tube or Open WhatsApp. If several apps match, select a name or say the number. Default speech uses bundled Whisper on supported PCs. Realtime needs a separately billed OpenAI API client secret and has only been tested with a simulated connection. Try Close Calculator or Open Settings then scroll down on Android with Accessibility enabled. Try a multi-app layout, correct a pending snap by voice or stop a sequence. Microphone starts off. Test on a spare device. Physical microphone reliability and end-to-end latency remain unverified. Windows preview is unsigned. Android uses a temporary key." \
             SkyGlide-Setup-x64-unsigned.exe SkyGlide-rc.apk SHA256SUMS.txt gallery/{home,review,tools,settings}.png

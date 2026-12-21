@@ -69,8 +69,8 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         std::vector<float> pcm(n);
         int peak = 0;
         for (int i = 0; i < n; i++) peak = std::max(peak, std::abs(int(samples[i])));
-        if (peak < 160) return 0;
-        const float scale = std::min(4.f, 28000.f / peak) / 32768.f;
+        if (peak < 80) return 0;
+        const float scale = std::min(16.f, 28000.f / peak) / 32768.f;
         for (int i = 0; i < n; i++) pcm[i] = samples[i] * scale;
 
         auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
@@ -115,7 +115,7 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
             return noise < .25f && total / tokens >= .70 ? 2 : 1;
         };
         int state = decode();
-        if (state != 1 || !p.initial_prompt || n > 96000 || (cancel && cancel(turn))) return state;
+        if (state < 0 || state == 2 || !p.initial_prompt || n > 96000 || (cancel && cancel(turn))) return state;
         // Recheck only short uncertain English phrases without vocabulary bias.
         // The second pass must independently clear the confidence threshold
         // and agree with the first, ignoring case and sentence punctuation.
@@ -131,7 +131,11 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
         // at the tail to help with clipped final consonants.
         pcm.resize(pcm.size()+4800,0.f);
         n += 4800;
-        if (decode() == 2 && normalized(result) == normalized(draft)) return 2;
+        const int retry = decode();
+        // A previously empty decode can recover text as an editable draft
+        // only. Never execute a command identified by the fallback alone.
+        if (!state) return retry > 0 ? 1 : 0;
+        if (retry == 2 && normalized(result) == normalized(draft)) return 2;
         memcpy(result, draft.c_str(), draft.size()+1);
         return 1;
     } catch (...) { return -1; }

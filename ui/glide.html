@@ -135,6 +135,10 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 #settings .advanced{display:block}#settings summary{cursor:pointer;font-weight:600}
 .advanced textarea,.advanced input,.advanced select{display:block;margin:8px 0;width:100%;font:inherit;border-radius:10px;background:#f4f9fc;color:#142942;border:1px solid #bbd5e2;padding:9px}
 .advanced textarea{resize:vertical}.advanced small{margin-top:6px}
+#choices{display:flex;flex-wrap:wrap;gap:6px;max-height:158px;overflow:auto}
+#choices:not(:empty){margin:7px 0 10px}
+#choices button{color:#064e69;background:#e5f6ff;border:1px solid #b4deed;max-width:100%;white-space:normal;text-align:left}
+#choices button:hover{background:#cceeff}
 </style>
 <section id="setup" class="sheet">
 <header id="setupDrag"><span class="row"><img src="LOGO" alt="">SkyGlide</span><span class="row"><button id="minimize" aria-label="Hide setup to tray">—</button><button class="icon" id="exit" aria-label="Quit SkyGlide">✕</button></span></header>
@@ -162,7 +166,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 </section>
 <section id="bar" class="pill" hidden>
 <form id="composer"><img draggable="false" src="LOGO" id="handle" title="Drag SkyGlide" alt="SkyGlide"><div id="listeningState"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span><span id="heard" role="status"></span></div><input id="command" autocomplete="off" maxlength="500" placeholder="Control computer" aria-label="Control computer"><button id="send" class="icon" type="submit" aria-label="Send request"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="mic" class="icon" aria-label="Microphone"></button><button class="icon" type="button" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.2 2.2 3.8-2 1.9v3.8l2 1.9-2.2 3.8-2.5-1.2-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.2-2.2-3.8 2-1.9V10L2.6 8.2l2.2-3.8 2.5 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button></form>
-<div id="details" hidden><img id="preview" hidden alt="Window image to send to ChatGPT"><p id="message" role="status"></p><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
+<div id="details" hidden><img id="preview" hidden alt="Window image to send to ChatGPT"><p id="message" role="status"></p><div id="choices"></div><div class="row"><span id="label"></span><button id="cancel">Dismiss</button><button class="primary" id="approve" hidden>Approve</button></div></div></section>
 <section id="settings" hidden class="sheet"><header id="settingsDrag"><div class="row" id="drag"><img src="LOGO" alt="">SkyGlide</div><button class="icon" id="back" aria-label="Close settings">✕</button></header>
 <div class="pad"><div class="row"><h1>Settings</h1><button id="replay">Replay setup</button></div><output id="performance"></output><div id="accountSlot"></div>
 <div class="tile inputCard"><div><strong>Microphone</strong><small id="meter" role="status">Select an input and say a few words.</small></div><progress id="level" max="100" value="0" aria-label="Input level"></progress><select id="devices" aria-label="Recording device"><option value="">Automatic · Windows input</option></select><select id="recognizer" aria-label="Windows speech language"></select><div class="row"><button id="test">Test</button><button id="inputs">Input</button><button id="privacy">Access</button><button id="speechSettings">Speech</button></div>
@@ -182,7 +186,7 @@ kbd{display:inline-block;padding:11px 19px;border-radius:12px;box-shadow:0 5px 0
 <label class="tile"><div><strong>Control names</strong><small>Send up to 60 labels from the active window with each request.</small></div><input type="checkbox" id="share"></label>
 <label class="tile"><div><strong>Window previews</strong><small>Say “Share window” followed by a question. Check the image before you send it.</small></div><input type="checkbox" id="images"></label>
 <label class="tile"><div><strong>Read replies aloud</strong><small>Use your Windows voice.</small></div><input type="checkbox" id="speak"></label>
-<div class="tile inputCard"><strong>Updates · RC22</strong>
+<div class="tile inputCard"><strong>Updates · RC23</strong>
 <div class="row"><label><input type="checkbox" id="autoUpdate"> Check GitHub automatically</label></div>
 <div class="row"><label><input type="checkbox" id="stage"> Download new installers automatically</label></div>
 <small id="updateState" role="status">Installation requires your confirmation.</small>

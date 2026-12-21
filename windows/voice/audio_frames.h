@@ -22,10 +22,22 @@ inline int pauseFrames(std::string text,bool confident){
 }
 // One 10 ms signed PCM frame at 16 kHz. Keep the original quiet consonants
 // in the prefix even while adapting to steady background noise.
+// Remove DC bias and low-frequency rumble before measuring the envelope.
+// Use the same conditioned PCM for Whisper. Keep raw clipping evidence.
+struct Conditioner {
+ float baseline=0;
+ void process(const short* input,short* output){
+  for(int i=0;i<160;++i){
+   const int x=input[i];
+   baseline+=.021f*(x-baseline);
+   output[i]=std::abs(x)>=32760?input[i]:short(std::clamp(int(x-baseline),-32759,32759));
+  }
+ }
+};
 struct Detector {
  static constexpr int preRollBytes=160*2*40;
  int quiet=0,voiced=0,hot=0,clipped=0,frames=0,level=0,endpoint;
- bool active=false;
+ bool active=false,overload=false,impulse=false;
  float floor=65.f;
  int starting=0,low=32768,high=0;
  explicit Detector(int ms=650):endpoint(std::clamp(ms,600,800)/10){}
@@ -40,7 +52,8 @@ struct Detector {
   level=sum/160;
   // Low-gain headsets in a quiet room can peak below the usual gate.
   // Only lower the minimum after observing a quiet noise floor.
-  int onset=std::clamp(int(floor*2.35f),floor<18.f?52:105,2400);
+  // Smooth the old 52 -> 105 jump that swallowed softly spoken words.
+  int onset=std::clamp(int(floor*2.35f),std::clamp(int(floor*3)+24,42,105),2400);
   // Starting the microphone in a noisy room can otherwise trip the gate
   // on frame two and prevent the floor from ever adapting. Keep this
   // short probe inside the pre-roll. Speech with a changing envelope
@@ -64,9 +77,11 @@ struct Detector {
   ++frames;
   if(rails>=8)++clipped;
   // The release threshold must exceed quiet-room ripple even at the minimum floor.
-  if(level>=std::max(onset==52?42:80,onset*3/4)){++voiced;quiet=0;}else ++quiet;
+  if(level>=std::max(onset>=100?80:32,onset*3/4)){++voiced;quiet=0;}else ++quiet;
   if(frames>=1450||quiet>=(suggestedPause?suggestedPause:endpoint)){
-   bool bad=frames>=1450||voiced<12||clipped*5>voiced;
+   overload=clipped*5>voiced;
+   impulse=voiced<12&&frames<1450;
+   bool bad=frames>=1450||impulse||overload;
    active=false;quiet=voiced=frames=clipped=hot=0;
    return bad?reject:complete;
   }

@@ -12,3 +12,6 @@ add_subdirectory("${WHISPER_SOURCE}" engine EXCLUDE_FROM_ALL)
 add_library(SkyVoice SHARED engine.cpp)
 target_compile_features(SkyVoice PRIVATE cxx_std_17)
 target_link_libraries(SkyVoice PRIVATE whisper advapi32)
+# Exercise the capture path in CI only. This target stays in the build tree.
+add_executable(QuietCapture EXCLUDE_FROM_ALL ../../tests/quiet_capture.cpp)
+target_compile_features(QuietCapture PRIVATE cxx_std_17)

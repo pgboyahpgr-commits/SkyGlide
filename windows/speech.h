@@ -217,6 +217,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
  HWAVEIN input=nullptr;
  HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
  auto decoding=make_shared<atomic<bool>>(false);
+ VoiceCapture::Conditioner filter;
  VoiceCapture::Detector gate(endpointMs());VoiceAnchor anchor{};
  string pre,clip;
  unique_ptr<promise<bool>> pending;
@@ -234,7 +235,7 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   resolve(false);
   if(engine)++engine->revision;
   SecureZeroMemory(clip.data(),clip.size());SecureZeroMemory(pre.data(),pre.size());
-  pre.clear();clip.clear();gate=VoiceCapture::Detector(gate.endpoint*10);
+  filter={};pre.clear();clip.clear();gate=VoiceCapture::Detector(gate.endpoint*10);
  };
  auto consume=[&](const short* samples,DWORD length){
   int peak=0;
@@ -252,6 +253,8 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
    return;
   }
   if(length!=320)return;
+  short clean[160];
+  if(embedded&&!meterOnly){filter.process(samples,clean);samples=clean;}
   auto event=gate.feed(samples,pending&&engine?engine->pauseHint():0);
   using D=VoiceCapture::Detector;
   if(++index%3==0||event==D::start)post("level",to_string(min(100,gate.level/15)),id);
@@ -278,8 +281,14 @@ void listen(int id,string language,bool embedded,bool diagnostic,string choice,b
   }
   if(event==D::complete||event==D::reject){
    post("soundEnd","",id);
-   if(event==D::reject||clip.size()>480000){
-    invalidate();post("unclear","",id);
+   if(event==D::reject&&gate.impulse){
+    // No decode was scheduled for <120 ms of voice. A click or tap after
+    // speech must not revoke the preceding final decode or noise estimate.
+    SecureZeroMemory(clip.data(),clip.size());
+    post("transient","",id);
+   }else if(event==D::reject||clip.size()>480000){
+    bool clipped=gate.overload;
+    invalidate();post(clipped?"inputClipped":"unclear","",id);
    }else if(pending)resolve(true);
    else if(engine)LocalVoice::dispatchClip(engine,std::move(clip),language,false,anchor);
    else{

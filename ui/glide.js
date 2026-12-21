@@ -19,7 +19,7 @@ let retries=0,readTimer,collapseTimer,localMode=false
 let handsFree=false,resumeTimer,waitingVoice=false,device='',heardSound=false
 let page='setup',step=0,prefs={},model='',connected=false,authBusy=false,epoch=0,review=null,deadline,mic='',timeout,running=false
 const error=e=>String(e?.message||e||'Please try again.')
-const layout=()=>call('size',page==='bar'?($('details').hidden?66:Math.min(440,($('preview').hidden?92:266)+$('message').scrollHeight+56)):page==='setup'?578:695,page==='bar'?(mic==='on'&&$('details').hidden?326:406):page==='setup'?668:552,page==='bar'?'bar':'sheet',page)
+const layout=()=>call('size',page==='bar'?($('details').hidden?66:Math.min(440,($('preview').hidden?92:266)+$('message').scrollHeight+$('choices').scrollHeight+56)):page==='setup'?578:695,page==='bar'?(mic==='on'&&$('details').hidden?326:406):page==='setup'?668:552,page==='bar'?'bar':'sheet',page)
 function view(id){
  page=id
  for(const name of ['setup','bar','settings'])$(name).hidden=name!==id
@@ -28,6 +28,7 @@ function view(id){
 }
 function report(text='',label=''){
  clearTimeout(collapseTimer)
+ clearTimeout(choiceTimer);appOptions=[];$('choices').replaceChildren()
  const guard=running&&!review
  if(guard!==guarded){
   guarded=guard
@@ -177,6 +178,7 @@ $('autoUpdate').onchange=()=>{
 $('meterOnly').onclick=()=>listen(true,false,'meter')
 $('playback').onclick=()=>listen(true,false,'playback')
 function stopMic(){
+ clearTimeout(clearHint);lastDraft=null
  if(stream){stream.close();stream=null}
  prepared=null
  levelTest=''
@@ -240,6 +242,7 @@ let flight=null
 function cancel(clear=true){
  if(flight){const f=flight;flight=null;clearTimeout(f.timer);f.release?.()}
  clearTimeout(readTimer);clearTimeout(resumeTimer);waitingVoice=false
+ lastDraft=null
  if(clear){$('temporary').value='';handsFree=false;call('caption','clear')}
  ++epoch;clearTimeout(deadline);review=null;running=false;if(clear||!handsFree)stopMic()
  call('stop','all').catch(()=>{})
@@ -310,7 +313,9 @@ function quickLaunch(action){
 function commandText(text){
  const plain=text.replace(/^(?:(?:hey )?sky *glide[, ]+)?(?:(?:could|would|can) you )?(?:please )?/i,'')
  if(/^type /i.test(plain))return plain
- return Routing.normal(plain.replace(/^(?:start|bring up|pull up) (?!a timer|timer)/i,'open ').replace(/ (?:for me|please)[.!?]*$/i,''))
+ const cleaned=/^(open|start|launch|click|bring up|pull up)\b/i.test(plain)?
+  plain.replace(/^(open|launch|click)[:,]+\s*/i,'$1 ').replace(/,? (?:please|for me|now)[.!?]*$/i,''):plain
+ return Routing.normal(cleaned.replace(/^(?:start|bring up|pull up) (?!a timer|timer)/i,'open ').replace(/ (?:for me|please)[.!?]*$/i,''))
 }
 // A read-only, local watch. Never put these frames in review or a model request.
 async function watchWindow(id){
@@ -464,6 +469,67 @@ function startTimer(seconds){
  let handle=setTimeout(ring,Math.min(seconds*1000,60000))
  timers.add(handle)
 }
+let clearHint,choiceTimer,appOptions=[],lastDraft=null
+function listeningHint(text){
+ clearTimeout(clearHint)
+ feedback(text)
+ clearHint=setTimeout(()=>{
+  if(mic==='on'&&$('heard').textContent===text)feedback(stream?'Listening · OpenAI':'Listening…')
+ },2400)
+}
+function controls(items){
+ const node=$('choices')
+ for(const [label,handler] of items){
+  const button=document.createElement('button')
+  button.textContent=label
+  button.onclick=handler
+  node.append(button)
+ }
+ layout()
+}
+function editDraft(text){
+ cancel()
+ $('command').value=text
+ $('command').focus()
+ $('command').select()
+}
+function draft(text){
+ $('command').value=text
+ report(text,'Heard')
+ controls([['Edit',()=>editDraft(text)],['Use this',()=>run(text,true)]])
+ listeningHint('Edit or use the transcript')
+}
+function chooseApp(index){
+ const name=appOptions[index]
+ if(!name||running||review)return
+ cancel(false)
+ const id=epoch
+ running=true
+ report('Opening '+name+'…','Working')
+ return propose({kind:'installed',value:name},{id:0},id,!Routing.sensitive.test(name))
+}
+async function openInstalled(query,id,builtin=null){
+ if(Engine.restricted.test(query))throw Error('Open administrative or sensitive tools yourself.')
+ const installed=await call('appNames')
+ if(id!==epoch)return
+ if(builtin&&(!Array.isArray(installed)||!installed.length))return propose(builtin,{id:0},id,true)
+ if(installed===null)throw Error('Windows could not read your app list. Try again after opening Start.')
+ const matches=Array.isArray(installed)?Engine.appMatches(query,installed):[query]
+ if(!matches.length&&builtin&&builtin.value!=='whatsapp')return propose(builtin,{id:0},id,true)
+ if(matches.length===1)return propose({kind:'installed',value:matches[0]},{id:0},id,!Routing.sensitive.test(matches[0]))
+ running=false
+ if(!matches.length){
+  report('I heard “'+query+'”. I couldn’t find this app on this PC.','Apps')
+  const actions=[['Edit request',()=>editDraft('Open '+query)]]
+  if(builtin?.value==='whatsapp')actions.unshift(['Open WhatsApp Web',()=>run('open whatsapp web',true)])
+  controls(actions)
+  return
+ }
+ report('Which app did you mean? Choose below or say a number.','Apps')
+ appOptions=matches.slice(0,5)
+ controls(appOptions.map((label,i)=>[(i+1)+' · '+label,()=>chooseApp(i)]))
+ choiceTimer=setTimeout(()=>{if(id===epoch&&appOptions.length)report()},30000)
+}
 async function run(text,spoken=false){
  text=text.trim()
  if(flight&&running&&!review){
@@ -522,13 +588,15 @@ async function run(text,spoken=false){
    measure();running=false;report(label[0]==='clear'?'Labels cleared.':'On screen for 30 seconds. Dismiss to clear.','SkyGlide')
    return
   }
-  const direct=!parts&&(spoken&&cached?.normalized===normalized&&cached.until>performance.now()?cached.action:Engine.direct(normalized.replace(/^(open|launch) (.+?) app[.!?]*$/i,'$1 $2')))
+  const direct=!parts&&(spoken&&cached?.normalized===normalized&&cached.until>performance.now()?cached.action:Engine.direct(normalized))
   if(direct?.kind==='answer'){running=false;report(direct.note,'SkyGlide');return}
+  if(direct?.kind==='open'&&['whatsapp','teams','spotify','discord','zoom','outlook','brave','firefox','postman','antigravity'].includes(direct.value)){
+   return await openInstalled(direct.value,id,direct)
+  }
   const app=!parts&&!direct&&normalized.match(/^(?:please )?(?:open|launch|start) (?:the )?([\p{L}\p{N}][\p{L}\p{N} .+&()-]{0,59}?)[.!?]*$/iu)
   if(app&&!/\b(?:and|then|with|using|run|execute)\b/i.test(app[1])){
-   const name=app[1].replace(/ app$/i,'')
-   if(/\b(?:terminal|powershell|cmd|regedit|command prompt|wscript|administrator)\b/i.test(name))throw Error('Open administrative tools yourself.')
-   return await propose({kind:'installed',value:name}, {id:0}, id, !Routing.sensitive.test(name))
+   const name=app[1].replace(/^(?:my |the )/i,'').replace(/(?: (?:app|application|for me|please|now))+$/i,'').trim()
+   return await openInstalled(name,id)
   }
   const named=!!direct?.label&&['click','point'].includes(direct.kind)
   const cell=direct?.kind==='point'&&Number.isInteger(direct.x)
@@ -610,7 +678,7 @@ async function propose(a,frame,id,safe,after=null,progress=''){
  if(a.kind==='switch'){
   const actual=await call('destination',a.value)
   if(id!==epoch)return
-  if(!actual?.id||!actual.title)throw Error('Use a unique open window title. Say list windows.')
+  if(!actual?.id||!actual.title)throw Error('I couldn’t tell which window you meant. Say “List windows”.')
   args[6]=actual.id;args[7]=actual.title
   frame={...frame,title:actual.title}
 
@@ -676,7 +744,10 @@ window.signal=(name,data)=>{
  if(name==='realtimePCM'){stream?.append(data);return}
  if(name==='takeover'&&(running||review||flight)){cancel();report('You took over. Remaining steps cancelled.','Stopped');return}
  if(name==='focus'&&page==='bar'&&(running||review||mic||handsFree))return cancel()
- if(name==='target'||name==='voiceAnchorLost')stream?.discard()
+ if(name==='target'||name==='voiceAnchorLost'){
+  lastDraft=null;stream?.discard()
+  if(appOptions.length||$('label').textContent==='Heard')report()
+ }
  if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume(350);return}
  if(name==='stop'||name==='locked'){if(name==='locked'){for(const timer of timers)clearTimeout(timer);timers.clear()}cancel();$('command').value='';return}
  if(name==='move'&&flight&&running&&!review){cancel();report('Pointer moved. Remaining steps cancelled.','Stopped');return}
@@ -714,7 +785,9 @@ window.signal=(name,data)=>{
   }
   feedback(stream?'Listening · OpenAI':levelTest?'Measuring audio…':['communications','shared','compatibility'].includes(data)?'Listening…':data||'Listening…')
  }
+ if(name==='soundEnd'&&mic==='on'&&!review&&!running){listeningHint('Recognizing…');return}
  if(name==='soundStart'){
+  clearTimeout(clearHint)
   heardSound=true
   if(handsFree&&running&&flight&&!review){pausePlan();feedback('Paused · say Continue, Stop or a correction')}
   else feedback('Hearing you…')
@@ -734,7 +807,26 @@ window.signal=(name,data)=>{
   feedback(data)
  }
  if(['heard','uncertain'].includes(name)&&Routing.noise(data)){name='unclear';data=''}
- if(name==='unclear'){prepared=null;heardSound=true;feedback(mic==='test'?'Audio detected. Pause and repeat “Open Calculator”.':'Try speaking again…')}
+ if(name==='transient'){
+  if(!review&&!running)feedback(stream?'Listening · OpenAI':'Listening…')
+  return
+ }
+ if(name==='unclear'){
+  prepared=null;heardSound=true
+  if(mic==='test')feedback('Audio detected. Pause and repeat “Open Calculator”.')
+  else if(!review&&!running)listeningHint('No clear words · listening…')
+  return
+ }
+ if(name==='draftChanged'){
+  lastDraft=null
+  if(!running&&!review&&!Routing.noise(data))draft(data.trim())
+  return
+ }
+ if(name==='inputClipped')return feedback('Audio clipped. Lower microphone volume in Windows Sound.')
+ if(name==='heard'&&appOptions.length){
+  const pick=Engine.norm(data).match(/^(?:choose |number )?(one|two|three|four|five|first|second|third|fourth|fifth|[1-5])(?: one)?$/)
+  if(pick)return chooseApp(Number(pick[1])?Number(pick[1])-1:['one','two','three','four','five','first','second','third','fourth','fifth'].indexOf(pick[1])%5)
+ }
  if(mic==='test'&&name==='uncertain'&&++attempts<3){
   heardSound=true
   return feedback('Uncertain · “'+data.slice(0,72)+'”. Pause, then repeat “Open Calculator”.')
@@ -754,13 +846,19 @@ window.signal=(name,data)=>{
     return feedback('Paused · say Continue or Stop')
    }
    if(review||running)return feedback('Say Stop to cancel')
-   if(name==='uncertain'&&data.trim()&&!$('command').value){
-    $('command').value=data.trim()
-    return feedback('Check the transcript and press Enter, or repeat it.')
+   if(name==='uncertain'){
+    // Two distinct matching final utterances can confirm a reversible shortcut.
+    // Never promote a partial, click, draft, web search or changed target.
+    const text=data.trim(),a=Engine.direct(commandText(text))
+    const repeat=lastDraft&&lastDraft.until>performance.now()&&Engine.norm(text)===lastDraft.text
+    lastDraft={text:Engine.norm(text),until:performance.now()+10000}
+    if(!(repeat&&a&&['open','scroll','window'].includes(a.kind)&&
+       !a.project&&Engine.quick(a)&&!Engine.webApps.includes(a.value)&&
+       !Routing.sensitive.test(text)&&!Tasks.blocked.test(text)))return draft(text)
    }
-   if(name!=='heard'||!data.trim())return feedback('Please repeat that…')
+   lastDraft=null
    const request=Routing.timer(data)?data:Engine.voiceRequest(data)
-   if(!request)return feedback('Try “Hey SkyGlide” and your request')
+   if(!request)return listeningHint('Try “Hey SkyGlide” and your request')
    feedback(stream?'Listening · OpenAI':'Listening…')
    return run(request,true)
   }

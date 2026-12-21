@@ -5,6 +5,20 @@ using D=VoiceCapture::Detector;
 int main(){
  static_assert(D::preRollBytes==12800);
  short frame[160]{};
+ // A low-gain 200 Hz voice-like signal on a microphone with DC offset.
+ VoiceCapture::Conditioner conditioner;
+ short raw[160]{},clean[160]{};
+ D quiet;
+ int startsQuiet=0,endsQuiet=0;
+ for(int f=0;f<350;++f){
+  for(int i=0;i<160;i++)raw[i]=short(310+(f>=180&&f<245?100:8)*std::sin(i*.07853981634));
+  conditioner.process(raw,clean);
+  auto e=quiet.feed(clean);
+  startsQuiet+=e==D::start;
+  endsQuiet+=e==D::complete;
+  assert(e!=D::reject);
+ }
+ assert(startsQuiet==1&&endsQuiet==1);
  D vad;
  auto feed=[&](int value){std::fill_n(frame,160,short(value));return vad.feed(frame);};
  for(int i=0;i<20000;i++)assert(feed(i%90)==D::idle);
@@ -59,7 +73,7 @@ int main(){
  for(int i=0;i<40;i++)feed(60);
  for(int i=0;i<6;i++)feed(3000);
  for(int i=0;i<64;i++)feed(60);
- assert(feed(60)==D::reject);
+ assert(feed(60)==D::reject&&vad.impulse);
  // Accelerated frame count equivalent to two hours. This checks detector
  // state only. It cannot test the Windows audio driver or wall-clock uptime.
  vad=D();

@@ -18,7 +18,9 @@ bool appMatches(HWND h,const string& app){
   {"notepad",L"notepad.exe"},{"paint",L"mspaint.exe"},{"explorer",L"explorer.exe"},
   {"edge",L"msedge.exe"},{"firefox",L"firefox.exe"},{"brave",L"brave.exe"},
   {"word",L"WINWORD.EXE"},{"excel",L"EXCEL.EXE"},{"powerpoint",L"POWERPNT.EXE"},
-  {"spotify",L"Spotify.exe"},{"comet",L"comet.exe"},
+  {"discord",L"Discord.exe"},{"whatsapp",L"WhatsApp.exe"},{"postman",L"Postman.exe"},
+  {"zoom",L"Zoom.exe"},{"teams",L"ms-teams.exe"},{"outlook",L"olk.exe"},
+  {"antigravity",L"Antigravity.exe"},{"spotify",L"Spotify.exe"},{"comet",L"comet.exe"},
   {"calculator",L"CalculatorApp.exe"},{"settings",L"SystemSettings.exe"}
  };
  auto it=names.find(app);

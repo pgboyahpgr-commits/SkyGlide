@@ -9,7 +9,7 @@ $pin = git -C $source rev-parse HEAD
 if ($LASTEXITCODE -or $pin -ne '4979e04f5dcaccb36057e059bbaed8a2f5288315') { throw 'Use whisper.cpp v1.8.2' }
 cmake -S $PSScriptRoot -B $build -A x64 "-DWHISPER_SOURCE=$($source.Replace('\','/'))" -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
 if ($LASTEXITCODE) { throw 'Voice configuration failed' }
-cmake --build $build --config Release --target SkyVoice --parallel 4
+cmake --build $build --config Release --target SkyVoice QuietCapture --parallel 4
 if ($LASTEXITCODE) { throw 'Voice compilation failed' }
 $model = "$build/ggml-base-q5_1.bin"
 if (!(Test-Path $model) -or (Get-FileHash $model).Hash -ne $sha) {

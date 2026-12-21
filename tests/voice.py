@@ -68,5 +68,29 @@ try:
         print("Exact confident matches on synthetic clips", recognized, "of", len(clips))
         assert passed >= 1, 'No synthetic navigation commands matched confidently'
         assert len(clips) >= 32 and recognized >= 26, "Speech fixture accuracy regressed"
+        # Repeat synthetic speech at 1/16 gain with DC bias and trailing
+        # silence. Include the detector and pre-roll in this pass.
+        import array
+        import subprocess
+        quiet_totals = [0, 0, 0]
+        for name in ('open calculator', 'open notepad', 'open paint', 'scroll down', 'snap left', 'new tab'):
+            with wave.open(str(fixtures / (name + '.wav'))) as audio:
+                samples = array.array('h', audio.readframes(audio.getnframes()))
+            quiet = array.array('h', [350] * 16000)
+            quiet.extend(350 + sample // 16 for sample in samples)
+            quiet.extend([350] * 16000)
+            capture = subprocess.run([str(fixtures / 'Release/QuietCapture.exe')],
+                                     input=quiet.tobytes(), capture_output=True)
+            if capture.returncode == 1:
+                continue
+            capture.check_returncode()
+            quiet_totals[0] += 1
+            clip = capture.stdout
+            status = engine.sky_decode(ctx, clip, len(clip)//2, b'en', result, len(result), None, None)
+            if result.value.decode().lower().strip().rstrip('.!?') == name:
+                quiet_totals[1] += 1
+                quiet_totals[2] += status == 2
+        print('Low-gain PCM clips (of 6), detected / matched / confident', quiet_totals)
+        assert quiet_totals[0] >= 4 and quiet_totals[1] >= 2
 finally:
     engine.sky_close(ctx)

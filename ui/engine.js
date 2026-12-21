@@ -1,10 +1,77 @@
 const Engine=(()=>{
 const apps=['edge','word','excel','powerpoint','firefox','brave','spotify','whatsapp','teams','outlook','comet','postman','antigravity','zoom','discord','vs code','chrome','terminal','notepad','calculator','paint','browser','settings','explorer','pictures','downloads','documents','music','videos','display settings','sound settings','calendar','clock','snipping tool']
+// The app index never leaves the embedded panel. Resolve to a real display
+// name, then let Windows validate its identity again at launch.
+const webApps=['youtube','gmail','google','github','chatgpt','google maps','google drive','linkedin','instagram','netflix','google docs','google meet','whatsapp web','reddit']
+const aliases=new Map(Object.entries({
+ 'you tube':'youtube','u tube':'youtube','youtube.com':'youtube','yt':'youtube',
+ 'g mail':'gmail','google mail':'gmail','g male':'gmail','chat g p t':'chatgpt','chat gpt':'chatgpt',
+ 'google.com':'google','goggle chrome':'chrome','google crome':'chrome','google crhome':'chrome','google chrome':'chrome','chrome browser':'chrome','google chrome browser':'chrome','google croome':'chrome',
+ 'ms edge':'edge','edge browser':'edge','microsoft edge browser':'edge','mozilla firefox':'firefox',
+ 'ms word':'word','ms excel':'excel','ms powerpoint':'powerpoint','ms paint':'paint',
+ 'what sapp':'whatsapp','whats up app':'whatsapp','whats app':'whatsapp','what app':'whatsapp','whats up':'whatsapp',
+ 'whatsapp desktop':'whatsapp','file manager':'explorer',
+ 'files':'explorer','this pc':'explorer','file explore':'explorer','windows explorer':'explorer',
+ 'windows settings':'settings','windows calculator':'calculator','windows notepad':'notepad',
+ 'v s code':'vs code','visual studio code':'vs code','vs code editor':'vs code',
+ 'spot if i':'spotify','spotty fi':'spotify','spot ify':'spotify','git hub':'github','linked in':'linkedin',
+ 'zoom workplace':'zoom','microsoft power point':'powerpoint','calci':'calculator',
+ 'note pad':'notepad','google maps website':'google maps'
+}))
+apps.push(...webApps)
+const compact=s=>s.normalize('NFKC').toLowerCase().replace(/[\s._'’&()-]+/gu,'')
+function distance(a,b){
+ // Adjacent swaps count as one typing error. Bound the work per candidate.
+ if(a.length>64||b.length>64||Math.abs(a.length-b.length)>2)return 99
+ let prev=Array.from({length:b.length+1},(_,i)=>i),older
+ for(let i=1;i<=a.length;i++){
+  const row=[i]
+  for(let j=1;j<=b.length;j++){
+   row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+Number(a[i-1]!==b[j-1]))
+   if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])row[j]=Math.min(row[j],older[j-2]+1)
+  }
+  older=prev;prev=row
+ }
+ return prev[b.length]
+}
+function near(a,b){
+ const n=Math.min(a.length,b.length)
+ return n>=4&&a[0]===b[0]&&distance(a,b)<=(n>=9?2:1)
+}
+function knownApp(name){
+ const key=aliases.get(name)||name
+ if(apps.includes(key))return key
+ if(!/^[a-z0-9. -]+$/.test(key)||/\b(and|then|with|or|run|delete|install)\b/.test(key))return ''
+ const q=compact(key)
+ const names=apps.filter(s=>s!=='terminal')
+ const same=names.filter(s=>compact(s)===q)
+ if(same.length===1)return same[0]
+ const alternatives=[...new Set([...aliases].filter(([k,v])=>apps.includes(v)&&compact(k).length>=7&&near(q,compact(k))).map(([,v])=>v))]
+ if(alternatives.length===1)return alternatives[0]
+ const close=names.filter(s=>near(q,compact(s)))
+ return close.length===1?close[0]:''
+}
+const restricted=/\b(?:terminal|powershell|cmd|regedit|command prompt|wscript|cscript|administrator|uninstall\w*|install\w*|remove|delete|reset|update|repair|setup|console|shell|script|shutdown|restart|security|credentials?|passwords?|payment|banking)\b/i
+function appMatches(query,installed){
+ const q=compact(query)
+ if(!q||restricted.test(query)||!/^[\p{L}\p{N} .+&()'’_-]+$/u.test(query))return []
+ const ranks=[[],[],[],[]]
+ for(const title of new Set(installed)){
+  if(typeof title!=='string'||!title||title.length>100||restricted.test(title)||/[\\/:<>|"\x00-\x1f]/.test(title))continue
+  const full=compact(title)
+  const core=compact(title.replace(/^(?:microsoft|windows|google|adobe|mozilla) /i,'').replace(/\s+(?:desktop|for windows|app|\(new\)|\(classic\)|workplace)$/i,''))
+  if(title.toLowerCase()===query.toLowerCase())ranks[0].push(title)
+  else if(q===full||q===core)ranks[1].push(title)
+  else if(q.length>=4&&(full.startsWith(q)||core.startsWith(q)||title.split(/\s+/).some(w=>compact(w)===q)))ranks[2].push(title)
+  else if(near(q,full)||near(q,core))ranks[3].push(title)
+ }
+ return ranks.find(r=>r.length)||[]
+}
 const keys=['enter','tab','up','down','left','right','escape','space','backspace','page up','page down','find','new tab','close tab','reopen tab','address bar','select all','undo','copy','paste','next tab','previous tab','zoom in','zoom out','reset zoom','go back','go forward','refresh','home','end','full screen','large icons','details view','next desktop','previous desktop']
 const arrangements=['snap left','snap right','maximize','minimize','restore','center','show desktop','restore windows','task view','undo layout']
 const sound=['volume up','volume down','toggle mute','play pause','next track','previous track']
 const kinds=['answer','point','click','double','key','type','scroll','open','window','switch','media','search','grid','list']
-const norm=s=>s.toLowerCase().replace(/[.?!]+$/,'').trim()
+const norm=s=>s.trim().toLowerCase().replace(/[.?!]+$/,'').trim()
 function check(a){
  if(!a||!kinds.includes(a.kind)) throw Error('I could not identify a supported action.')
  const {kind,x,y}=a,value=a.value??'',note=a.note??''
@@ -256,7 +323,7 @@ function localAnswer(q){
  return a+' '+op+' '+b+' = '+(result<0n?'-':'')+value
 }
 function direct(text){
- const q=localize(norm(text).replace(/^(please |can you )/,''))
+ const q=localize(norm(text).replace(/^(please |can you )/,'').replace(/^(open|launch|click)[:,]+\s*/,'$1 ').replace(/^(?:start|pull up|bring up) (?!(?:a )?timer\b)/,'open '))
  const answer=localAnswer(q)
  if(answer)return {kind:'answer',note:answer}
  const invoke=q.match(/^(?:activate|invoke) (?:button )?(.+)$/)
@@ -303,10 +370,11 @@ function direct(text){
  if(search)return {kind:'search',value:search[1]}
  if(keys.includes(k))return {kind:'key',value:k}
  let m=q.match(/^(open|launch) (?:the )?(.+)/)
- if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser').replace(/^(visual studio code|vscode)$/,'vs code').replace('google chrome','chrome').replace('windows terminal','terminal')
+ if(m){const name=m[2].replace(/^(?:my |the )/,'').replace(/\s+/g,' ').replace(/^what(?:[’']?s)? app\b/,'whatsapp').replace(/(?:,? (?:please|for me|now|on my (?:pc|computer|laptop)|app|application|website))+$/,'').replace(/ folder$/,'').replace('file explorer','explorer').replace('web browser','browser').replace(/^(visual studio code|vscode)$/,'vs code').replace('google chrome','chrome').replace('windows terminal','terminal')
  .replace(/^microsoft (edge|teams|word|excel|powerpoint|outlook)$/,'$1').replace(/^power point$/,'powerpoint')
  .replace(/^what[’']?s app$/,'whatsapp').replace(/^note pad$/,'notepad').replace(/^(?:calc|claculator|caluclator|calcultor|calculater|calulator|calculate or|calcu lator)$/,'calculator')
- if(apps.includes(name))return {kind:'open',value:name}}
+ const resolved=knownApp(name)
+ if(resolved)return {kind:'open',value:resolved}}
  if(/^type .+/i.test(text))return {kind:'type',value:text.slice(5)}
  if(/^scroll (up|down)$/.test(k))return {kind:'scroll',value:k.slice(7),x:500,y:500}
  if(keys.includes(q.replace(/^press /,'')))return {kind:'key',value:q.replace(/^press /,'')}
@@ -317,7 +385,7 @@ function direct(text){
 // Only explicit, local, reversible navigation is eligible for unattended execution.
 // Unaddressed free dictation may be another speaker or the PC's own audio.
 function voiceRequest(raw){
- const words=raw.trim().replace(/[.?!]+$/,'')
+ const words=raw.trim().replace(/[.?!]+$/,'').replace(/^(?:okay|ok|hey|um|uh)[, ]+(?=(?:please |can you )?(?:open|start|launch|click|scroll)\b)/i,'').replace(/^(open|launch|click)[:,]+\s*/i,'$1 ')
  const address=/^(?:hey[, ]+)?sky *glide[ ,:.!]+/i
  const body=words.replace(address,'').trim().replace(/^(open|launch|close), +(?=[a-z])/i,'$1 ')
  if(!body||body.length>4096||/[\x00-\x1f]/.test(body))return ''
@@ -384,13 +452,28 @@ function sequence(text){
  return [text]
 }
 function locate(a,labels){
- const match=labels.filter(([s])=>norm(s)===a.label)
- if(a.invoke&&match.length!==1)throw Error("Choose one button by its exact name.")
- const options=match.length?match:labels.filter(([s])=>norm(s).includes(a.label))
- const unique=[...new Map(options.map(v=>[v.slice(1).join(','),v])).values()]
- if(unique.length!==1)throw Error(unique.length?'Several controls match. Say the full label.':'I can’t see that label. Try a vision model or use the full button name.')
- const [value,x,y]=unique[0]
- return check({kind:a.kind,value,x,y,note:a.kind==='point'?'Here’s '+value+'.':''})
+ const ordinal=a.label.match(/^(first|second|third|fourth|fifth) (.+)$/)
+ const label=ordinal?ordinal[2]:a.label
+ const wanted=compact(label)
+ const exact=labels.filter(([s])=>norm(s)===label)
+ const plain=labels.filter(([s])=>compact(s)===wanted)
+ const safe=/^(search|search box|clear search|home|next|previous|menu|more options|settings|library|help|back|view|refresh|downloads|documents|pictures|music|favorites|bookmarks|history tab|zoom in|zoom out|new tab|next tab|previous tab|filter|filters|expand|collapse|play|pause|next page|previous page)$/i
+ let options=exact.length?exact:plain
+ if(!options.length){
+  options=labels.filter(([s])=>{
+   if(a.invoke&&!safe.test(s))return false
+   const key=compact(s)
+   return (!a.invoke&&norm(s).includes(label))||near(wanted,key)||
+    (wanted.length>=4&&key.startsWith(wanted)&&key.length-wanted.length<=4)
+  })
+ }
+ const unique=[...new Map(options.map(v=>[v.slice(1).join(','),v])).values()].sort((a,b)=>a[2]-b[2]||a[1]-b[1])
+ if(!unique.length)throw Error('I couldn’t find “'+label+'” in this window. Try Show grid.')
+ if(!ordinal&&unique.length>1)throw Error('Several controls match. Try “Click first '+label+'” or “Click second '+label+'”.')
+ const selected=ordinal?unique[['first','second','third','fourth','fifth'].indexOf(ordinal[1])]:unique[0]
+ if(!selected)throw Error('That control is no longer visible.')
+ const [value,x,y]=selected
+ return check({kind:a.kind,value,x,y,shape:a.shape,note:a.kind==='point'?'Here’s '+value+'.':''})
 }
 function resolveButton(action,map,frame,now){
  const index=action.button-1,previous=map?.labels[index],fresh=frame.labels[index]
@@ -568,6 +651,6 @@ function describe(a){
  if(a.kind==='grid')return 'Show the grid'
  return ({switch:'Switch to ',search:'Search for ',key:'Press ',type:'Type ',click:'Click ',double:'Double-click ',point:'Point to ',scroll:'Scroll ',open:'Open '})[a.kind]+(a.value||'the marked spot')
 }
-return {voiceRequest,priceGuide,planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
+return {voiceRequest,appMatches,webApps,restricted,priceGuide,planSteps,notepadDraft,reviewedStep,reviewedPlan,spokenRequest,verbalReference,backgroundMove,sideNotes,checkNotes,wantsNotes,previewPoint,offlineNavigation,readSkill,checkInk,inkRequest,placeInk,teaching,routineLibrary,replyStream,conversation,downloadCategory,validProject,recipes,routine,speech,redirect,resolveButton,quick,sequence,norm,direct,locate,plan,check,review,describe}
 })()
 if(typeof module!=='undefined')module.exports=Engine
