@@ -26,4 +26,25 @@ class PhonePlanTest {
         assertFalse(request("Search for me@example.com").immediate(explicit = true))
         assertFalse(Command("type", "my password").canNavigate())
     }
+    @Test fun userRequests() {
+        assertTrue(launcherRank("Telgeram", "Telegram") > 0)
+        assertTrue(launcherRank("Whats App", "WhatsApp Messenger") > 0)
+        assertEquals(0, launcherRank("Reset", "Reset device"))
+        assertEquals("Chrome", phonePlan(scopedCommand("In Chrome click Search"))?.app)
+        assertNull(phonePlan(scopedCommand("In Chrome click Pay")))
+        val search = siteSearch("Open YouTube then search for red pandas")!!
+        assertEquals("youtube", search.provider)
+        assertTrue(search.immediate(explicit = true))
+        assertFalse(search.immediate(explicit = false))
+        assertFalse(siteSearch("Search me@example.com on GitHub")!!.immediate(explicit = true))
+        for (text in listOf("in calculator add 7+6", "open calculator then add seven and six")) {
+            val result = PhoneCommands.parse(text, emptyList(), null) as PhoneResult.Answer
+            assertTrue(result.text.endsWith("= 13"))
+        }
+        val repeat = RepeatShortcut()
+        assertFalse(repeat.accepts("Open Clock", 20))
+        assertTrue(repeat.accepts("open clock.", 5000))
+        assertFalse(repeat.accepts("tap Send", 6000))
+        assertFalse(repeat.accepts("tap Send", 6500))
+    }
 }

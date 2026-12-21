@@ -15,7 +15,7 @@ inline int pauseFrames(std::string text,bool confident){
  for(char& c:text)c=char(std::tolower((unsigned char)c));
  while(!text.empty()&&std::string(" .!?,").find(text.back())!=std::string::npos)text.pop_back();
  auto word=text.substr(text.find_last_of(' ')+1);
- for(auto tail:{"then","and","next","open","click","type","search","for","to","the","with","on","into","press","please"})
+ for(auto tail:{"then","and","next","open","click","type","search","for","to","the","with","on","into","press","please","plus","minus","times","divided","multiply","add","in","by"})
   if(word==tail)return 95;
  if(confident&&(text=="stop"||text=="cancel"||text=="stop listening"))return 36;
  return 0;
@@ -24,6 +24,23 @@ inline int pauseFrames(std::string text,bool confident){
 // in the prefix even while adapting to steady background noise.
 // Remove DC bias and low-frequency rumble before measuring the envelope.
 // Use the same conditioned PCM for Whisper. Keep raw clipping evidence.
+// The peak of a single cable click should not determine the gain of a whole
+// utterance. Use a high percentile of 10 ms peaks with bounded gain.
+inline float inputScale(const short* pcm,int n){
+ int histogram[256]={},peak=0,count=0;
+ for(int i=0;i<n;i+=160){
+  int high=0;
+  for(int j=i;j<std::min(n,i+160);j++)high=std::max(high,std::abs(int(pcm[j])));
+  peak=std::max(peak,high);
+  if(high>=80){histogram[std::min(255,high/128)]++;count++;}
+ }
+ if(peak<80)return 0.f;
+ int ignored=count/40,bucket=255;
+ while(bucket>0&&ignored>=histogram[bucket])ignored-=histogram[bucket--];
+ const int reference=std::min(peak,(bucket+1)*128);
+ if(reference>1750)return std::min(16.f,28000.f/peak)/32768.f;
+ return std::min(48.f,28000.f/reference)/32768.f;
+}
 struct Conditioner {
  float baseline=0;
  void process(const short* input,short* output){

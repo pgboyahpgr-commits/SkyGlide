@@ -1,6 +1,7 @@
 // C boundary between the Zig-built desktop and the MSVC-built CPU recognizer.
 // Only the caller owns the input samples, result storage and cancellation token.
 #define NOMINMAX
+#include "audio_frames.h"
 #include <windows.h>
 #include <wincrypt.h>
 #include "whisper.h"
@@ -67,11 +68,9 @@ API int sky_decode(whisper_context* ctx, const short* samples, int n, const char
     result[0] = 0;
     try {
         std::vector<float> pcm(n);
-        int peak = 0;
-        for (int i = 0; i < n; i++) peak = std::max(peak, std::abs(int(samples[i])));
-        if (peak < 80) return 0;
-        const float scale = std::min(16.f, 28000.f / peak) / 32768.f;
-        for (int i = 0; i < n; i++) pcm[i] = samples[i] * scale;
+        const float scale=VoiceCapture::inputScale(samples,n);
+        if(!scale)return 0;
+        for(int i=0;i<n;i++)pcm[i]=std::clamp(samples[i]*scale,-1.f,1.f);
 
         auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         p.n_threads = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);

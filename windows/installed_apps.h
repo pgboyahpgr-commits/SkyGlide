@@ -51,7 +51,19 @@ string appNames(){
  }
  return result+"]";
 }
+struct LaunchIdentity {
+ HANDLE process=nullptr;
+ string name;
+ void clear(){if(process)CloseHandle(process);process=nullptr;name.clear();}
+ bool matches(HWND window,const string& label)const{
+  if(!process||name!=label||WaitForSingleObject(process,0)!=WAIT_TIMEOUT)return false;
+  DWORD pid=0;GetWindowThreadProcessId(window,&pid);
+  return pid&&pid==GetProcessId(process);
+ }
+ ~LaunchIdentity(){clear();}
+} installedLaunch;
 bool installedApp(const string& name){
+ installedLaunch.clear();
  if(name.empty()||name.size()>160||name.find_first_of("/\\:\"<>|\r\n")!=string::npos)return false;
  auto wanted=wide(name);CharLowerBuffW(wanted.data(),DWORD(wanted.size()));
  if(!refreshApps())return false;
@@ -66,9 +78,10 @@ bool installedApp(const string& name){
  PIDLIST_ABSOLUTE pidl=nullptr;
  if(FAILED(SHGetIDListFromObject(match,&pidl))||!pidl)return false;
  SHELLEXECUTEINFOW info{sizeof info};
- info.fMask=SEE_MASK_IDLIST|SEE_MASK_FLAG_NO_UI;
+ info.fMask=SEE_MASK_IDLIST|SEE_MASK_FLAG_NO_UI|SEE_MASK_NOCLOSEPROCESS;
  info.hwnd=bar;info.lpIDList=pidl;info.nShow=SW_SHOWNORMAL;
  bool launched=ShellExecuteExW(&info);
+ if(launched&&info.hProcess){installedLaunch.process=info.hProcess;installedLaunch.name=name;}
  CoTaskMemFree(pidl);
  return launched;
 }

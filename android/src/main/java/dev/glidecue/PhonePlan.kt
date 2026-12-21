@@ -5,7 +5,9 @@ package dev.glidecue
 internal data class PhonePlan(val app: String?, val actions: List<Command>)
 private val separator = Regex("""(?i),? +(?:and +)?then +""")
 private val literal = Regex("""(?i)^(type|write|note|search for|map) +""")
-internal fun isSequence(text: String) = !literal.containsMatchIn(text.trim()) && separator.containsMatchIn(text)
+internal fun isSequence(text: String) = siteSearch(text) == null &&
+    !Regex("""(?i)^(open|launch) (?:the )?(?:calculator|calc) (?:and )?then (?:add|subtract|divide|multiply|calculate) """).containsMatchIn(text) &&
+    !literal.containsMatchIn(text.trim()) && separator.containsMatchIn(text)
 
 internal fun phonePlan(text: String): PhonePlan? {
     if (!isSequence(text) || text.length > 200 || draftFrame(text) == null) return null
@@ -33,7 +35,7 @@ internal fun phonePlan(text: String): PhonePlan? {
 }
 
 internal fun launcherKey(label: String): String = when (val key = label.trim().lowercase().replace(" ", "")) {
-    "calc", "claculator" -> "calculator"
+    "calc", "calci", "claculator" -> "calculator"
     "googlechrome" -> "chrome"
     "googlemaps" -> "maps"
     else -> key
@@ -44,6 +46,7 @@ internal fun PhoneResult.Preview.immediate(pkg: String = "", explicit: Boolean):
     return when (target) {
         Destination.APP -> pkg.isNotBlank() && !Regex("""(?i)\b(install|uninstall|reset|wipe|root)\w*""").containsMatchIn(value)
         Destination.CAMERA -> true
+        Destination.SITE -> provider in searchSites && !privateText(value)
         Destination.SEARCH -> !privateText(value)
         else -> quickDestination(target, pkg)
     }

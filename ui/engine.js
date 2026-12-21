@@ -16,6 +16,10 @@ const aliases=new Map(Object.entries({
  'v s code':'vs code','visual studio code':'vs code','vs code editor':'vs code',
  'spot if i':'spotify','spotty fi':'spotify','spot ify':'spotify','git hub':'github','linked in':'linkedin',
  'zoom workplace':'zoom','microsoft power point':'powerpoint','calci':'calculator',
+ 'visual studio code editor':'vs code','vscode':'vs code',
+ 'you toob':'youtube','u tub':'youtube','you tub':'youtube','you too':'youtube','utube':'youtube',
+ 'githab':'github','micro soft edge':'edge','chrom':'chrome','crome':'chrome','google browser':'chrome',
+ 'note pat':'notepad','calculator please':'calculator','power point':'powerpoint',
  'note pad':'notepad','google maps website':'google maps'
 }))
 apps.push(...webApps)
@@ -36,7 +40,7 @@ function distance(a,b){
 }
 function near(a,b){
  const n=Math.min(a.length,b.length)
- return n>=4&&a[0]===b[0]&&distance(a,b)<=(n>=9?2:1)
+ return n>=4&&(a[0]===b[0]||n>=6)&&distance(a,b)<=(n>=9?2:1)
 }
 function knownApp(name){
  const key=aliases.get(name)||name
@@ -55,7 +59,7 @@ const restricted=/\b(?:terminal|powershell|cmd|regedit|command prompt|wscript|cs
 function appMatches(query,installed){
  const q=compact(query)
  if(!q||restricted.test(query)||!/^[\p{L}\p{N} .+&()'’_-]+$/u.test(query))return []
- const ranks=[[],[],[],[]]
+ const ranks=[[],[],[],[],[]]
  for(const title of new Set(installed)){
   if(typeof title!=='string'||!title||title.length>100||restricted.test(title)||/[\\/:<>|"\x00-\x1f]/.test(title))continue
   const full=compact(title)
@@ -64,6 +68,7 @@ function appMatches(query,installed){
   else if(q===full||q===core)ranks[1].push(title)
   else if(q.length>=4&&(full.startsWith(q)||core.startsWith(q)||title.split(/\s+/).some(w=>compact(w)===q)))ranks[2].push(title)
   else if(near(q,full)||near(q,core))ranks[3].push(title)
+  else if(q.length>=5&&title.split(/[\s()-]+/).some(w=>near(q,compact(w))))ranks[4].push(title)
  }
  return ranks.find(r=>r.length)||[]
 }
@@ -646,6 +651,7 @@ function review(a,mode){
  return a
 }
 function describe(a){
+ if(a.kind==='installed')return 'Open '+a.value
  if(['window','media'].includes(a.kind))return a.value[0].toUpperCase()+a.value.slice(1)
  if(a.kind==='list')return 'List open windows'
  if(a.kind==='grid')return 'Show the grid'

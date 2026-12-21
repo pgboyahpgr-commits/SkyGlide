@@ -3,7 +3,7 @@ const Tasks=(function(engine){
  const blocked=/\b(pay\w*|buy|checkout|purchase|authorize|approve|grant|allow|install|unlock|log in|sign in|transfer|delete|erase|password|passcode|otp|pin|security code|one.time code|private key|secret|token|bank|credentials?|credit card)\b/i
  const tabs=['close tab','reopen tab']
  const navigation=['tab','shift tab','new tab','address bar','next tab','previous tab','find','go back','go forward','refresh','full screen','zoom in','zoom out','reset zoom','home','end','page up','page down','up','down','left','right']
- const transition=a=>['open','switch','search'].includes(a.kind)
+ const transition=a=>['open','installed','switch','search'].includes(a.kind)
  const global=a=>transition(a)||a.kind==='media'
  const invalid=()=>{throw Error('Unsupported sequence. Try “Open Notepad then snap right”.')}
  function parts(text){
@@ -26,7 +26,7 @@ const Tasks=(function(engine){
   }
   return result.length>1?result:null
  }
- function compile(steps,request,shared=null){
+ function compile(steps,request,shared=null,installed=''){
   if(!Array.isArray(steps)||steps.length<2||steps.length>64||engine.teaching(request))invalid()
   if(blocked.test(request))throw Error('Complete sensitive tasks directly in the app.')
   const explicit=parts(request)||[]
@@ -34,6 +34,8 @@ const Tasks=(function(engine){
   if(steps.length>8&&steps.every(x=>x===steps[0])&&explicit.length!==steps.length)invalid()
   return steps.map((s,i)=>{
    if(typeof s!=='string'||!s.trim()||s.length>500||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s))invalid()
+   if(i===0&&installed&&!shared&&s==='open '+installed&&!engine.restricted.test(installed)&&!blocked.test(installed))
+    return {kind:'installed',value:installed}
    const a=engine.direct(s.trim())
    const last=i===steps.length-1
    if(!a||a.project||a.value==='terminal'||blocked.test(a.label||a.value||''))invalid()

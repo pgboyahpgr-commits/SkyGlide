@@ -31,6 +31,8 @@ internal fun Activity.executePhoneAction(task: PhoneResult.Preview, selected: La
             Destination.CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             Destination.WIFI -> Intent(Settings.ACTION_WIFI_SETTINGS)
             Destination.SETTINGS -> Intent(Settings.ACTION_SETTINGS)
+            Destination.SITE -> Intent(Intent.ACTION_VIEW, Uri.parse(
+                (searchSites[task.provider] ?: return "Unsupported site.") + Uri.encode(task.value)))
             Destination.SEARCH -> Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, task.value)
             Destination.PLACE -> Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(task.value)))
             Destination.TIMER -> Intent(AlarmClock.ACTION_SET_TIMER)
@@ -54,10 +56,15 @@ internal fun Activity.executePhoneAction(task: PhoneResult.Preview, selected: La
 }
 
 internal fun Activity.resolveLauncher(name: String): LauncherApp? {
-    val entries = launchers()
-    val exact = entries.filter { it.title.equals(name, true) }
-    if (exact.isNotEmpty()) return exact.singleOrNull()
-    return entries.singleOrNull { launcherKey(it.title) == launcherKey(name) }
+    val ranked = launchers().groupBy { launcherRank(name, it.title) }
+    val best = ranked.keys.maxOrNull() ?: return null
+    return if (best > 0) ranked[best]?.singleOrNull() else null
+}
+
+internal fun Activity.launcherHint(name: String): String {
+    val choices = launchers().filter { launcherRank(name, it.title) > 0 }.take(3)
+    return if (choices.isEmpty()) "Couldn’t find “$name”. Choose an app in Phone tools."
+        else "Choose in Phone tools · " + choices.joinToString { it.title }
 }
 
 // Run only an explicit local chain, never text supplied by another app.
@@ -67,7 +74,7 @@ internal fun Activity.runPhonePlan(text: String, quick: Boolean, ticket: Long? =
     val service = Cue.active ?: return "Set up Glide and enable Accessibility to control another app."
     if (ticket != null && !service.currentPanel(ticket)) return "Reopen Glide over the target app."
     if (plan.app == null && ticket == null) return "Name the app first or use the floating bar over it."
-    val selected = plan.app?.let { resolveLauncher(it) ?: return "Use the exact name of one installed app." }
+    val selected = plan.app?.let { resolveLauncher(it) ?: return launcherHint(it) }
     if (selected != null) {
         val request = PhoneResult.Preview(Destination.APP, selected.title, "Open ${selected.title}")
         if (!request.immediate(selected.component.packageName, true)) return "Open that app yourself."

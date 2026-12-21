@@ -3,6 +3,12 @@
 #include <iostream>
 using D=VoiceCapture::Detector;
 int main(){
+ short softPCM[160*100]{};
+ assert(VoiceCapture::inputScale(softPCM,16000)==0);
+ std::fill_n(softPCM,16000,short(240));
+ softPCM[0]=30000;
+ assert(VoiceCapture::inputScale(softPCM,16000)*240>.3f);
+ assert(VoiceCapture::pauseFrames("open calculator and add seven plus",true)==95);
  static_assert(D::preRollBytes==12800);
  short frame[160]{};
  // A low-gain 200 Hz voice-like signal on a microphone with DC offset.

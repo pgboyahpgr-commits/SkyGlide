@@ -28,7 +28,7 @@ function view(id){
 }
 function report(text='',label=''){
  clearTimeout(collapseTimer)
- clearTimeout(choiceTimer);appOptions=[];$('choices').replaceChildren()
+ clearTimeout(choiceTimer);continuation=null;appOptions=[];$('choices').replaceChildren()
  const guard=running&&!review
  if(guard!==guarded){
   guarded=guard
@@ -178,6 +178,7 @@ $('autoUpdate').onchange=()=>{
 $('meterOnly').onclick=()=>listen(true,false,'meter')
 $('playback').onclick=()=>listen(true,false,'playback')
 function stopMic(){
+ partialDraft=null
  clearTimeout(clearHint);lastDraft=null
  if(stream){stream.close();stream=null}
  prepared=null
@@ -238,11 +239,11 @@ async function listen(test=false,again=false,probe=''){
 }
 $('mic').onclick=()=>handsFree?cancel():listen()
 $('test').onclick=$('check').onclick=()=>listen(true)
-let flight=null
+let continuation=null,flight=null
 function cancel(clear=true){
  if(flight){const f=flight;flight=null;clearTimeout(f.timer);f.release?.()}
  clearTimeout(readTimer);clearTimeout(resumeTimer);waitingVoice=false
- lastDraft=null
+ partialDraft=lastDraft=null
  if(clear){$('temporary').value='';handsFree=false;call('caption','clear')}
  ++epoch;clearTimeout(deadline);review=null;running=false;if(clear||!handsFree)stopMic()
  call('stop','all').catch(()=>{})
@@ -300,6 +301,7 @@ function caption(text){
 // Classify the resulting capability locally, including ChatGPT translations.
 function routine(action,text){
  if(!action||Engine.teaching(text)||action.project)return false
+ if(action.kind==='installed')return !Routing.sensitive.test(action.value)&&!Engine.restricted.test(action.value)
  if(action.kind==='open')return quickLaunch(action)
  if(action.kind==='switch')return true
  if(action.kind==='click')return Routing.neutral.test(action.value)&&!Routing.sensitive.test(action.value)
@@ -442,7 +444,7 @@ async function sequence(actions,request,id,initial=''){
  }
  return next(0)
 }
-let prepared=null
+let partialDraft=null,prepared=null
 function prepare(raw){
  prepared=null
  if(!handsFree||review||running||raw.length>500||Routing.noise(raw))return
@@ -500,15 +502,16 @@ function draft(text){
  listeningHint('Edit or use the transcript')
 }
 function chooseApp(index){
- const name=appOptions[index]
+ const name=appOptions[index],follow=continuation
  if(!name||running||review)return
  cancel(false)
  const id=epoch
  running=true
  report('Opening '+name+'…','Working')
+ if(follow)return follow(name,id).catch(e=>{if(id===epoch){flight=null;running=false;report(error(e),'Stopped')}})
  return propose({kind:'installed',value:name},{id:0},id,!Routing.sensitive.test(name))
 }
-async function openInstalled(query,id,builtin=null){
+async function openInstalled(query,id,builtin=null,follow=null){
  if(Engine.restricted.test(query))throw Error('Open administrative or sensitive tools yourself.')
  const installed=await call('appNames')
  if(id!==epoch)return
@@ -516,6 +519,7 @@ async function openInstalled(query,id,builtin=null){
  if(installed===null)throw Error('Windows could not read your app list. Try again after opening Start.')
  const matches=Array.isArray(installed)?Engine.appMatches(query,installed):[query]
  if(!matches.length&&builtin&&builtin.value!=='whatsapp')return propose(builtin,{id:0},id,true)
+ if(matches.length===1&&follow)return follow(matches[0],id)
  if(matches.length===1)return propose({kind:'installed',value:matches[0]},{id:0},id,!Routing.sensitive.test(matches[0]))
  running=false
  if(!matches.length){
@@ -526,10 +530,69 @@ async function openInstalled(query,id,builtin=null){
   return
  }
  report('Which app did you mean? Choose below or say a number.','Apps')
- appOptions=matches.slice(0,5)
+ continuation=follow;appOptions=matches.slice(0,5)
  controls(appOptions.map((label,i)=>[(i+1)+' · '+label,()=>chooseApp(i)]))
  choiceTimer=setTimeout(()=>{if(id===epoch&&appOptions.length)report()},30000)
 }
+// Operate only the foreground Calculator confirmed by the native launcher.
+// An observation can be retried. Never repeat an input on an ambiguous result.
+async function calculate(expression,id){
+ const answer=Engine.direct(expression)?.note
+ if(!answer)throw Error('Try “In Calculator add 7 plus 6”.')
+ const expected=answer.split(' = ')[1]
+ if(!expected){running=false;report(answer,'Calculator');return}
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+ const active=()=>id===epoch&&running
+ const read=async(check,ms)=>{
+  const end=performance.now()+ms
+  while(active()){
+   const result=await check()
+   if(result)return result
+   if(performance.now()>=end)break
+   await sleep(75)
+  }
+  throw Error('Calculator is not ready.')
+ }
+ const act=async(target,kind,key)=>{
+  if(!active())return
+  await call('arm')
+  if(active())await call('act',target,kind,key)
+ }
+ const matches=display=>{
+  // Windows prefixes the localized result with a phrase like “Display is”.
+  const digits=String(display).replace(/\u2212/g,'-').replace(/[\s\u200e\u200f]/g,'').match(/-?\d[\d.,]*$/)?.[0]
+  if(!digits)return false
+  const n=Number(expected)
+  const formats=[]
+  if(/^(?:-?\d+|-?\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(digits))formats.push(digits.replace(/,/g,''))
+  if(/^(?:-?\d+|-?\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(digits))formats.push(digits.replace(/\./g,'').replace(',','.'))
+  return formats.some(v=>
+   Number.isFinite(Number(v))&&Math.abs(Number(v)-n)<=Math.abs(n)*1e-13)
+ }
+ report(answer+' · Opening Calculator…','Working')
+ try{
+  await act(0,'open','calculator')
+  const target=await read(()=>call('launched','calculator','open'),6000)
+  if(typeof target!=='string')throw Error('Unverified window.')
+  const display=()=>call('calcDisplay',target)
+  await read(display,3000)
+  if(!active())return
+  report(answer+' · Entering expression…','Working')
+  for(const key of 'C'+expression+'='){
+   if(!active())return
+   await act(target,'calcKey',key)
+  }
+  await read(async()=>matches(await display()),1800)
+  if(active()){running=false;measure();report(answer+' · Verified in Calculator','SkyGlide')}
+ }catch{
+  if(active()){running=false;report(answer+' · Calculated here. I couldn’t verify the Windows display. Check Calculator’s Standard mode.','SkyGlide')}
+ }
+}
+function routedVoice(text){
+ const q=commandText(text)
+ return Requests.parse(q)||Requests.context(q)?text:Engine.voiceRequest(text)
+}
+
 async function run(text,spoken=false){
  text=text.trim()
  if(flight&&running&&!review){
@@ -573,6 +636,40 @@ async function run(text,spoken=false){
   const seconds=Routing.timer(normalized)
   if(seconds){
    startTimer(seconds);running=false;measure();report('Timer · '+seconds+' s','SkyGlide');return
+  }
+  const intent=Requests.parse(normalized)
+  if(intent?.kind==='math')return await calculate(intent.value,id)
+  if(intent?.kind==='site'){
+   const safe=routine({kind:'search',value:intent.value},normalized)&&!Routing.sensitive.test(intent.value)&&!Routing.privateView.test(intent.value)
+   return await propose(intent,{id:0},id,safe)
+  }
+  if(intent?.kind==='note'){
+   if(Tasks.blocked.test(intent.value))throw Error('Keep sensitive information out of voice drafts.')
+   return await sequence([{kind:'open',value:'notepad'},Engine.check({kind:'type',value:intent.value})],normalized,id)
+  }
+  const scoped=Requests.context(normalized)
+  if(scoped){
+   const {app,action}=scoped
+   if(!app){running=false;return await run(action,spoken)}
+   const launch=Engine.direct('open '+app)
+   if(!launch||launch.kind==='open'){
+    if(Engine.restricted.test(app)||Tasks.blocked.test(normalized))throw Error('Complete sensitive steps directly in the app.')
+    let tail=Tasks.parts(action)||[action]
+    const query=action.match(/^(?:search for|look up|find) (.+)$/i)
+    // Find the app's own search control. Do not replace an app search
+    // with a global web search or submit the field with Enter.
+    if(query&&['chrome','edge','brave','firefox','browser'].includes(launch?.value))tail=['search for '+query[1]]
+    else if(query)tail=['click search','type '+query[1]]
+    if(tail.every(x=>Engine.direct(x))){
+     const perform=async (name,ticket)=>{
+      const command='open '+name+' then '+tail.join(' then ')
+      const ops=Tasks.compile(['open '+name,...tail],command,null,launch?'':name)
+      return sequence(ops,normalized,ticket)
+     }
+     if(launch)return await perform(launch.value,id)
+     return await openInstalled(app,id,null,perform)
+    }
+   }
   }
   const cached=prepared;prepared=null
   const parts=Tasks.parts(normalized)
@@ -672,9 +769,9 @@ function desktopAction(a){
  return a?.kind==='window'&&['show desktop','restore windows','task view'].includes(a.value)
 }
 async function propose(a,frame,id,safe,after=null,progress=''){
- const global=['open','installed','media','search','switch'].includes(a.kind)||desktopAction(a)
+ const global=['site','open','installed','media','search','switch'].includes(a.kind)||desktopAction(a)
  if(!global&&!frame.id)throw Error('Select the app you want to control, then press Ctrl + Shift + Space and try again.')
- const args=[frame.id,a.kind,a.value,a.x,a.y,a.kind==='click'?'invoke':'',a.shape,240]
+ const args=[frame.id,a.kind,a.value,a.kind==='site'?a.provider:a.x,a.y,a.kind==='click'?'invoke':'',a.shape,240]
  if(a.kind==='switch'){
   const actual=await call('destination',a.value)
   if(id!==epoch)return
@@ -706,7 +803,7 @@ async function propose(a,frame,id,safe,after=null,progress=''){
  if(safe)return apply(item)
  startedAt=0;review=item
  deadline=setTimeout(()=>{if(review?.id===id){cancel(false);report('Request expired. Ask again.','Stopped');resume()}},30000)
- report((a.kind==='close'?a.value:a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
+ report((a.kind==='site'?'Search '+a.provider+' for “'+a.value+'”?':a.kind==='close'?a.value:a.kind==='installed'?'Open installed app “'+a.value+'”?':Engine.describe(a))+(frame.title?'\n'+frame.title:''),'Review')
 }
 async function apply(item){
  if(!item||item.id!==epoch||performance.now()>=item.expires)return cancel()
@@ -729,7 +826,7 @@ async function apply(item){
   if(item.draft)await call('writeEmptyNote',item.draft)
   else await call('act',...item.args)
   if(item.id===epoch&&item.after)return await item.after()
-  if(item.id===epoch){measure();running=false;report(item.args[1]==='folder'?'Created '+item.args[2]+' in '+item.args[3]+'.':['installed','open'].includes(item.args[1])?'Opening '+item.args[2]+'…':'Input sent.','SkyGlide')}
+  if(item.id===epoch){measure();running=false;report(item.args[1]==='site'?'Opening search results on '+item.args[3]+'…':item.args[1]==='folder'?'Created '+item.args[2]+' in '+item.args[3]+'.':['installed','open'].includes(item.args[1])?'Opening '+item.args[2]+'…':'Input sent.','SkyGlide')}
  }catch(e){if(item.id===epoch){flight=null;running=false;report(error(e),'Stopped')}}
  finally{if(item.id===epoch)resume()}
 }
@@ -745,7 +842,7 @@ window.signal=(name,data)=>{
  if(name==='takeover'&&(running||review||flight)){cancel();report('You took over. Remaining steps cancelled.','Stopped');return}
  if(name==='focus'&&page==='bar'&&(running||review||mic||handsFree))return cancel()
  if(name==='target'||name==='voiceAnchorLost'){
-  lastDraft=null;stream?.discard()
+  partialDraft=lastDraft=null;stream?.discard()
   if(appOptions.length||$('label').textContent==='Heard')report()
  }
  if(name==='quiet'&&waitingVoice){clearTimeout(readTimer);waitingVoice=false;resume(350);return}
@@ -767,7 +864,7 @@ window.signal=(name,data)=>{
   if(name==='routeChanged'&&!device){inputs();return listen(test,true,probe)}
   const message=data||'Your input changed. Check Settings.'
   if(test)return feedback(message)
-  if(device&&/unavailable|disconnected/i.test(message)){cancel();return report(message+' Pick Automatic in Settings.','Microphone')}
+  if(device&&/unavailable|disconnected/i.test(message)&&!handsFree)return report(message+' Pick Automatic in Settings.','Microphone')
   if(!handsFree)return report(message,'Microphone')
   if(!review&&!running)report(message+' Retrying…','Microphone')
   else $('command').placeholder='Reconnecting microphone…'
@@ -787,6 +884,7 @@ window.signal=(name,data)=>{
  }
  if(name==='soundEnd'&&mic==='on'&&!review&&!running){listeningHint('Recognizing…');return}
  if(name==='soundStart'){
+  partialDraft=null
   clearTimeout(clearHint)
   heardSound=true
   if(handsFree&&running&&flight&&!review){pausePlan();feedback('Paused · say Continue, Stop or a correction')}
@@ -799,6 +897,7 @@ window.signal=(name,data)=>{
  }
  if(name==='timeout')data=heardSound?'Audio detected but no words recognized. Check your speech language.':'No speech detected. Choose a microphone in Settings and check Access.'
  if(name==='partial'&&data){
+  if(!Routing.noise(data)&&!running&&!review&&mic==='on')partialDraft={text:data,at:performance.now()}
   if(flight&&/^wait\b/i.test(data.trim()))pausePlan()
   if(Routing.secrets.test(data))return
   prepare(data)
@@ -806,13 +905,26 @@ window.signal=(name,data)=>{
   if(handsFree&&/^(?:stop|cancel|stop listening)[.!]?$/i.test(data.trim()))return cancel()
   feedback(data)
  }
+ if(['heard','uncertain','target','stop','voiceAnchorLost','routeChanged','micRetry'].includes(name))partialDraft=null
  if(['heard','uncertain'].includes(name)&&Routing.noise(data)){name='unclear';data=''}
  if(name==='transient'){
   if(!review&&!running)feedback(stream?'Listening · OpenAI':'Listening…')
   return
  }
+ if(name==='rejected'){
+  if(!Routing.noise(data)&&!running&&!review&&!appOptions.length){
+   if(mic==='test')return feedback('Check the words · “'+data.slice(0,72)+'”')
+   partialDraft=null;return draft(data.trim())
+  }
+  name='unclear'
+ }
  if(name==='unclear'){
   prepared=null;heardSound=true
+  if(mic==='on'&&!review&&!running&&!appOptions.length&&partialDraft&&performance.now()-partialDraft.at<4000){
+   const text=partialDraft.text;partialDraft=null
+   // A partial can be displayed for manual correction but never dispatched.
+   if(!Routing.noise(text))return draft(text)
+  }
   if(mic==='test')feedback('Audio detected. Pause and repeat “Open Calculator”.')
   else if(!review&&!running)listeningHint('No clear words · listening…')
   return
@@ -837,6 +949,7 @@ window.signal=(name,data)=>{
   if(!testing&&handsFree&&name!=='micError'){
    if(name==='heard'&&/^(stop|cancel|stop listening|please stop|ఆపు|रुको)[.!]?$/i.test(data.trim()))return cancel()
    retries=0
+   if(running&&!flight&&!review&&name==='heard'&&$('label').textContent==='Thinking'&&routedVoice(data))return run(routedVoice(data),true)
    if(running&&flight&&name==='heard'&&steerPlan(data))return
    if(running&&flight?.blocked&&!review){
     if(name==='heard'&&Engine.voiceRequest(data)){
@@ -857,7 +970,7 @@ window.signal=(name,data)=>{
        !Routing.sensitive.test(text)&&!Tasks.blocked.test(text)))return draft(text)
    }
    lastDraft=null
-   const request=Routing.timer(data)?data:Engine.voiceRequest(data)
+   const request=Routing.timer(data)?data:routedVoice(data)
    if(!request)return listeningHint('Try “Hey SkyGlide” and your request')
    feedback(stream?'Listening · OpenAI':'Listening…')
    return run(request,true)
@@ -868,7 +981,7 @@ window.signal=(name,data)=>{
   feedback('Control computer')
   if(name==='heard'&&/^(stop|cancel|stop listening|please stop|ఆపు|रुको)[.!]?$/i.test(data.trim()))return cancel()
   if(name==='heard'&&data.trim()){
-   const request=Routing.timer(data)?data:Engine.voiceRequest(data)
+   const request=Routing.timer(data)?data:routedVoice(data)
    if(request)return run(request,true)
    name='uncertain'
   }

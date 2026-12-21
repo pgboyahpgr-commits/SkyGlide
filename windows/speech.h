@@ -137,13 +137,22 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  VoiceCapture::Watch health(GetTickCount64(),diagnostic);
  short frame[240]{};unsigned used=0;
  bool ok=true,running=true;
- const UINT original=defaultInput();
+ // Device indices can be reused by a USB driver. Compare persistent IDs.
+ LPWSTR opened=nullptr;
+ wstring initial;
+ if(SUCCEEDED(device->GetId(&opened))&&opened){initial=opened;CoTaskMemFree(opened);}
+ unsigned silentFrames=0;bool hadSignal=false;
  auto lastCheck=GetTickCount64();
  bool changed=false;
  while(id==micEpoch&&ok&&!health.finished(GetTickCount64())){
   if(!playback&&choice.empty()&&GetTickCount64()-lastCheck>=350){
    lastCheck=GetTickCount64();
-   if(defaultInput()!=original){changed=true;break;}
+   Com<IMMDevice> current;LPWSTR latest=nullptr;
+   if(FAILED(devices->GetDefaultAudioEndpoint(eCapture,eConsole,&current.p))){changed=true;break;}
+   if(SUCCEEDED(current->GetId(&latest))&&latest){
+    changed=!initial.empty()&&initial!=latest;
+    CoTaskMemFree(latest);if(changed)break;
+   }
   }
   DWORD ready=WaitForSingleObject(signal,40);
   if(ready!=WAIT_OBJECT_0&&ready!=WAIT_TIMEOUT){ok=false;break;}
@@ -167,22 +176,35 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
    if(!silent&&!bytes){
     capture->ReleaseBuffer(frames);ok=false;break;
    }
+   // Certain communications DSPs deliver endless zero-valued packets.
+   // After five seconds of digital zero at startup, reopen the SAME endpoint
+   // once without driver effects. Never switch a muted input to another mic.
+   if(processing&&!hadSignal&&!playback){
+    if(!silent)for(UINT32 j=0;j<frames;++j){
+     if(abs(int(reinterpret_cast<short*>(bytes)[j]))>8){hadSignal=true;break;}
+    }
+    silentFrames+=frames;
+   }
    if(health.packet(now,frames))post("micReady",processing?"communications":"shared",id);
    for(UINT32 i=0;i<frames&&id==micEpoch;i++){
     frame[used++]=silent?0:reinterpret_cast<short*>(bytes)[i];
     if(used==fmt.nSamplesPerSec/100){consume(frame,used*sizeof(short));used=0;}
    }
    if(FAILED(hr=capture->ReleaseBuffer(frames))){ok=false;break;}
+   if(processing&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*5)break;
   }
   // Some drivers return success from Start() but never produce PCM with
   // communications effects. Wait for packets first, then retry once on the
   // same opened IMMDevice without renewing the original startup deadline.
-  if(ok&&health.retryPlain(GetTickCount64(),processing,id==micEpoch)){
+  const bool mutedGraph=processing&&!playback&&!hadSignal&&silentFrames>=fmt.nSamplesPerSec*5;
+  if(ok&&id==micEpoch&&(mutedGraph||health.retryPlain(GetTickCount64(),processing,true))){
+   if(mutedGraph){used=0;invalidate();}
    if(FAILED(hr=client->Stop())){ok=false;break;}
    running=false;
    processing=false;
    if(FAILED(hr=begin(processing,&health))){ok=false;break;}
    running=true;
+   if(mutedGraph)post("inputQuiet","Windows sent silence. Retrying this mic without audio effects.",id);
   }
  }
  invalidate();
@@ -193,7 +215,7 @@ VoiceCapture::Start communications(int id,WAVEFORMATEX fmt,HANDLE signal,Consume
  else if(id==micEpoch){
   const char* error=playback?"Play sound on the default output and retry the system audio test.":hr==E_ACCESSDENIED?micAccess:
     !ok&&running?"The microphone disconnected. Check the same input and start again.":captureFailure(health);
-  post(!diagnostic&&!playback&&choice.empty()&&hr!=E_ACCESSDENIED?"micRetry":"micError",error,id);
+  post(!diagnostic&&!playback&&hr!=E_ACCESSDENIED?"micRetry":"micError",error,id);
  }
  return Start::handled;
 }

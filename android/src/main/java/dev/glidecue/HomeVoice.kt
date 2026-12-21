@@ -28,6 +28,7 @@ internal class HomeVoice(private val context: Context) {
     val meter = SpeechMeter(context)
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private val repeatShortcut = RepeatShortcut()
     private var misses = 0
     private val recovery = SpeechRecovery()
     private var route = GuideSpeech.LOCAL
@@ -56,6 +57,7 @@ internal class HomeVoice(private val context: Context) {
                 val current = sources()
                 if (ids == current) return
                 ids = current
+                repeatShortcut.clear()
                 release()
                 phase = Phase.RETRY
                 caption = "Input changed · reconnecting…"
@@ -197,11 +199,16 @@ internal class HomeVoice(private val context: Context) {
                     val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
                     if (!endConversation(words) && words.isNotBlank() && needsRepeat(confidence)) {
                         if (continuous) {
-                            next("")
-                            caption = "Please repeat that a little closer."
+                            if (repeatShortcut.accepts(words, android.os.SystemClock.elapsedRealtime())) {
+                                next(words)
+                            } else {
+                                next("")
+                                caption = "Heard “" + words.take(48) + "” · say it again to clarify"
+                            }
                         } else stop("Unclear speech. Check your microphone and try again.")
                         return
                     }
+                    repeatShortcut.clear()
                     next(words)
                 }
             })
@@ -222,6 +229,7 @@ internal class HomeVoice(private val context: Context) {
     }
 
     fun stop(detail: String = "") {
+        repeatShortcut.clear()
         phase = Phase.IDLE
         running = false
         session++

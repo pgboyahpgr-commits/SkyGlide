@@ -1,0 +1,102 @@
+package dev.glidecue
+
+// Compare normalized, local launcher names. A tie always needs a choice.
+internal fun launcherRank(raw: String, label: String): Int {
+    val q = launcherKey(raw)
+    val name = launcherKey(label)
+    if (q.isEmpty() || name.isEmpty()) return 0
+    if (raw.equals(label, true)) return 4
+    if (q == name) return 3
+    if (minOf(q.length, name.length) < 4 || maxOf(q.length, name.length) > 64 ||
+        Regex("""(?i)install|delete|bank|admin|password|payment|wipe|reset|terminal|shell|security""").containsMatchIn(name)) return 0
+    if (name.startsWith(q)) return 2
+    val edits = if (minOf(q.length, name.length) >= 9) 2 else 1
+    if (kotlin.math.abs(q.length - name.length) > edits) return 0
+    var prev = IntArray(name.length + 1) { it }
+    var older = prev
+    for (i in 1..q.length) {
+        val row = IntArray(name.length + 1)
+        row[0] = i
+        for (j in 1..name.length) {
+            row[j] = minOf(row[j - 1] + 1, prev[j] + 1, prev[j - 1] + if (q[i - 1] == name[j - 1]) 0 else 1)
+            if (i > 1 && j > 1 && q[i - 1] == name[j - 2] && q[i - 2] == name[j - 1])
+                row[j] = minOf(row[j], older[j - 2] + 1)
+        }
+        older = prev
+        prev = row
+    }
+    return if (prev.last() <= edits) 1 else 0
+}
+
+internal val searchSites = mapOf(
+    "youtube" to "https://www.youtube.com/results?search_query=",
+    "github" to "https://github.com/search?q=",
+    "google" to "https://www.google.com/search?q=",
+    "maps" to "https://www.google.com/maps/search/?api=1&query=",
+    "wikipedia" to "https://en.wikipedia.org/w/index.php?search=",
+    "reddit" to "https://www.reddit.com/search/?q=",
+    "bing" to "https://www.bing.com/search?q=",
+    "duckduckgo" to "https://duckduckgo.com/?q=",
+    "spotify" to "https://open.spotify.com/search/",
+    "amazon" to "https://www.amazon.in/s?k="
+)
+private const val providers = "you ?tube|google maps|maps|google|git ?hub|wikipedia|reddit|bing|duck ?duck ?go|spotify|amazon"
+private val before = Regex("""(?i)(?:(?:in|on|open|launch|use) )?($providers)[,. ]+ *(?:(?:and then|then|and|to) )?(?:search(?: for)?|look up|find) (.+)""")
+private val after = Regex("""(?i)(?:search(?: for)?|look up|find) (.+) (?:on|in|using) ($providers)""")
+private val named = Regex("""(?i)search ($providers) for (.+)""")
+internal fun siteSearch(text: String): PhoneResult.Preview? {
+    val clean = text.trim().replace(Regex("(?i)^(?:(?:could|can|would) you )?(?:please )?"), "")
+    val first = before.matchEntire(clean) ?: named.matchEntire(clean)
+    val match = first ?: after.matchEntire(clean) ?: return null
+    val provider = launcherKey(match.groupValues[if (first != null) 1 else 2])
+    val query = match.groupValues[if (first != null) 2 else 1].trim()
+    if (provider !in searchSites || query.length !in 1..160 || query.any { it.isISOControl() }) return null
+    return PhoneResult.Preview(Destination.SITE, query, "Search $provider for “$query”", provider)
+}
+
+internal fun mathWords(text: String): String {
+    val app = """(?:the )?(?:calculator|calculater|calculatr|calc|calci)(?: app)?"""
+    val value = text.replace(Regex("""^(?:(?:in|on|use|open|launch) )?$app[, ]+ *(?:(?:then|and then|and|to) )?"""), "")
+        .replace(Regex(""" (?:in|on|using) $app$"""), "")
+        .removePrefix("what is ").removePrefix("calculate ")
+    val pair = Regex("""(add|subtract|multiply|divide) ([\d.]+) (and|from|by|to) ([\d.]+)""").matchEntire(value)
+    if (pair != null) {
+        val (verb, a, join, b) = pair.destructured
+        return when {
+            verb == "add" && join in listOf("and", "to") -> "$a+$b"
+            verb == "subtract" && join == "from" -> "$b-$a"
+            verb == "multiply" && join in listOf("and", "by") -> "$a*$b"
+            verb == "divide" && join == "by" -> "$a/$b"
+            else -> value
+        }
+    }
+    return value.replace(Regex("""^add (?=[\d.]+ *(?:\+|plus))"""), "")
+}
+
+// Repeated final results can disambiguate a local shortcut. Never forward an
+// uncertain utterance to the account, another app's field or a search service.
+internal class RepeatShortcut {
+    private var previous = ""
+    private var until = 0L
+    fun clear() { previous = ""; until = 0 }
+    fun accepts(words: String, now: Long): Boolean {
+        val key = words.trim().lowercase().trimEnd('!', '.', '?')
+        val ok = key in setOf("open calculator", "open clock", "open chrome", "open settings",
+            "scroll up", "scroll down", "open youtube", "open maps")
+        val confirmed = ok && key == previous && now < until
+        previous = if (ok && !confirmed) key else ""
+        until = now + 10_000
+        return confirmed
+    }
+}
+
+internal fun scopedCommand(text: String): String {
+    if (text.length > 200 || siteSearch(text) != null) return text
+    val match = Regex("""(?i)^(?:in|on|open|launch|start) (?:the )?([\p{L}\d][\p{L}\d .+&'()-]{0,59}?)(?:,? +(?:and then |then |and |to )?|: +)(tap|click|scroll|find|circle|underline) (.+)$""")
+        .matchEntire(text) ?: return text
+    val (name, verb, tail) = match.destructured
+    if (Regex("""(?i)\b(?:and|then|type|tap|click|run|execute|or)\b""").containsMatchIn(name)) return text
+    val action = if (verb.equals("click", true)) "tap" else verb.lowercase()
+    val prefix = if (Regex("""(?i)(?:this |current )?(?:app|page|website|window)""").matches(name)) "" else "Open $name then "
+    return "$prefix$action $tail"
+}

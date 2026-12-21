@@ -10,11 +10,11 @@ import java.time.format.FormatStyle
 /** No arbitrary intents, code evaluation, URL handlers or model-generated actions. */
 internal sealed interface PhoneResult {
     data class Answer(val text: String) : PhoneResult
-    data class Preview(val target: Destination, val value: String, val description: String) : PhoneResult
+    data class Preview(val target: Destination, val value: String, val description: String, val provider: String = "") : PhoneResult
     data class Practice(val name: String, val open: Boolean) : PhoneResult
     data object Unknown : PhoneResult
 }
-internal enum class Destination { CAMERA, WIFI, SETTINGS, TIMER, PLACE, SEARCH, CALENDAR, APP }
+internal enum class Destination { CAMERA, WIFI, SETTINGS, TIMER, PLACE, SEARCH, SITE, CALENDAR, APP }
 
 // Match package identity after a unique launcher label match. A lookalike
 // label, an unknown app or a private destination always goes through review.
@@ -46,11 +46,12 @@ internal object PhoneCommands {
     fun parse(raw: String, choices: List<String>, last: String?): PhoneResult {
         if (raw.length > 200 || raw.any { it.isISOControl() || it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return PhoneResult.Unknown
         val clean = raw.trim().trimEnd('?', '!', '.').trim().replace(Regex(" +"), " ")
+        siteSearch(clean)?.let { return it }
         val launch = Regex("""(?:(?:hey )?skyglide,? )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch|bring up|pull up|start) (?:the )?(.+?)(?: for me| please)?""", RegexOption.IGNORE_CASE).matchEntire(clean)
         val input = if (launch != null && !clean.contains(Regex("""\b(?:timer|seconds?|minutes?|hours?)\b""", RegexOption.IGNORE_CASE)))
             "Open " + launch.groupValues[1].replace(Regex("(?i) app$"), "") else clean
         val q = input.lowercase().removePrefix("please ")
-        val numeric = digits(q.removePrefix("what is ").removePrefix("calculate "))
+        val numeric = mathWords(digits(clean.lowercase().removePrefix("please ")))
         arithmetic.matchEntire(numeric)?.let {
             val (a, op, b) = it.destructured
             val left = a.toBigDecimal()

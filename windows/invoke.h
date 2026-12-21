@@ -1,16 +1,17 @@
 // Use the named accessible control at the reviewed point. Labels inside a
 // button often hit its Text child. Never guess coordinates or retry an input.
 IUIAutomationElement* invokeTarget=nullptr;
-bool invokeSelection=false,invokePointer=false;
+bool invokeEdit=false,invokeSelection=false,invokePointer=false;
 void forgetInvoke(){
  if(invokeTarget)invokeTarget->Release();
- invokeTarget=nullptr;invokeSelection=false;
+ invokeTarget=nullptr;invokeEdit=false;invokeSelection=false;
 }
 struct AccessibleAction {
  bool pointer=false;
  Com<IUIAutomationInvokePattern> invoke;
  Com<IUIAutomationSelectionItemPattern> select;
- HRESULT run(){return invoke.p?invoke->Invoke():select.p?select->Select():E_FAIL;}
+ Com<IUIAutomationElement> field;
+ HRESULT run(){return field.p?field->SetFocus():invoke.p?invoke->Invoke():select.p?select->Select():E_FAIL;}
 };
 bool buttonPattern(POINT p,const string& label,bool review,AccessibleAction& pattern){
  Com<IUIAutomationElement> el;
@@ -30,7 +31,13 @@ bool buttonPattern(POINT p,const string& label,bool review,AccessibleAction& pat
    bool exact=label==utf(wstring(name,SysStringLen(name)));SysFreeString(name);
    if(!exact)return false;
    const bool selection=type==UIA_TabItemControlTypeId||type==UIA_ListItemControlTypeId;
-   if(selection){
+   const bool edit=type==UIA_EditControlTypeId;
+   if(edit){
+    BOOL focusable=FALSE;
+    if((label!="Search"&&label!="Search box"&&label!="Filter"&&label!="Find")||
+        FAILED(el->get_CurrentIsKeyboardFocusable(&focusable))||!focusable)return false;
+    el->AddRef();pattern.field.p=el.p;
+   }else if(selection){
     if(FAILED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,IID_IUIAutomationSelectionItemPattern,
        (void**)&pattern.select.p))||!pattern.select.p)return false;
    }else{
@@ -45,9 +52,9 @@ bool buttonPattern(POINT p,const string& label,bool review,AccessibleAction& pat
      pattern.pointer=true;
     }
    }
-   if(review){invokePointer=pattern.pointer;invokeTarget=el.p;el.p=nullptr;invokeSelection=selection;return true;}
+   if(review){invokeEdit=edit;invokePointer=pattern.pointer;invokeTarget=el.p;el.p=nullptr;invokeSelection=selection;return true;}
    BOOL equal=FALSE;
-   return invokeTarget&&invokePointer==pattern.pointer&&selection==invokeSelection&&SUCCEEDED(ua->CompareElements(el.p,invokeTarget,&equal))&&equal;
+   return invokeTarget&&invokeEdit==edit&&invokePointer==pattern.pointer&&selection==invokeSelection&&SUCCEEDED(ua->CompareElements(el.p,invokeTarget,&equal))&&equal;
   }
   if(!parents.p&&(FAILED(ua->get_ControlViewWalker(&parents.p))||!parents.p))return false;
   IUIAutomationElement* parent=nullptr;

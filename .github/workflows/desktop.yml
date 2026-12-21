@@ -26,6 +26,16 @@ jobs:
           python -m ziglang c++ -std=c++17 -Os -target x86_64-windows-gnu tests/start_menu.cpp -lole32 -luuid -lshell32 -o dist/StartCheck.exe
           if ($LASTEXITCODE) { throw 'Cannot compile Windows Start check' }
           ./dist/StartCheck.exe
+      - name: Check Calculator controls when the modern app is installed
+        shell: pwsh
+        run: |
+          python -m ziglang c++ -std=c++17 -Os -target x86_64-windows-gnu tests/calculator.cpp -lole32 -loleaut32 -luuid -luser32 -o dist/MathCheck.exe
+          if ($LASTEXITCODE) { throw 'Cannot compile Calculator check' }
+          if (Get-AppxPackage -Name Microsoft.WindowsCalculator -ErrorAction SilentlyContinue) {
+            Start-Process calc.exe
+            ./dist/MathCheck.exe
+            if ($LASTEXITCODE) { throw 'Could not verify Windows Calculator' }
+          } else { Write-Host '::notice::No modern Calculator on this runner. Skipping native arithmetic.' }
       - name: Launch the shipping desktop UI on Windows
         shell: pwsh
         run: |

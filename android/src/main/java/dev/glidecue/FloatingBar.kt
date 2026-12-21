@@ -185,7 +185,7 @@ class Request : ComponentActivity() {
                 val app = if (result.target == Destination.APP)
                     resolveLauncher(result.value) else null
                 if (result.target == Destination.APP && app == null) {
-                    hint = "No unique app with that name. Try the exact name in Phone tools."
+                    hint = launcherHint(result.value)
                     return
                 }
                 val pkg = app?.component?.packageName.orEmpty()
@@ -206,7 +206,7 @@ class Request : ComponentActivity() {
             hint = ""
         }
         options = false
-        val words = raw.trim()
+        val words = scopedCommand(raw.trim())
         if (words.isEmpty() || words.length > 200) { hint = "Try a shorter request."; return }
         if (endConversation(words)) return finish()
         if (words.equals("draw", true) || words.equals("draw on screen", true)) { voice.stop(); drawing = true; return }

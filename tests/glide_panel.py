@@ -31,6 +31,8 @@ with sync_playwright() as pw:
         if(op==='onboarding')return !!window.pendingSetup
         if(op==='personal')return prefs
         if(op==='speechProfiles')return [['en-IN','English (India)'],['en-US','English (United States)']]
+        if(op==='calcDisplay')return window.calcScreen||'Display is 0'
+        if(op==='act'&&rest[0]==='calcKey')window.calcScreen=rest[1]==='='?'Display is 13':'Display is 0'
         if(op==='launched')return window.waitLaunch?false:'9:42'
         if(op==='placed')return true
         if(op==='appNames')return ['My Editor','Telegram Desktop','WhatsApp Desktop','Zoom Workplace','Studio Lite','Studio Pro','Uninstall Studio']
@@ -252,7 +254,7 @@ with sync_playwright() as pw:
     page.evaluate("signal('check:heard','Open Calculator')")
     expect(el("meter")).to_contain_text("Open Calculator")
     assert act_count()==4
-    page.evaluate("window.updateTag='v0.12.0-rc.24'")
+    page.evaluate("window.updateTag='v0.12.0-rc.25'")
     el("stage").check()
     el("checkUpdate").click()
     expect(el("folder")).to_be_visible()
@@ -262,6 +264,9 @@ with sync_playwright() as pw:
     el("local").click()
     for _ in range(5):
         el("next").click()
+    submit("in calculator add 7+6")
+    expect(el("message")).to_contain_text("Verified in Calculator")
+    assert page.evaluate("calls.filter(c=>c[2]==='calcKey').map(c=>c[3]).join('')")== "C7+6="
     submit("Open Microsoft Edge")
     assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1)[3]==='edge'")
     before = act_count()
@@ -406,6 +411,13 @@ with sync_playwright() as pw:
     assert sent()=="Studio Pro"
     heard("Open You Tube.")
     assert sent()=="youtube"
+    heard("In calculator add 7 + 6.")
+    expect(el("message")).to_contain_text("Verified in Calculator")
+    heard("Open YouTube and search for red pandas")
+    assert page.evaluate("calls.filter(c=>c[0]==='act').at(-1).slice(2,5)")==["site","red pandas","youtube"]
+    heard("In Telegran scroll down")
+    expect(el("message")).to_contain_text("Dispatched 2 steps")
+    assert page.evaluate("calls.filter(c=>c[0]==='act').slice(-2).map(c=>c[3])")==["Telegram Desktop","down"]
     heard("Open Calculator")
     assert sent()=="calculator"
     before=act_count()

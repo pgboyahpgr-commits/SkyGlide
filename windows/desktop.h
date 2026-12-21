@@ -126,9 +126,18 @@ bool openFolder(string name){
  CoTaskMemFree(path);return ok;
 }
 #include "workflows.h"
-bool searchWeb(string query,bool chrome){
+bool searchWeb(string query,bool chrome,const string& provider="google"){
  if(query.empty()||query.size()>600)return false;
- string link="https://www.google.com/search?q=";
+ static const map<string,string> sites={
+  {"youtube","https://www.youtube.com/results?search_query="},{"google","https://www.google.com/search?q="},
+  {"maps","https://www.google.com/maps/search/?api=1&query="},{"github","https://github.com/search?q="},
+  {"wikipedia","https://en.wikipedia.org/w/index.php?search="},{"reddit","https://www.reddit.com/search/?q="},
+  {"bing","https://www.bing.com/search?q="},{"duckduckgo","https://duckduckgo.com/?q="},
+  {"spotify","https://open.spotify.com/search/"},{"amazon","https://www.amazon.in/s?k="}
+ };
+ auto destination=sites.find(provider);
+ if(destination==sites.end())return false;
+ string link=destination->second;
  for(unsigned char c:query){
  if((c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z'))link+=c;
  else{char hex[4];snprintf(hex,4,"%%%02X",c);link+=hex;}}

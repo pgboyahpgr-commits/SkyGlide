@@ -213,7 +213,7 @@ internal fun Home(host: Main) {
         selected = null
         feedback = ""
         if (text.length > 200) { feedback = "Try a shorter request."; return }
-        command = text.trim()
+        command = scopedCommand(text.trim())
         if (isSequence(command)) {
             voice.stop()
             feedback = host.runPhonePlan(command, quick)
@@ -825,7 +825,7 @@ private fun HomeDialog(sheet: Sheet, host: Main, last: String?, command: String,
                             value = withContext(Dispatchers.IO) { runCatching { host.launchers() }.getOrDefault(emptyList()) }
                         }
                         OutlinedTextField(field, { field = it.take(80) }, label = { Text("Filter apps") }, singleLine = true)
-                        val results = apps.orEmpty().filter { it.title.contains(field.trim(), true) }
+                        val results = apps.orEmpty().filter { it.title.contains(field.trim(), true) || launcherRank(field.trim(), it.title) > 0 }
                         if (apps == null) LinearProgressIndicator() else if (results.isEmpty()) Text("No matching launcher apps.")
                         LazyColumn(Modifier.heightIn(max = 300.dp)) {
                             items(results) { app ->

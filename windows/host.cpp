@@ -432,7 +432,13 @@ void mic(int id,bool diagnostic,string selection,bool continuous,string engine,s
  }
  if(e.eEventId==SPEI_SR_AUDIO_LEVEL){post("level",to_string(e.wParam),id);continue;}
  auto r=(ISpRecoResult*)e.lParam;LPWSTR words=nullptr;
- if(e.eEventId==SPEI_FALSE_RECOGNITION){onset={};post("unclear","",id);if(r)r->Release();continue;}
+ if(e.eEventId==SPEI_FALSE_RECOGNITION){
+  // A rejected phrase is an editable suggestion only. Never dispatch it.
+  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
+   post("rejected",utf(words),id);CoTaskMemFree(words);
+  }else post("unclear","",id);
+  onset={};if(r)r->Release();continue;
+ }
  if(r&&SUCCEEDED(r->GetText(0,SP_GETWHOLEPHRASE,TRUE,&words,nullptr))&&words){
  bool low=true;
  if(e.eEventId==SPEI_RECOGNITION){
@@ -640,6 +646,8 @@ bool sendText(wstring t){
  return SendInput(a.size(),a.data(),sizeof(INPUT))==a.size();
 }
 #include "installed_apps.h"
+#include "calculator.h"
+#include "site_target.h"
 // Web destinations are constant. Never interpolate a transcript into a URL.
 static const map<string,wstring> webApps={
  {"youtube",L"https://www.youtube.com/"},{"gmail",L"https://mail.google.com/"},
@@ -738,7 +746,8 @@ void localCapture(int id,bool diagnostic,const string& endpoint,const string& pr
  Speech::listen(id,language,true,diagnostic,endpoint,false);
 }
 void testLevel(int id,UINT device,bool playback){
- Speech::listen(id,"",false,true,"",false,device,true,playback);
+ auto source=playback?wstring{}:endpointID(device);
+ Speech::listen(id,"",false,true,utf(source),false,source.empty()?device:WAVE_MAPPER,true,playback);
 }
 #include "dock.h"
 #include "settings.h"
@@ -839,7 +848,7 @@ void bridge(const char* id,const char* raw,void*){
  auto done=[&](string result){reply(web,id,0,result.c_str());};
  auto bad=[&](string reason){reply(web,id,1,quote(reason).c_str());};
  string op=a[1];string arg=a[2];
- if(op!="appNames"&&op!="taskGuard"&&op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
+ if(op!="calcDisplay"&&op!="appNames"&&op!="taskGuard"&&op!="embeddedSpeech"&&op!="destination"&&op!="ready"&&op!="timer"&&op!="launched"&&op!="placed"&&op!="emptyNote"&&op!="writeEmptyNote"&&op!="speechProfiles"&&op!="onboarding"&&op!="speechSettings"&&op!="maintenance"&&op!="releases"&&op!="downloads"&&op!="caption"&&op!="resize"&&op!="size"&&op!="init"&&op!="personal"&&op!="savePersonal"&&op!="micSettings"&&op!="recordingInputs"&&op!="inputs"&&op!="planUsage"&&op!="account"&&op!="mic"&&op!="drag"&&op!="quit"&&op!="hide"&&op!="stop"&&op!="look"&&op!="mark"&&op!="arm"&&op!="act"&&op!="say"&&op!="windows"){
   bad("Unavailable in this edition.");return;
  }
  if(locked&&op!="stop"&&op!="dock"&&op!="size"&&op!="quit"&&op!="config"&&op!="init"&&!(op=="mic"&&arg=="off")){
@@ -1065,11 +1074,17 @@ void bridge(const char* id,const char* raw,void*){
   }
   done(layoutReached(bound,a[3])?"true":"false");return;
  }
+ if(op=="calcDisplay"){
+  HWND active=GetForegroundWindow();
+  if(!active||active!=target||arg!=to_string((uintptr_t)active)+":"+to_string(processId(active))||
+     !appMatches(active,"calculator")||sensitiveApp(active)){bad("Calculator lost focus.");return;}
+  done(quote(utf(Calculator::display(ua,active))));return;
+ }
  if(op=="launched"){
  HWND active=GetForegroundWindow();
  bool match=valid(active)&&!sensitiveApp(active)&&
-    (a[3]=="switch"?windowForSwitch(arg)==active:
-     (arg=="browser"||webApps.count(arg))?browserWindow(active):
+    (a[3]=="installed"?installedLaunch.matches(active,arg):a[3]=="switch"?windowForSwitch(arg)==active:
+     webApps.count(arg)?atSite(active,webApps.at(arg)):arg=="browser"?browserWindow(active):
      (arg=="downloads"||arg=="documents"||arg=="music"||arg=="videos"||arg=="pictures")?
       appMatches(active,"explorer"):appMatches(active,arg));
  if(match&&active==GetForegroundWindow()){
@@ -1334,6 +1349,24 @@ void bridge(const char* id,const char* raw,void*){
  LASTINPUTINFO info{sizeof info};
  if(!armed||!GetLastInputInfo(&info)||info.dwTime!=armedAt){armed=false;bad("User input detected. Action cancelled.");return;}
  armed=false;
+ }
+ if(op=="act"&&kind=="calcKey"){
+  HWND active=GetForegroundWindow();
+  auto current=[&](){
+   LASTINPUTINFO info{sizeof info};
+   return active&&active==target&&GetForegroundWindow()==active&&!locked&&
+     arg==to_string((uintptr_t)active)+":"+to_string(processId(active))&&
+     appMatches(active,"calculator")&&!sensitiveApp(active)&&GetLastInputInfo(&info)&&info.dwTime==armedAt;
+  };
+  if(value.size()!=1||!current()||!Calculator::press(ua,active,value.front(),current))
+   bad("Use Standard mode in Windows Calculator.");
+  else done("true");
+  return;
+ }
+ if(op=="act"&&kind=="site"){
+  if(!searchWeb(value,false,a[5]))bad("Could not open this site search.");
+  else done("true");
+  return;
  }
  if(op=="act"&&kind=="folder"){
   // One literal leaf under a known folder. Never invoke a shell or replace anything.
